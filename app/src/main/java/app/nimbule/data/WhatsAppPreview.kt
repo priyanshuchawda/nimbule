@@ -1,5 +1,8 @@
 package app.nimbule.data
 
+import android.app.Notification
+import android.service.notification.StatusBarNotification
+
 data class WhatsAppPreview(
     val sender: String,
     val body: String,
@@ -18,7 +21,6 @@ object WhatsAppPreviewParser {
         val b = body.trim()
         if (s.equals("You", ignoreCase = true)) return true
         if (s.equals("Me", ignoreCase = true)) return true
-        // WhatsApp often prefixes your reply in the body: "You: …"
         if (b.startsWith("You:", ignoreCase = true)) return true
         if (b.startsWith("You ：", ignoreCase = true)) return true
         return false
@@ -39,14 +41,41 @@ object WhatsAppPreviewParser {
             .firstOrNull { it.isNotEmpty() }
             .orEmpty()
         if (sender.isEmpty() && body.isEmpty()) return null
-        // Skip summary-only noise like "WhatsApp" with empty body
         if (sender.equals("WhatsApp", ignoreCase = true) && body.isEmpty()) return null
         if (isOwnMessage(sender, body)) return null
+        // Generic inbox summaries aren't a chat to keep after dismiss
+        if (sender.equals("WhatsApp", ignoreCase = true) &&
+            body.contains("messages from", ignoreCase = true)
+        ) {
+            return null
+        }
         return WhatsAppPreview(
             sender = sender.ifEmpty { "WhatsApp" },
             body = body.ifEmpty { "New message" },
             postedAtEpochMs = postedAtEpochMs,
         )
+    }
+
+    fun fromStatusBarNotification(sbn: StatusBarNotification): WhatsAppPreview? {
+        if (!isWhatsAppPackage(sbn.packageName)) return null
+        if (sbn.isOngoing) return null
+        val n = sbn.notification ?: return null
+        if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return null
+        val extras = n.extras ?: return null
+        return fromNotification(
+            title = extras.getCharSequence(Notification.EXTRA_TITLE),
+            text = extras.getCharSequence(Notification.EXTRA_TEXT),
+            bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
+            postedAtEpochMs = sbn.postTime,
+        )
+    }
+
+    /** Newest valid incoming chat still in the shade — or null if all dismissed. */
+    fun pickActivePreview(notifications: Array<StatusBarNotification>?): WhatsAppPreview? {
+        if (notifications == null) return null
+        return notifications
+            .mapNotNull { fromStatusBarNotification(it) }
+            .maxByOrNull { it.postedAtEpochMs }
     }
 
     fun isStale(preview: WhatsAppPreview, nowEpochMs: Long, maxAgeMs: Long = 6 * 60 * 60 * 1000L): Boolean =
