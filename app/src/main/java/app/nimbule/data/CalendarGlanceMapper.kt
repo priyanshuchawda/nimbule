@@ -47,9 +47,9 @@ object CalendarGlanceMapper {
                     val c = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                         timeInMillis = item.beginEpochMs
                     }
-                    java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.getDefault()).apply {
+                    java.text.SimpleDateFormat("MMM d", java.util.Locale.US).apply {
                         timeZone = TimeZone.getTimeZone("UTC")
-                    }.format(c.time)
+                    }.format(c.time).uppercase(java.util.Locale.US)
                 }
             }
         }
@@ -63,13 +63,24 @@ object CalendarGlanceMapper {
         }
     }
 
-    fun subtitle(item: CalendarItem, nowEpochMs: Long): String {
-        val whenPart = whenLabel(item, nowEpochMs)
-        return when {
-            item.isHoliday -> "Holiday · $whenPart"
-            item.isBirthday -> whenPart
-            item.calendarName.isNotBlank() -> "${item.calendarName.take(22)} · $whenPart"
-            else -> whenPart
+    @Deprecated("Use ContextualCopy.nextSubtitle", ReplaceWith("ContextualCopy.nextSubtitle(item, nowEpochMs)"))
+    fun subtitle(item: CalendarItem, nowEpochMs: Long): String = ContextualCopy.nextSubtitle(item, nowEpochMs)
+
+    fun priorityFor(item: CalendarItem, nowEpochMs: Long): Int {
+        if (item.isBirthday && whenLabel(item, nowEpochMs) == "Today") return 90
+        if (!item.allDay) {
+            val delta = item.beginEpochMs - nowEpochMs
+            return when {
+                delta in -15 * 60_000L..30 * 60_000L -> 95
+                delta in 0..NowMomentPicker.EVENT_SOON_MS -> 88
+                delta in 0..24L * 60 * 60_000L -> 72
+                else -> 50
+            }
+        }
+        return when (whenLabel(item, nowEpochMs)) {
+            "Today" -> if (item.isHoliday) 68 else 60
+            "Tomorrow" -> if (item.isHoliday) 52 else 40
+            else -> 30
         }
     }
 
@@ -85,8 +96,9 @@ object CalendarGlanceMapper {
                     if (item.title.contains("birthday", ignoreCase = true)) item.title
                     else "${item.title}'s birthday"
                 } else item.title,
-                subtitle = subtitle(item, nowEpochMs),
+                subtitle = ContextualCopy.nextSubtitle(item, nowEpochMs),
                 weatherTempLabel = weatherTempLabel,
+                priority = priorityFor(item, nowEpochMs),
             )
         }
     }

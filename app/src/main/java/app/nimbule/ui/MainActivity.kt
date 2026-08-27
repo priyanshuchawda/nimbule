@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import app.nimbule.data.LocationResolver
 import app.nimbule.data.CalendarReader
+import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.workers.CalendarRefreshWorker
 import app.nimbule.workers.WeatherRefreshWorker
 
@@ -80,6 +84,7 @@ private fun SettingsHome() {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -91,7 +96,7 @@ private fun SettingsHome() {
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = "Premium home glance — built for your device.",
+            text = "Wallpaper ↔ color engine ↔ contextual Now.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -101,7 +106,7 @@ private fun SettingsHome() {
             modifier = Modifier.padding(top = 8.dp),
         ) {
             Text(
-                text = "Long-press home → Widgets → Android widgets → Nimbule Glance",
+                text = "Add: Glance · Now · Weather bubble · Music · Clock. Place them over wallpaper open space.",
                 modifier = Modifier.padding(16.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -194,24 +199,37 @@ private fun SettingsHome() {
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Optional soft abstract wallpaper — calmer petals so glass widgets read cleaner. Keep yours if you prefer.",
+                    text = "Wallpapers designed for widgets — botanical (light cards), futuristic, evening petals, dusk. Applying refreshes dynamic colors.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(
-                    onClick = {
-                        val ok = NimbuleWallpaper.applySoftAbstract(context)
-                        Toast.makeText(
-                            context,
-                            if (ok) "Wallpaper set" else "Couldn't set wallpaper",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Try Nimbule wallpaper")
+                NimbuleWallpaper.pack.forEach { option ->
+                    Button(
+                        onClick = {
+                            val ok = NimbuleWallpaper.apply(context, option.drawableRes)
+                            if (ok) WidgetRefresh.all(context)
+                            Toast.makeText(
+                                context,
+                                if (ok) "${option.title} set — re-add widgets if colors look stale"
+                                else "Couldn't set wallpaper",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(option.title)
+                    }
+                    Text(
+                        text = option.blurb,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                    )
+                }
+                TextButton(onClick = { WidgetRefresh.all(context) }) {
+                    Text("Refresh all widgets")
                 }
             }
         }
+        Spacer(modifier = Modifier.height(32.dp))
     }
 }
 

@@ -38,6 +38,7 @@ class WeatherRefreshWorker(
             val snapshot = OpenMeteoClient().fetchCurrent(lat, lon, System.currentTimeMillis())
             repo.save(snapshot)
             GlanceCapsuleWidget().updateAll(applicationContext)
+            app.nimbule.widgets.WeatherBubbleWidget().updateAll(applicationContext)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

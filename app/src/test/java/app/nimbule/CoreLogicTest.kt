@@ -1,5 +1,8 @@
 package app.nimbule
 
+import app.nimbule.data.ContextualCopy
+import app.nimbule.data.NowMoment
+import app.nimbule.data.NowMomentPicker
 import app.nimbule.data.CalendarGlanceMapper
 import app.nimbule.data.CalendarItem
 import app.nimbule.data.ClockFormatter
@@ -207,7 +210,7 @@ class CalendarGlanceMapperTest {
             weatherTempLabel = "28°",
         )
         assertThat(pages.single().kind).isEqualTo(GlancePageKind.REMINDER)
-        assertThat(pages.single().subtitle).contains("hr")
+        assertThat(pages.single().subtitle).contains("Starts")
     }
 
     @Test
@@ -226,13 +229,47 @@ class CalendarGlanceMapperTest {
             isHoliday = true,
         )
         assertThat(CalendarGlanceMapper.subtitle(todayItem, System.currentTimeMillis()))
-            .isEqualTo("Holiday · Today")
+            .isEqualTo("Today · Holiday")
 
         utc.add(java.util.Calendar.DAY_OF_MONTH, 1)
         val tomorrowItem = todayItem.copy(title = "Raksha Bandhan", beginEpochMs = utc.timeInMillis)
         assertThat(CalendarGlanceMapper.whenLabel(tomorrowItem, System.currentTimeMillis()))
             .isEqualTo("Tomorrow")
+        assertThat(ContextualCopy.nextSubtitle(tomorrowItem, System.currentTimeMillis()))
+            .isEqualTo("Tomorrow · Holiday")
         assertThat(CalendarGlanceMapper.detectHoliday("Raksha Bandhan", "Holidays in India")).isTrue()
+    }
+
+    @Test
+    fun soonTimedEventBeatsTomorrowHoliday() {
+        val now = System.currentTimeMillis()
+        val pages = listOf(
+            GlancePage(
+                GlancePageKind.REMINDER,
+                "Raksha Bandhan",
+                "Tomorrow · Holiday",
+                priority = CalendarGlanceMapper.priorityFor(
+                    CalendarItem("Raksha Bandhan", now + 36L * 60 * 60_000L, true, false, "Holidays", true),
+                    now,
+                ),
+            ),
+            GlancePage(
+                GlancePageKind.REMINDER,
+                "Dinner",
+                "7:30 PM · Starts in 40 min",
+                priority = 88,
+            ),
+        )
+        assertThat(GlancePageRanker.pickPrimary(pages).title).isEqualTo("Dinner")
+    }
+
+    @Test
+    fun nowMomentMusicBeatsMessage() {
+        val track = MusicNowPlaying("Song", "Artist", "Spotube", true, 1L)
+        val wa = WhatsAppPreview("Madhura", "hey", 1L)
+        assertThat(
+            NowMomentPicker.pick(track, wa, emptyList(), 1L),
+        ).isInstanceOf(NowMoment.Music::class.java)
     }
 
     @Test

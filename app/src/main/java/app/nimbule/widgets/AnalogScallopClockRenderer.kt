@@ -32,12 +32,13 @@ object AnalogScallopClockRenderer {
     fun resolveColors(context: Context): ClockColors {
         val tones = app.nimbule.ui.WallpaperTone.resolve(context)
         fun solid(c: Int) = (c and 0x00FFFFFF) or 0xFF000000.toInt()
+        // Keep hand alpha so they blend into wallpaper a bit
         return ClockColors(
             face = solid(tones.clockFace),
-            hourHand = solid(tones.clockHandAlt),
-            minuteHand = solid(tones.clockHand),
-            accent = solid(tones.clockHandAlt),
-            date = solid(tones.onClock),
+            hourHand = tones.clockHandAlt,
+            minuteHand = tones.clockHand,
+            accent = solid(tones.accent),
+            date = tones.onClock,
         )
     }
 
@@ -190,19 +191,22 @@ object AnalogScallopClockRenderer {
         color: Int,
         sizePx: Int,
     ) {
-        val label = android.text.format.DateFormat.format("EEE d", cal).toString()
-            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+        val day = android.text.format.DateFormat.format("EEE", cal).toString()
+            .uppercase(Locale.US)
+        val date = android.text.format.DateFormat.format("d", cal).toString()
+        val label = day.toCharArray().joinToString("\u200A") + " · " + date
 
         // Arc in upper-left (roughly 10–12 o'clock region)
         val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
         val arc = Path()
         // from ~215° to ~255° (Android arc: 0=3 o'clock, clockwise)
-        arc.addArc(oval, 218f, 48f)
+        arc.addArc(oval, 215f, 55f)
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
-            textSize = sizePx * 0.065f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = sizePx * 0.058f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            letterSpacing = 0.08f
             style = Paint.Style.FILL
             textAlign = Paint.Align.CENTER
         }
