@@ -26,7 +26,7 @@ import java.util.Calendar
 class ScallopClockWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val density = context.resources.displayMetrics.density
-        val sizePx = (168f * density).toInt().coerceIn(320, 720)
+        val sizePx = (148f * density).toInt().coerceIn(280, 640)
         val bitmap = AnalogScallopClockRenderer.render(context, sizePx = sizePx)
         provideContent {
             GlanceTheme {
@@ -41,7 +41,7 @@ private fun ScallopClockContent(bitmap: android.graphics.Bitmap) {
     Image(
         provider = ImageProvider(bitmap),
         contentDescription = "Scallop analog clock",
-        modifier = GlanceModifier.size(156.dp).fillMaxSize(),
+        modifier = GlanceModifier.size(140.dp).fillMaxSize(),
     )
 }
 

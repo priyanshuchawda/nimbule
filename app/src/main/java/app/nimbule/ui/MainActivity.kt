@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
 import app.nimbule.data.LocationResolver
 import app.nimbule.data.CalendarReader
 import app.nimbule.workers.CalendarRefreshWorker
@@ -184,6 +185,30 @@ private fun SettingsHome() {
                     ) {
                         Text("Refresh calendar now")
                     }
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Optional soft abstract wallpaper — calmer petals so glass widgets read cleaner. Keep yours if you prefer.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = {
+                        val ok = NimbuleWallpaper.applySoftAbstract(context)
+                        Toast.makeText(
+                            context,
+                            if (ok) "Wallpaper set" else "Couldn't set wallpaper",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Try Nimbule wallpaper")
                 }
             }
         }

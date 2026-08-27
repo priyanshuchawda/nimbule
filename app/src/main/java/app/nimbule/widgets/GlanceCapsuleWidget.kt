@@ -67,14 +67,48 @@ class GlanceCapsuleWidget : GlanceAppWidget() {
         val pageCount = GlancePageRanker.orderedForCarousel(pages).size
         val tones = WallpaperTone.resolve(context)
         val density = context.resources.displayMetrics.density
-        val w = (360 * density).toInt().coerceIn(400, 1200)
-        val h = (80 * density).toInt().coerceIn(180, 360)
-        val bg = WidgetSurfaceFactory.glassPill(tones.glass, tones.glassBorder, w, h, 40 * density)
+        val w = (340 * density).toInt().coerceIn(380, 1100)
+        val h = (78 * density).toInt().coerceIn(160, 340)
+        val corner = 26 * density
+        val bg = WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
+        val titleBmp = WidgetType.label(
+            context = context,
+            text = page.title,
+            sizePx = 17.5f * density, // Inter Medium — geometric, not rounded system UI
+            colorArgb = tones.ink,
+            mediumWeight = true,
+            maxWidthPx = (w * 0.62f).toInt(),
+        )
+        val glyph = when (page.kind) {
+            GlancePageKind.WHATSAPP -> "💬"
+            GlancePageKind.BIRTHDAY -> "🎂"
+            GlancePageKind.REMINDER -> "📅"
+            GlancePageKind.WEATHER -> "🌤"
+            GlancePageKind.GREETING -> "✨"
+            GlancePageKind.FALLBACK -> "•"
+        }
+        val subBmp = WidgetType.label(
+            context = context,
+            text = "$glyph  ${page.subtitle}",
+            sizePx = 12.5f * density,
+            colorArgb = tones.inkMuted,
+            mediumWeight = false,
+            maxWidthPx = (w * 0.62f).toInt(),
+        )
+        val weatherDisc = WidgetSurfaceFactory.weatherGlassDisc(
+            size = (52 * density).toInt(),
+            fillArgb = tones.weatherGlass,
+            borderArgb = tones.glassBorder,
+            accentArgb = tones.accent,
+        )
         provideContent {
             GlanceTheme {
                 CapsuleContent(
                     page = page,
                     background = bg,
+                    titleBmp = titleBmp,
+                    subBmp = subBmp,
+                    weatherDisc = weatherDisc,
                     tones = tones,
                     pageCount = pageCount,
                 )
@@ -87,89 +121,82 @@ class GlanceCapsuleWidget : GlanceAppWidget() {
 private fun CapsuleContent(
     page: GlancePage,
     background: Bitmap,
+    titleBmp: Bitmap,
+    subBmp: Bitmap,
+    weatherDisc: Bitmap,
     tones: WallpaperTone.Tones,
     pageCount: Int,
 ) {
     val badge = page.weatherTempLabel ?: "—°"
-    val glyph = when (page.kind) {
-        GlancePageKind.WHATSAPP -> "💬"
-        GlancePageKind.BIRTHDAY -> "🎂"
-        GlancePageKind.REMINDER -> "📅"
-        GlancePageKind.WEATHER -> "🌤"
-        GlancePageKind.GREETING -> "✨"
-        GlancePageKind.FALLBACK -> "•"
-    }
-    val ink = Color(tones.ink)
-    val muted = Color(tones.inkMuted)
 
-    Row(
+    // Outer inset ≈ 92% width feel inside a 4-wide cell
+    Box(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .height(80.dp)
-            .cornerRadius(40.dp)
-            .background(ImageProvider(background))
-            .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
-            .clickable(actionRunCallback<CycleGlancePageAction>()),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(84.dp)
+            .padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
     ) {
-        Column(
-            modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+        Row(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .cornerRadius(26.dp)
+                .background(ImageProvider(background))
+                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)
+                .clickable(actionRunCallback<CycleGlancePageAction>()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = page.title,
-                style = TextStyle(
-                    color = ColorProvider(day = ink, night = ink),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = 1,
-            )
-            Spacer(modifier = GlanceModifier.height(3.dp))
-            Text(
-                text = "$glyph  ${page.subtitle}",
-                style = TextStyle(
-                    color = ColorProvider(day = muted, night = muted),
-                    fontSize = 12.sp,
-                ),
-                maxLines = 1,
-            )
-        }
-        if (pageCount > 1) {
-            Image(
-                provider = ImageProvider(R.drawable.ic_more_vert),
-                contentDescription = "Next glance page",
-                modifier = GlanceModifier
-                    .size(28.dp)
-                    .clickable(actionRunCallback<CycleGlancePageAction>()),
-            )
-        }
-        Spacer(modifier = GlanceModifier.width(4.dp))
-        Box(
-            modifier = GlanceModifier.size(58.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                provider = ImageProvider(R.drawable.bg_scallop_badge),
-                contentDescription = "Weather",
-                modifier = GlanceModifier.fillMaxSize(),
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "☀",
-                    style = TextStyle(
-                        color = ColorProvider(day = Color(tones.onAccent), night = Color(tones.onAccent)),
-                        fontSize = 10.sp,
-                    ),
+            Column(
+                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    provider = ImageProvider(titleBmp),
+                    contentDescription = page.title,
+                    modifier = GlanceModifier.fillMaxWidth(),
                 )
-                Text(
-                    text = badge,
-                    style = TextStyle(
-                        color = ColorProvider(day = Color(tones.onAccent), night = Color(tones.onAccent)),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                Image(
+                    provider = ImageProvider(subBmp),
+                    contentDescription = page.subtitle,
+                    modifier = GlanceModifier.fillMaxWidth(),
                 )
+            }
+            if (pageCount > 1) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_more_vert),
+                    contentDescription = "Next glance page",
+                    modifier = GlanceModifier
+                        .size(26.dp)
+                        .clickable(actionRunCallback<CycleGlancePageAction>()),
+                )
+            }
+            Spacer(modifier = GlanceModifier.width(6.dp))
+            Box(
+                modifier = GlanceModifier.size(52.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    provider = ImageProvider(weatherDisc),
+                    contentDescription = "Weather",
+                    modifier = GlanceModifier.fillMaxSize(),
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "☀",
+                        style = TextStyle(
+                            color = ColorProvider(day = Color(tones.onAccent), night = Color(tones.onAccent)),
+                            fontSize = 9.sp,
+                        ),
+                    )
+                    Text(
+                        text = badge,
+                        style = TextStyle(
+                            color = ColorProvider(day = Color(tones.ink), night = Color(tones.ink)),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    )
+                }
             }
         }
     }
