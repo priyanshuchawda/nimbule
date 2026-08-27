@@ -1,10 +1,10 @@
 package app.nimbule.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
-import android.Manifest
-import android.content.pm.PackageManager
 
 class CalendarReader(private val context: Context) {
     fun hasPermission(): Boolean =
@@ -13,6 +13,7 @@ class CalendarReader(private val context: Context) {
 
     /**
      * Upcoming events in the next [horizonMs] window (default 48h), limited to [limit].
+     * Dedupes the same holiday synced across multiple Google accounts.
      */
     fun upcoming(nowEpochMs: Long, horizonMs: Long = 48L * 60 * 60 * 1000, limit: Int = 8): List<CalendarItem> {
         if (!hasPermission()) return emptyList()
@@ -27,6 +28,7 @@ class CalendarReader(private val context: Context) {
             .appendPath(nowEpochMs.toString())
             .appendPath(end.toString())
             .build()
+        val seen = linkedSetOf<String>()
         val items = mutableListOf<CalendarItem>()
         context.contentResolver.query(
             uri,
@@ -45,9 +47,20 @@ class CalendarReader(private val context: Context) {
                 val begin = cursor.getLong(beginIdx)
                 val allDay = cursor.getInt(allDayIdx) == 1
                 val calName = cursor.getString(calIdx).orEmpty()
+                val dayKey = begin / (24L * 60 * 60 * 1000)
+                val key = "${title.lowercase()}|$dayKey|$allDay"
+                if (!seen.add(key)) continue
                 val birthday = CalendarGlanceMapper.detectBirthday(title) ||
                     CalendarGlanceMapper.detectBirthday(calName)
-                items += CalendarItem(title, begin, allDay, birthday)
+                val holiday = CalendarGlanceMapper.detectHoliday(title, calName)
+                items += CalendarItem(
+                    title = title,
+                    beginEpochMs = begin,
+                    allDay = allDay,
+                    isBirthday = birthday,
+                    calendarName = calName,
+                    isHoliday = holiday && !birthday,
+                )
             }
         }
         return items

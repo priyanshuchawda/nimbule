@@ -185,23 +185,23 @@ private fun MusicCardContent(
                         provider = ImageProvider(R.drawable.ic_media_prev),
                         contentDescription = "Previous",
                         modifier = GlanceModifier
-                            .size(28.dp)
+                            .size(34.dp)
                             .clickable(actionRunCallback<MusicPrevAction>()),
                     )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
+                    Spacer(modifier = GlanceModifier.width(6.dp))
                     Image(
                         provider = ImageProvider(playIcon),
                         contentDescription = "Play pause",
                         modifier = GlanceModifier
-                            .size(30.dp)
+                            .size(36.dp)
                             .clickable(actionRunCallback<MusicPlayPauseAction>()),
                     )
-                    Spacer(modifier = GlanceModifier.width(4.dp))
+                    Spacer(modifier = GlanceModifier.width(6.dp))
                     Image(
                         provider = ImageProvider(R.drawable.ic_media_next),
                         contentDescription = "Next",
                         modifier = GlanceModifier
-                            .size(28.dp)
+                            .size(34.dp)
                             .clickable(actionRunCallback<MusicNextAction>()),
                     )
                 }
