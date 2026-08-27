@@ -2,6 +2,7 @@ package app.nimbule
 
 import app.nimbule.data.CalendarGlanceMapper
 import app.nimbule.data.CalendarItem
+import app.nimbule.data.ClockFormatter
 import app.nimbule.data.GlancePage
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageKind
@@ -16,6 +17,7 @@ import app.nimbule.data.WhatsAppPreview
 import app.nimbule.data.WhatsAppPreviewParser
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import java.util.Calendar
 
 class GreetingFormatterTest {
     @Test
@@ -227,5 +229,26 @@ class MusicFormatterTest {
         val track = MusicFormatter.fromMetadata("Song", "Artist", null, "Spotube", true, 2L)
         assertThat(track!!.title).isEqualTo("Song")
         assertThat(track.artist).isEqualTo("Artist")
+    }
+}
+
+class ClockFormatterTest {
+    @Test
+    fun formats12Hour() {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 15)
+            set(Calendar.MINUTE, 5)
+        }
+        assertThat(ClockFormatter.timeLabel(cal, use24Hour = false)).isEqualTo("3:05")
+        assertThat(ClockFormatter.periodLabel(cal)).isEqualTo("PM")
+    }
+
+    @Test
+    fun formats24Hour() {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 9)
+            set(Calendar.MINUTE, 30)
+        }
+        assertThat(ClockFormatter.timeLabel(cal, use24Hour = true)).isEqualTo("09:30")
     }
 }

@@ -1,28 +1,31 @@
 # Nimbule
 
-Premium home-screen glance widgets for Android — Material You capsule, weather scallop, greetings, WhatsApp previews, calendar reminders, and music card.
+Premium home-screen glance widgets for Android — Material You capsule, weather scallop, greetings, WhatsApp previews, calendar reminders, music card, and scallop clock.
 
-Built primarily for personal use on Redmi 13 5G (Android 16 / HyperOS).
+Built for personal use on Redmi 13 5G (Android 16 / HyperOS). Keeps stock MIUI Home.
 
-## Name
+## Widgets
 
-**Nimbule** — unique project name (not a Google/Pixel trademark). Soft “nimbus” cloud vibe + diminutive.
+1. **Nimbule Glance** — capsule + scallop weather badge (greetings / WhatsApp / calendar)
+2. **Nimbule Music** — now playing (MediaSession via notification access)
+3. **Nimbule Scallop Clock** — flower clock face
 
-## Widgets (planned)
+## Weather location
 
-1. **Nimbule Glance** — capsule + scallop weather badge  
-2. **Scallop Clock** — Material You flower clock  
-3. **Music Card** — now playing
+1. Last GPS/network fix (when permission granted)  
+2. Last saved coords from a previous fix  
+3. **Pune** fallback (`18.5204, 73.8567`)
 
 ## Dev
 
-Uses **Temurin JDK 21 LTS** to run Gradle (`org.gradle.java.home` + `JAVA_HOME`). App bytecode target is **17**.
+Uses **Temurin JDK 21 LTS** (`JAVA_HOME` + `scripts/java-env.sh`). App bytecode target is **17**.
 
 ```bash
-export JAVA_HOME="$HOME/.local/jvm/jdk-21"   # already set in ~/.zshrc
 ./gradlew test
 ./gradlew :app:assembleDebug
 ./scripts/install-device.sh
 ```
 
-GitHub flow helpers live in `scripts/` (`git` / `gh` go through those scripts).
+Git / `gh` go through `scripts/` (`commit.sh`, `pr-create.sh`, `pr-merge.sh`, `issue-*.sh`).
+
+Debug package: `app.nimbule.debug` · device serial: `1431df87`

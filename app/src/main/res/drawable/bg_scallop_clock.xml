@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Outer flower / scallop petals -->
+    <path
+        android:fillColor="#6B7F4A"
+        android:pathData="M50,2
+            C57,2 61,10 67,12 C74,14 82,9 87,15
+            C92,21 88,30 90,36 C92,43 100,46 100,52
+            C100,58 92,62 90,68 C88,75 92,84 87,89
+            C82,95 74,91 67,93 C61,95 57,103 50,103
+            C43,103 39,95 33,93 C26,91 18,95 13,89
+            C8,84 12,75 10,68 C8,62 0,58 0,52
+            C0,46 8,43 10,36 C12,30 8,21 13,15
+            C18,9 26,14 33,12 C39,10 43,2 50,2 Z" />
+    <!-- Soft inner disc -->
+    <path
+        android:fillColor="#5A6E3C"
+        android:pathData="M50,22
+            C65,22 78,35 78,50
+            C78,65 65,78 50,78
+            C35,78 22,65 22,50
+            C22,35 35,22 50,22 Z" />
+</vector>
