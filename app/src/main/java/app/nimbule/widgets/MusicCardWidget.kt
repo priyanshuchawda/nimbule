@@ -2,7 +2,6 @@ package app.nimbule.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -30,6 +29,7 @@ import app.nimbule.R
 import app.nimbule.data.MusicFormatter
 import app.nimbule.data.MusicNowPlaying
 import app.nimbule.data.MusicRepository
+import app.nimbule.ui.NimbulePalette
 
 class MusicCardWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -64,7 +64,7 @@ private fun MusicCardContent(track: MusicNowPlaying?) {
         Text(
             text = glyph,
             style = TextStyle(
-                color = ColorProvider(day = Color(0xFF6B7F4A), night = Color(0xFFC5D2B0)),
+                color = ColorProvider(day = NimbulePalette.teal, night = NimbulePalette.teal),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
             ),
@@ -74,7 +74,7 @@ private fun MusicCardContent(track: MusicNowPlaying?) {
             Text(
                 text = title,
                 style = TextStyle(
-                    color = ColorProvider(day = Color(0xFF1C1F1A), night = Color(0xFFF2F4F3)),
+                    color = ColorProvider(day = NimbulePalette.ink, night = NimbulePalette.ink),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                 ),
@@ -84,7 +84,7 @@ private fun MusicCardContent(track: MusicNowPlaying?) {
             Text(
                 text = subtitle,
                 style = TextStyle(
-                    color = ColorProvider(day = Color(0xFF5A6156), night = Color(0xFFB7C0B0)),
+                    color = ColorProvider(day = NimbulePalette.inkMuted, night = NimbulePalette.inkMuted),
                     fontSize = 12.sp,
                 ),
                 maxLines = 1,

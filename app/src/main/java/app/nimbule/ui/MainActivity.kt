@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -193,13 +192,15 @@ private fun SettingsHome() {
 @Composable
 fun NimbuleTheme(content: @Composable () -> Unit) {
     val scheme = lightColorScheme(
-        primary = Color(0xFF6B7F4A),
-        onPrimary = Color(0xFFF7F9F4),
-        background = Color(0xFFF7F8F6),
-        surface = Color(0xFFF2F4F3),
-        surfaceVariant = Color(0xFFE6EBE3),
-        onBackground = Color(0xFF1C1F1A),
-        onSurfaceVariant = Color(0xFF5A6156),
+        primary = NimbulePalette.teal,
+        onPrimary = NimbulePalette.onTeal,
+        secondary = NimbulePalette.tealBright,
+        background = NimbulePalette.bg,
+        surface = NimbulePalette.surface,
+        surfaceVariant = NimbulePalette.surfaceStrong,
+        onBackground = NimbulePalette.ink,
+        onSurface = NimbulePalette.ink,
+        onSurfaceVariant = NimbulePalette.inkMuted,
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
