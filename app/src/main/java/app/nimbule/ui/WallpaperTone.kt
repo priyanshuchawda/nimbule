@@ -7,13 +7,14 @@ import android.os.Build
 import androidx.compose.ui.graphics.Color
 
 /**
- * Material You tones — glass surfaces for home widgets + solid accents.
+ * Material You tones — denser frosted glass so busy wallpapers don't eat glyphs.
  */
 object WallpaperTone {
     data class Tones(
         /** Translucent glass fill (includes alpha). */
         val glass: Int,
         val glassBorder: Int,
+        val weatherGlass: Int,
         val ink: Int,
         val inkMuted: Int,
         val accent: Int,
@@ -36,17 +37,19 @@ object WallpaperTone {
                     val primary = colors.primaryColor.toArgb()
                     val secondary = colors.secondaryColor?.toArgb() ?: primary
                     val tertiary = colors.tertiaryColor?.toArgb() ?: secondary
-                    // Dark frosted glass so purple wallpaper shows through (~55% opacity)
-                    val glass = withAlpha(mixToward(primary, 0xFF1A1228.toInt(), 0.55f), 0x8C)
+                    // ~78% dark frost — wallpaper peeks, text stays legible
+                    val glass = withAlpha(mixToward(primary, 0xFF16101F.toInt(), 0.72f), 0xC6)
+                    val weather = withAlpha(mixToward(primary, 0xFF1A1428.toInt(), 0.65f), 0xD0)
                     return Tones(
                         glass = glass,
-                        glassBorder = 0x55FFFFFF,
+                        glassBorder = 0x33FFFFFF,
+                        weatherGlass = weather,
                         ink = 0xFFF8FAFC.toInt(),
-                        inkMuted = 0xFFD1D5DB.toInt(),
+                        inkMuted = 0xB3E5E7EB.toInt(), // ~70%
                         accent = brighten(secondary),
-                        onAccent = 0xFF0B1F24.toInt(),
+                        onAccent = 0xFFF8FAFC.toInt(),
                         accentSoft = softAccentPill(tertiary),
-                        clockFace = withAlpha(mixToward(primary, 0xFF0F1A14.toInt(), 0.35f), 0xEE),
+                        clockFace = withAlpha(mixToward(primary, 0xFF0F1A14.toInt(), 0.40f), 0xF2),
                         clockHand = brighten(secondary),
                         clockHandAlt = brighten(tertiary),
                         onClock = 0xFFF8FAFC.toInt(),
@@ -57,14 +60,15 @@ object WallpaperTone {
             }
         }
         return Tones(
-            glass = 0x8C1A1228.toInt(),
-            glassBorder = 0x55FFFFFF,
+            glass = 0xC616101F.toInt(),
+            glassBorder = 0x33FFFFFF,
+            weatherGlass = 0xD01A1428.toInt(),
             ink = 0xFFF8FAFC.toInt(),
-            inkMuted = 0xFFD1D5DB.toInt(),
+            inkMuted = 0xB3E5E7EB.toInt(),
             accent = 0xFFA7F3D0.toInt(),
-            onAccent = 0xFF0B1F24.toInt(),
+            onAccent = 0xFFF8FAFC.toInt(),
             accentSoft = 0xFFB8F06E.toInt(),
-            clockFace = 0xEE14241C.toInt(),
+            clockFace = 0xF214241C.toInt(),
             clockHand = 0xFFBBF7D0.toInt(),
             clockHandAlt = 0xFFE9D5FF.toInt(),
             onClock = 0xFFF8FAFC.toInt(),
