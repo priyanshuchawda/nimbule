@@ -112,7 +112,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         scope.launch {
             val track = MusicSessionReader.readActive(applicationContext)
             val repo = MusicRepository(applicationContext)
-            if (track == null) repo.clear() else repo.save(track)
+            if (track == null || !track.isPlaying) {
+                repo.clear()
+                app.nimbule.data.MusicArtStore.clear(applicationContext)
+            } else {
+                repo.save(track)
+            }
             MusicCardWidget().updateAll(applicationContext)
             app.nimbule.widgets.NowWidget().updateAll(applicationContext)
         }

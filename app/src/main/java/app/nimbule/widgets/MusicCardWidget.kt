@@ -43,6 +43,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.R
+import app.nimbule.data.AudioDeviceReader
+import app.nimbule.data.ConnectedAudioDevice
 import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicFormatter
 import app.nimbule.data.MusicNowPlaying
@@ -51,40 +53,203 @@ import app.nimbule.data.MusicSessionReader
 import app.nimbule.data.MusicTransport
 import app.nimbule.ui.WallpaperTone
 
+/**
+ * Music when playing; when idle, utilizes space with connected buds / headphones.
+ */
 class MusicCardWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val track = MusicRepository(context).latest()
-        val art = MusicArtStore.load(context)
+        val stored = MusicRepository(context).latest()
+        val playing = stored?.takeIf { it.isPlaying }
+        val device = if (playing == null) AudioDeviceReader.connectedHeadset(context) else null
+        val art = if (playing != null) MusicArtStore.load(context) else null
         val tones = WallpaperTone.resolve(context)
         val density = context.resources.displayMetrics.density
         val w = (320 * density).toInt().coerceIn(360, 1000)
         val h = (92 * density).toInt().coerceIn(180, 380)
-        val corner = 24 * density
+        val corner = 28 * density
         val bg = WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
         val artRound = art?.let { roundCorners(it, (52 * density).toInt(), 12 * density) }
 
-        val title = track?.let { MusicFormatter.line1(it) } ?: "Nothing playing"
-        val artist = when {
-            track == null -> "Play Spotube / YT Music"
-            track.artist.isNotBlank() -> track.artist
-            else -> MusicFormatter.friendlyAppLabel(track.appLabel)
+        val mode = when {
+            playing != null -> MusicCardMode.Playing(playing)
+            device != null -> MusicCardMode.Device(device)
+            else -> MusicCardMode.Idle
+        }
+
+        val titleText = when (mode) {
+            is MusicCardMode.Playing -> MusicFormatter.line1(mode.track)
+            is MusicCardMode.Device -> mode.device.headline()
+            MusicCardMode.Idle -> "Ready when you are"
+        }
+        val subText = when (mode) {
+            is MusicCardMode.Playing -> mode.track.artist.ifBlank {
+                MusicFormatter.friendlyAppLabel(mode.track.appLabel)
+            }
+            is MusicCardMode.Device -> mode.device.detailLine()
+            MusicCardMode.Idle -> "Connect buds or play Spotube"
         }
         val titleBmp = WidgetType.label(
-            context, title, 15.5f * density, tones.ink, mediumWeight = true, maxWidthPx = (w * 0.48f).toInt(),
+            context, titleText, 15.5f * density, tones.ink, mediumWeight = true, maxWidthPx = (w * 0.72f).toInt(),
         )
         val artistBmp = WidgetType.label(
-            context, artist, 12f * density, tones.inkMuted, mediumWeight = false, maxWidthPx = (w * 0.42f).toInt(),
+            context, subText, 12f * density, tones.inkMuted, mediumWeight = false, maxWidthPx = (w * 0.72f).toInt(),
         )
 
         provideContent {
             GlanceTheme {
-                MusicCardContent(
-                    track = track,
-                    background = bg,
-                    art = artRound,
-                    titleBmp = titleBmp,
-                    artistBmp = artistBmp,
-                    tones = tones,
+                when (mode) {
+                    is MusicCardMode.Playing -> MusicPlayingContent(
+                        track = mode.track,
+                        background = bg,
+                        art = artRound,
+                        titleBmp = titleBmp,
+                        artistBmp = artistBmp,
+                        tones = tones,
+                    )
+                    is MusicCardMode.Device -> MusicDeviceContent(
+                        background = bg,
+                        titleBmp = titleBmp,
+                        detailBmp = artistBmp,
+                        tones = tones,
+                        battery = mode.device.batteryPercent,
+                    )
+                    MusicCardMode.Idle -> MusicIdleContent(
+                        background = bg,
+                        titleBmp = titleBmp,
+                        detailBmp = artistBmp,
+                        tones = tones,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private sealed class MusicCardMode {
+    data class Playing(val track: MusicNowPlaying) : MusicCardMode()
+    data class Device(val device: ConnectedAudioDevice) : MusicCardMode()
+    data object Idle : MusicCardMode()
+}
+
+@Composable
+private fun MusicPlayingContent(
+    track: MusicNowPlaying,
+    background: Bitmap,
+    art: Bitmap?,
+    titleBmp: Bitmap,
+    artistBmp: Bitmap,
+    tones: WallpaperTone.Tones,
+) {
+    val chip = MusicFormatter.chipLabel(track)
+    val playIcon = if (track.isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play
+    GlassCard(background) {
+        Row(
+            modifier = GlanceModifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (art != null) {
+                Image(
+                    provider = ImageProvider(art),
+                    contentDescription = "Album art",
+                    modifier = GlanceModifier.size(56.dp).cornerRadius(12.dp),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                GlyphBox(tones, "♪")
+            }
+            Spacer(modifier = GlanceModifier.width(12.dp))
+            Column(
+                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        provider = ImageProvider(titleBmp),
+                        contentDescription = "Title",
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    Text(
+                        text = "🎧 $chip",
+                        style = TextStyle(
+                            color = ColorProvider(day = Color(0xFF102410), night = Color(0xFF102410)),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        modifier = GlanceModifier
+                            .cornerRadius(999.dp)
+                            .background(ImageProvider(R.drawable.bg_device_chip))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        provider = ImageProvider(artistBmp),
+                        contentDescription = "Artist",
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_media_prev),
+                        contentDescription = "Previous",
+                        modifier = GlanceModifier.size(32.dp).clickable(actionRunCallback<MusicPrevAction>()),
+                    )
+                    Spacer(modifier = GlanceModifier.width(4.dp))
+                    Image(
+                        provider = ImageProvider(playIcon),
+                        contentDescription = "Play pause",
+                        modifier = GlanceModifier.size(34.dp).clickable(actionRunCallback<MusicPlayPauseAction>()),
+                    )
+                    Spacer(modifier = GlanceModifier.width(4.dp))
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_media_next),
+                        contentDescription = "Next",
+                        modifier = GlanceModifier.size(32.dp).clickable(actionRunCallback<MusicNextAction>()),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicDeviceContent(
+    background: Bitmap,
+    titleBmp: Bitmap,
+    detailBmp: Bitmap,
+    tones: WallpaperTone.Tones,
+    battery: Int?,
+) {
+    GlassCard(background) {
+        Row(
+            modifier = GlanceModifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlyphBox(tones, "🎧")
+            Spacer(modifier = GlanceModifier.width(12.dp))
+            Column(
+                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(provider = ImageProvider(titleBmp), contentDescription = "Device", modifier = GlanceModifier.fillMaxWidth())
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                Image(provider = ImageProvider(detailBmp), contentDescription = "Status", modifier = GlanceModifier.fillMaxWidth())
+            }
+            if (battery != null) {
+                Text(
+                    text = "$battery%",
+                    style = TextStyle(
+                        color = ColorProvider(Color(tones.accent), Color(tones.accent)),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
                 )
             }
         }
@@ -92,126 +257,68 @@ class MusicCardWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun MusicCardContent(
-    track: MusicNowPlaying?,
+private fun MusicIdleContent(
     background: Bitmap,
-    art: Bitmap?,
     titleBmp: Bitmap,
-    artistBmp: Bitmap,
+    detailBmp: Bitmap,
     tones: WallpaperTone.Tones,
 ) {
-    val chip = track?.let { MusicFormatter.chipLabel(it) } ?: "Music"
-    val playIcon = if (track?.isPlaying == true) R.drawable.ic_media_pause else R.drawable.ic_media_play
+    GlassCard(background) {
+        Row(
+            modifier = GlanceModifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlyphBox(tones, "♪")
+            Spacer(modifier = GlanceModifier.width(12.dp))
+            Column(
+                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(provider = ImageProvider(titleBmp), contentDescription = "Idle", modifier = GlanceModifier.fillMaxWidth())
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                Image(provider = ImageProvider(detailBmp), contentDescription = "Hint", modifier = GlanceModifier.fillMaxWidth())
+            }
+        }
+    }
+}
 
-    // Narrower than capsule (~88% width feel)
+@Composable
+private fun GlassCard(background: Bitmap, content: @Composable () -> Unit) {
     Box(
         modifier = GlanceModifier
             .fillMaxWidth()
             .height(100.dp)
-            .padding(start = 14.dp, end = 28.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = 10.dp, end = 22.dp, top = 2.dp, bottom = 2.dp),
     ) {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(24.dp)
+                .cornerRadius(28.dp)
                 .background(ImageProvider(background))
                 .padding(12.dp),
         ) {
-            Row(
-                modifier = GlanceModifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (art != null) {
-                    Image(
-                        provider = ImageProvider(art),
-                        contentDescription = "Album art",
-                        modifier = GlanceModifier.size(56.dp).cornerRadius(12.dp),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(56.dp)
-                            .cornerRadius(12.dp)
-                            .background(ImageProvider(R.drawable.bg_art_rounded)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "♪",
-                            style = TextStyle(
-                                color = ColorProvider(day = Color(tones.accent), night = Color(tones.accent)),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        )
-                    }
-                }
-                Spacer(modifier = GlanceModifier.width(12.dp))
-                Column(
-                    modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Image(
-                            provider = ImageProvider(titleBmp),
-                            contentDescription = "Title",
-                            modifier = GlanceModifier.defaultWeight(),
-                        )
-                        Spacer(modifier = GlanceModifier.width(6.dp))
-                        Text(
-                            text = "🎧 $chip",
-                            style = TextStyle(
-                                color = ColorProvider(day = Color(0xFF102410), night = Color(0xFF102410)),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            maxLines = 1,
-                            modifier = GlanceModifier
-                                .cornerRadius(999.dp)
-                                .background(ImageProvider(R.drawable.bg_device_chip))
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                    Spacer(modifier = GlanceModifier.height(6.dp))
-                    Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Image(
-                            provider = ImageProvider(artistBmp),
-                            contentDescription = "Artist",
-                            modifier = GlanceModifier.defaultWeight(),
-                        )
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_media_prev),
-                            contentDescription = "Previous",
-                            modifier = GlanceModifier
-                                .size(32.dp)
-                                .clickable(actionRunCallback<MusicPrevAction>()),
-                        )
-                        Spacer(modifier = GlanceModifier.width(4.dp))
-                        Image(
-                            provider = ImageProvider(playIcon),
-                            contentDescription = "Play pause",
-                            modifier = GlanceModifier
-                                .size(34.dp)
-                                .clickable(actionRunCallback<MusicPlayPauseAction>()),
-                        )
-                        Spacer(modifier = GlanceModifier.width(4.dp))
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_media_next),
-                            contentDescription = "Next",
-                            modifier = GlanceModifier
-                                .size(32.dp)
-                                .clickable(actionRunCallback<MusicNextAction>()),
-                        )
-                    }
-                }
-            }
+            content()
         }
+    }
+}
+
+@Composable
+private fun GlyphBox(tones: WallpaperTone.Tones, glyph: String) {
+    Box(
+        modifier = GlanceModifier
+            .size(56.dp)
+            .cornerRadius(12.dp)
+            .background(ImageProvider(R.drawable.bg_art_rounded)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = glyph,
+            style = TextStyle(
+                color = ColorProvider(day = Color(tones.accent), night = Color(tones.accent)),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
     }
 }
 
@@ -223,7 +330,7 @@ class MusicPlayPauseAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         MusicTransport.togglePlayPause(context)
         val track = MusicSessionReader.readActive(context)
-        if (track == null) {
+        if (track == null || !track.isPlaying) {
             MusicRepository(context).clear()
             MusicArtStore.clear(context)
         } else {

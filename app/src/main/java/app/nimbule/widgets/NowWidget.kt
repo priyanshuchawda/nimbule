@@ -185,9 +185,9 @@ private fun ContextMessage(moment: NowMoment.Message, background: Bitmap, tones:
 private fun ContextDevice(moment: NowMoment.Device, background: Bitmap, tones: WallpaperTone.Tones) {
     GlanceRowCard(background, height = 72.dp) {
         Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Title(moment.device.name, tones)
+            Title(moment.device.headline(), tones)
             Spacer(GlanceModifier.height(4.dp))
-            Sub("🎧 ${moment.device.typeLabel}", tones)
+            Sub(moment.device.detailLine(), tones)
         }
     }
 }

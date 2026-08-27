@@ -37,7 +37,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.Build
 import android.widget.Toast
+import app.nimbule.data.AudioDeviceReader
 import app.nimbule.data.LocationResolver
 import app.nimbule.data.CalendarReader
 import app.nimbule.widgets.WidgetRefresh
@@ -86,6 +88,9 @@ private fun SettingsHome() {
     var hasCalendar by remember {
         mutableStateOf(CalendarReader(context).hasPermission())
     }
+    var hasBluetooth by remember {
+        mutableStateOf(AudioDeviceReader.hasBtConnect(context))
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
@@ -97,6 +102,12 @@ private fun SettingsHome() {
     ) { granted ->
         hasCalendar = granted
         if (granted) CalendarRefreshWorker.enqueue(context)
+    }
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasBluetooth = granted || AudioDeviceReader.hasBtConnect(context)
+        if (granted) WidgetRefresh.all(context)
     }
 
     Column(
@@ -180,6 +191,38 @@ private fun SettingsHome() {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Open notification access")
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (hasBluetooth) {
+                        "Bluetooth allowed — Music card shows buds when idle (name + battery when available)."
+                    } else {
+                        "Allow Bluetooth so idle Music / Context can show connected earbuds."
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!hasBluetooth && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Button(
+                        onClick = {
+                            bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Allow Bluetooth connect")
+                    }
+                } else {
+                    Button(
+                        onClick = { WidgetRefresh.all(context) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Refresh earbuds status")
+                    }
                 }
             }
         }
