@@ -199,17 +199,17 @@ private fun SettingsHome() {
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Wallpapers designed for widgets — botanical (light cards), futuristic, evening petals, dusk. Applying refreshes dynamic colors.",
+                    text = "Real Pixel wallpapers curated for widgets — floral, garden, dunes, motif. Colors adapt automatically.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 NimbuleWallpaper.pack.forEach { option ->
                     Button(
                         onClick = {
-                            val ok = NimbuleWallpaper.apply(context, option.drawableRes)
+                            val ok = NimbuleWallpaper.apply(context, option)
                             if (ok) WidgetRefresh.all(context)
                             Toast.makeText(
                                 context,
-                                if (ok) "${option.title} set — re-add widgets if colors look stale"
+                                if (ok) "${option.title} set — widgets will recolor"
                                 else "Couldn't set wallpaper",
                                 Toast.LENGTH_SHORT,
                             ).show()
