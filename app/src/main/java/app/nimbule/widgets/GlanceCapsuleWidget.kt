@@ -2,7 +2,6 @@ package app.nimbule.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -32,12 +31,13 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.R
+import app.nimbule.data.CalendarRepository
 import app.nimbule.data.GlancePage
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageRanker
-import app.nimbule.data.CalendarRepository
 import app.nimbule.data.WeatherRepository
 import app.nimbule.data.WhatsAppRepository
+import app.nimbule.ui.NimbulePalette
 import java.util.Calendar
 
 class GlanceCapsuleWidget : GlanceAppWidget() {
@@ -86,7 +86,8 @@ private fun CapsuleContent(page: GlancePage) {
             Text(
                 text = page.title,
                 style = TextStyle(
-                    color = ColorProvider(day = Color(0xFF1C1F1A), night = Color(0xFFF2F4F3)),
+                    // Fixed ink for day+night — light capsule stays readable on dark MIUI wallpapers
+                    color = ColorProvider(day = NimbulePalette.ink, night = NimbulePalette.ink),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                 ),
@@ -96,7 +97,7 @@ private fun CapsuleContent(page: GlancePage) {
             Text(
                 text = page.subtitle,
                 style = TextStyle(
-                    color = ColorProvider(day = Color(0xFF5A6156), night = Color(0xFFB7C0B0)),
+                    color = ColorProvider(day = NimbulePalette.inkMuted, night = NimbulePalette.inkMuted),
                     fontSize = 12.sp,
                 ),
                 maxLines = 1,
@@ -115,8 +116,8 @@ private fun CapsuleContent(page: GlancePage) {
             Text(
                 text = badge,
                 style = TextStyle(
-                    color = ColorProvider(day = Color(0xFFF7F9F4), night = Color(0xFFF7F9F4)),
-                    fontSize = 12.sp,
+                    color = ColorProvider(day = NimbulePalette.onTeal, night = NimbulePalette.onTeal),
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                 ),
             )

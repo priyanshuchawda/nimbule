@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -33,6 +32,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.R
 import app.nimbule.data.ClockFormatter
+import app.nimbule.ui.NimbulePalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,7 +69,7 @@ private fun ScallopClockContent(cal: Calendar) {
                 Text(
                     text = ClockFormatter.timeLabel(cal),
                     style = TextStyle(
-                        color = ColorProvider(day = Color(0xFFF7F9F4), night = Color(0xFFF7F9F4)),
+                        color = ColorProvider(day = NimbulePalette.onTeal, night = NimbulePalette.onTeal),
                         fontSize = 34.sp,
                         fontWeight = FontWeight.Bold,
                     ),
@@ -78,7 +78,7 @@ private fun ScallopClockContent(cal: Calendar) {
                 Text(
                     text = ClockFormatter.periodLabel(cal),
                     style = TextStyle(
-                        color = ColorProvider(day = Color(0xFFE4EBD8), night = Color(0xFFE4EBD8)),
+                        color = ColorProvider(day = NimbulePalette.onTealSoft, night = NimbulePalette.onTealSoft),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -88,7 +88,7 @@ private fun ScallopClockContent(cal: Calendar) {
             Text(
                 text = ClockFormatter.dateLine(cal),
                 style = TextStyle(
-                    color = ColorProvider(day = Color(0xFFD7E0C8), night = Color(0xFFD7E0C8)),
+                    color = ColorProvider(day = NimbulePalette.onTealSoft, night = NimbulePalette.onTealSoft),
                     fontSize = 11.sp,
                 ),
                 maxLines = 1,
