@@ -1,7 +1,9 @@
 package app.nimbule.ui
 
 import android.Manifest
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -123,6 +125,25 @@ private fun SettingsHome() {
                     ) {
                         Text("Refresh weather now")
                     }
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Enable notification access so WhatsApp previews can appear in the capsule. On HyperOS, also allow Autostart / no battery restriction for Nimbule.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Open notification access")
                 }
             }
         }

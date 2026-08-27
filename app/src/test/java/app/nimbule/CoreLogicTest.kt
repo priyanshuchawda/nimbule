@@ -1,12 +1,15 @@
 package app.nimbule
 
 import app.nimbule.data.GlancePage
+import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageKind
 import app.nimbule.data.GlancePageRanker
 import app.nimbule.data.GreetingFormatter
 import app.nimbule.data.OpenMeteoParser
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherSnapshot
+import app.nimbule.data.WhatsAppPreview
+import app.nimbule.data.WhatsAppPreviewParser
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -111,5 +114,59 @@ class OpenMeteoParserTest {
     @Test
     fun returnsNullWhenMissing() {
         assertThat(OpenMeteoParser.parseCurrent("""{"current":{}}""", 1L)).isNull()
+    }
+}
+
+class WhatsAppPreviewParserTest {
+    @Test
+    fun recognizesPackages() {
+        assertThat(WhatsAppPreviewParser.isWhatsAppPackage("com.whatsapp")).isTrue()
+        assertThat(WhatsAppPreviewParser.isWhatsAppPackage("com.whatsapp.w4b")).isTrue()
+        assertThat(WhatsAppPreviewParser.isWhatsAppPackage("com.telegram")).isFalse()
+    }
+
+    @Test
+    fun parsesTitleAndBody() {
+        val preview = WhatsAppPreviewParser.fromNotification(
+            title = "Madhura",
+            text = "hey",
+            bigText = null,
+            postedAtEpochMs = 10L,
+        )
+        assertThat(preview!!.sender).isEqualTo("Madhura")
+        assertThat(preview.body).isEqualTo("hey")
+    }
+
+    @Test
+    fun prefersBigText() {
+        val preview = WhatsAppPreviewParser.fromNotification(
+            title = "Ariv",
+            text = "short",
+            bigText = "longer message body",
+            postedAtEpochMs = 1L,
+        )
+        assertThat(preview!!.body).isEqualTo("longer message body")
+    }
+
+    @Test
+    fun staleAfterMaxAge() {
+        val preview = WhatsAppPreview(sender = "X", body = "y", postedAtEpochMs = 0L)
+        assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 7 * 60 * 60 * 1000L)).isTrue()
+        assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 60_000L)).isFalse()
+    }
+}
+
+class GlancePageAssemblerTest {
+    @Test
+    fun whatsappBecomesPrimary() {
+        val pages = GlancePageAssembler.assemble(
+            displayName = "Priyanshu",
+            hour24 = 14,
+            weather = WeatherSnapshot(28.0, 0, 1L),
+            whatsapp = WhatsAppPreview("Madhura", "hey", 1L),
+            nowEpochMs = 1L,
+        )
+        assertThat(GlancePageRanker.pickPrimary(pages).kind).isEqualTo(GlancePageKind.WHATSAPP)
+        assertThat(GlancePageRanker.pickPrimary(pages).weatherTempLabel).isEqualTo("28°")
     }
 }
