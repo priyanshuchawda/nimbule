@@ -35,6 +35,7 @@ import app.nimbule.R
 import app.nimbule.data.GlancePage
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageRanker
+import app.nimbule.data.CalendarRepository
 import app.nimbule.data.WeatherRepository
 import app.nimbule.data.WhatsAppRepository
 import java.util.Calendar
@@ -43,6 +44,9 @@ class GlanceCapsuleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val weather = WeatherRepository(context).latest()
         val whatsapp = WhatsAppRepository(context).latest()
+        val calendarRepo = CalendarRepository(context)
+        val calendarItems = calendarRepo.latestItems()
+        val eventCount = calendarRepo.todayCount()
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val pages = GlancePageAssembler.assemble(
             displayName = "Priyanshu",
@@ -50,6 +54,8 @@ class GlanceCapsuleWidget : GlanceAppWidget() {
             weather = weather,
             whatsapp = whatsapp,
             nowEpochMs = System.currentTimeMillis(),
+            eventCount = eventCount,
+            calendarItems = calendarItems,
         )
         val primary = GlancePageRanker.pickPrimary(pages)
         provideContent {

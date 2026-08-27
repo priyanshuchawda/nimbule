@@ -11,28 +11,31 @@ object GlancePageAssembler {
         whatsapp: WhatsAppPreview?,
         nowEpochMs: Long,
         eventCount: Int = 0,
+        calendarItems: List<CalendarItem> = emptyList(),
     ): List<GlancePage> {
+        val weatherTemp = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) }
         val pages = mutableListOf<GlancePage>()
         pages += GlancePage(
             kind = GlancePageKind.GREETING,
             title = GreetingFormatter.greeting(displayName, hour24),
             subtitle = GreetingFormatter.defaultSubtitle(eventCount),
-            weatherTempLabel = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) },
+            weatherTempLabel = weatherTemp,
         )
         if (weather != null) {
             pages += GlancePage(
                 kind = GlancePageKind.WEATHER,
                 title = WeatherFormatter.tempLabel(weather.temperatureC),
                 subtitle = WeatherFormatter.conditionLabel(weather.weatherCode),
-                weatherTempLabel = WeatherFormatter.tempLabel(weather.temperatureC),
+                weatherTempLabel = weatherTemp,
             )
         }
+        pages += CalendarGlanceMapper.toPages(calendarItems, nowEpochMs, weatherTemp)
         if (whatsapp != null && !WhatsAppPreviewParser.isStale(whatsapp, nowEpochMs)) {
             pages += GlancePage(
                 kind = GlancePageKind.WHATSAPP,
                 title = whatsapp.sender,
                 subtitle = whatsapp.body,
-                weatherTempLabel = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) },
+                weatherTempLabel = weatherTemp,
             )
         }
         return pages

@@ -1,5 +1,7 @@
 package app.nimbule
 
+import app.nimbule.data.CalendarGlanceMapper
+import app.nimbule.data.CalendarItem
 import app.nimbule.data.GlancePage
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageKind
@@ -168,5 +170,39 @@ class GlancePageAssemblerTest {
         )
         assertThat(GlancePageRanker.pickPrimary(pages).kind).isEqualTo(GlancePageKind.WHATSAPP)
         assertThat(GlancePageRanker.pickPrimary(pages).weatherTempLabel).isEqualTo("28°")
+    }
+
+    @Test
+    fun birthdayBeatsWeatherText() {
+        val pages = GlancePageAssembler.assemble(
+            displayName = "Priyanshu",
+            hour24 = 10,
+            weather = WeatherSnapshot(28.0, 0, 1L),
+            whatsapp = null,
+            nowEpochMs = 1_000L,
+            calendarItems = listOf(
+                CalendarItem("Madhura's birthday", beginEpochMs = 2_000L, allDay = true, isBirthday = true),
+            ),
+        )
+        assertThat(GlancePageRanker.pickPrimary(pages).kind).isEqualTo(GlancePageKind.BIRTHDAY)
+    }
+}
+
+class CalendarGlanceMapperTest {
+    @Test
+    fun detectsBirthdayWords() {
+        assertThat(CalendarGlanceMapper.detectBirthday("John Birthday")).isTrue()
+        assertThat(CalendarGlanceMapper.detectBirthday("Standup")).isFalse()
+    }
+
+    @Test
+    fun mapsReminderPage() {
+        val pages = CalendarGlanceMapper.toPages(
+            listOf(CalendarItem("Dentist", 3_600_000L, false, false)),
+            nowEpochMs = 0L,
+            weatherTempLabel = "28°",
+        )
+        assertThat(pages.single().kind).isEqualTo(GlancePageKind.REMINDER)
+        assertThat(pages.single().subtitle).contains("hr")
     }
 }

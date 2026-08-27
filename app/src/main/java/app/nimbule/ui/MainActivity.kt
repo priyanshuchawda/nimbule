@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nimbule.data.LocationResolver
+import app.nimbule.data.CalendarReader
+import app.nimbule.workers.CalendarRefreshWorker
 import app.nimbule.workers.WeatherRefreshWorker
 
 class MainActivity : ComponentActivity() {
@@ -57,11 +59,20 @@ private fun SettingsHome() {
     var hasLocation by remember {
         mutableStateOf(LocationResolver.hasLocationPermission(context))
     }
+    var hasCalendar by remember {
+        mutableStateOf(CalendarReader(context).hasPermission())
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
         hasLocation = result.values.any { it }
         WeatherRefreshWorker.enqueue(context)
+    }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasCalendar = granted
+        if (granted) CalendarRefreshWorker.enqueue(context)
     }
 
     Column(
@@ -101,7 +112,7 @@ private fun SettingsHome() {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = if (hasLocation) "Location allowed — weather uses your last fix."
-                    else "Location optional — without it, weather uses Bengaluru fallback.",
+                    else "Location optional — without it, weather uses Pune fallback.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (!hasLocation) {
@@ -144,6 +155,35 @@ private fun SettingsHome() {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Open notification access")
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (hasCalendar) "Calendar allowed — birthdays and reminders feed the capsule."
+                    else "Allow calendar so birthdays and upcoming events can appear.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!hasCalendar) {
+                    Button(
+                        onClick = {
+                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Allow calendar access")
+                    }
+                } else {
+                    Button(
+                        onClick = { CalendarRefreshWorker.enqueue(context) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Refresh calendar now")
+                    }
                 }
             }
         }
