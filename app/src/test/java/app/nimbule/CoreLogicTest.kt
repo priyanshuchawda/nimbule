@@ -212,17 +212,36 @@ class CalendarGlanceMapperTest {
 
     @Test
     fun holidaySubtitle() {
-        val item = CalendarItem(
-            title = "Raksha Bandhan",
-            beginEpochMs = 1_000L,
+        val local = java.util.Calendar.getInstance()
+        val utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(local.get(java.util.Calendar.YEAR), local.get(java.util.Calendar.MONTH), local.get(java.util.Calendar.DAY_OF_MONTH))
+        }
+        val todayItem = CalendarItem(
+            title = "Something Today",
+            beginEpochMs = utc.timeInMillis,
             allDay = true,
             isBirthday = false,
             calendarName = "Holidays in India",
             isHoliday = true,
         )
-        assertThat(CalendarGlanceMapper.subtitle(item, nowEpochMs = 1_000L))
+        assertThat(CalendarGlanceMapper.subtitle(todayItem, System.currentTimeMillis()))
             .isEqualTo("Holiday · Today")
+
+        utc.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        val tomorrowItem = todayItem.copy(title = "Raksha Bandhan", beginEpochMs = utc.timeInMillis)
+        assertThat(CalendarGlanceMapper.whenLabel(tomorrowItem, System.currentTimeMillis()))
+            .isEqualTo("Tomorrow")
         assertThat(CalendarGlanceMapper.detectHoliday("Raksha Bandhan", "Holidays in India")).isTrue()
+    }
+
+    @Test
+    fun friendlySpotubePackage() {
+        assertThat(MusicFormatter.friendlyAppLabel("oss.krtirtho.spotube"))
+            .isEqualTo("Spotube")
+        assertThat(MusicFormatter.chipLabel(
+            MusicNowPlaying("t", "a", "oss.krtirtho.spotube", true, 1L),
+        )).isEqualTo("Spotube")
     }
 }
 

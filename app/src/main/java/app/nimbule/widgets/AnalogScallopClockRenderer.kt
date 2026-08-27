@@ -30,40 +30,14 @@ object AnalogScallopClockRenderer {
     )
 
     fun resolveColors(context: Context): ClockColors {
-        // Prefer live wallpaper Material You tones when available
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                @Suppress("DEPRECATION")
-                val colors = WallpaperManager.getInstance(context)
-                    .getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-                if (colors != null) {
-                    val primary = colors.primaryColor.toArgb()
-                    val secondary = colors.secondaryColor?.toArgb()
-                    val tertiary = colors.tertiaryColor?.toArgb()
-                    val face = softPastel(primary)
-                    val hour = deepTone(secondary ?: primary)
-                    val minute = deepTone(tertiary ?: secondary ?: primary, greenBias = true)
-                    return ClockColors(
-                        face = face,
-                        hourHand = hour,
-                        minuteHand = minute,
-                        accent = hour,
-                        date = hour,
-                    )
-                }
-            } catch (_: SecurityException) {
-                // fall through
-            } catch (_: Exception) {
-                // fall through
-            }
-        }
-        // Soft lavender / plum / forest — matches the Pixel reference vibe
+        val tones = app.nimbule.ui.WallpaperTone.resolve(context)
+        fun solid(c: Int) = (c and 0x00FFFFFF) or 0xFF000000.toInt()
         return ClockColors(
-            face = 0xFFD8CBE8.toInt(),
-            hourHand = 0xFF4A3560.toInt(),
-            minuteHand = 0xFF2F4A3C.toInt(),
-            accent = 0xFF4A3560.toInt(),
-            date = 0xFF4A3560.toInt(),
+            face = solid(tones.clockFace),
+            hourHand = solid(tones.clockHandAlt),
+            minuteHand = solid(tones.clockHand),
+            accent = solid(tones.clockHandAlt),
+            date = solid(tones.onClock),
         )
     }
 
@@ -239,27 +213,6 @@ object AnalogScallopClockRenderer {
 
     private fun arcLengthApprox(radius: Float, sweepDeg: Float): Float =
         (2f * PI.toFloat() * radius) * (sweepDeg / 360f)
-
-    private fun softPastel(argb: Int): Int {
-        val r = Color.red(argb)
-        val g = Color.green(argb)
-        val b = Color.blue(argb)
-        // Blend toward light lavender-white
-        fun mix(c: Int) = (c * 0.35f + 255 * 0.65f).toInt().coerceIn(0, 255)
-        return Color.rgb(mix(r), mix(g), mix(b))
-    }
-
-    private fun deepTone(argb: Int, greenBias: Boolean = false): Int {
-        val r = Color.red(argb)
-        val g = Color.green(argb)
-        val b = Color.blue(argb)
-        fun dark(c: Int) = (c * 0.42f).toInt().coerceIn(0, 255)
-        return if (greenBias) {
-            Color.rgb(dark(r), (g * 0.55f).toInt().coerceIn(20, 255), dark(b))
-        } else {
-            Color.rgb(dark(r), dark(g), (b * 0.55f).toInt().coerceIn(20, 255))
-        }
-    }
 
     private fun withAlpha(argb: Int, alpha: Int): Int =
         (argb and 0x00FFFFFF) or ((alpha and 0xFF) shl 24)

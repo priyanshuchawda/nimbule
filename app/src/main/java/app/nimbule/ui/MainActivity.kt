@@ -19,10 +19,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -194,13 +194,13 @@ private fun SettingsHome() {
 fun NimbuleTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val tones = remember { WallpaperTone.resolve(context) }
-    val scheme = lightColorScheme(
+    val scheme = darkColorScheme(
         primary = Color(tones.accent),
         onPrimary = Color(tones.onAccent),
         secondary = Color(tones.accentSoft),
-        background = NimbulePalette.bg,
-        surface = Color(tones.surface),
-        surfaceVariant = Color(tones.surfaceStrong),
+        background = Color(0xFF0B0614),
+        surface = Color(0xFF161022),
+        surfaceVariant = Color(0xFF221A33),
         onBackground = Color(tones.ink),
         onSurface = Color(tones.ink),
         onSurfaceVariant = Color(tones.inkMuted),

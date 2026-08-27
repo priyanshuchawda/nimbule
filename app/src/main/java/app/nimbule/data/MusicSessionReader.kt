@@ -50,6 +50,7 @@ object MusicSessionReader {
             appLabel = appLabel,
             isPlaying = playing,
             updatedAtEpochMs = System.currentTimeMillis(),
+            packageName = controller.packageName,
         )
     }
 }

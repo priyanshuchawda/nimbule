@@ -7,17 +7,23 @@ import android.os.Build
 import androidx.compose.ui.graphics.Color
 
 /**
- * Soft Material You-ish tones derived from the live wallpaper.
+ * Material You tones — glass surfaces for home widgets + solid accents.
  */
 object WallpaperTone {
     data class Tones(
-        val surface: Int,
-        val surfaceStrong: Int,
+        /** Translucent glass fill (includes alpha). */
+        val glass: Int,
+        val glassBorder: Int,
         val ink: Int,
         val inkMuted: Int,
         val accent: Int,
         val onAccent: Int,
         val accentSoft: Int,
+        /** Clock face (deeper, more opaque). */
+        val clockFace: Int,
+        val clockHand: Int,
+        val clockHandAlt: Int,
+        val onClock: Int,
     )
 
     fun resolve(context: Context): Tones {
@@ -29,14 +35,21 @@ object WallpaperTone {
                 if (colors != null) {
                     val primary = colors.primaryColor.toArgb()
                     val secondary = colors.secondaryColor?.toArgb() ?: primary
+                    val tertiary = colors.tertiaryColor?.toArgb() ?: secondary
+                    // Dark frosted glass so purple wallpaper shows through (~55% opacity)
+                    val glass = withAlpha(mixToward(primary, 0xFF1A1228.toInt(), 0.55f), 0x8C)
                     return Tones(
-                        surface = softSurface(primary),
-                        surfaceStrong = softSurface(secondary, 0.55f),
-                        ink = 0xFF0B1F24.toInt(),
-                        inkMuted = 0xFF3A5C62.toInt(),
-                        accent = deepAccent(primary),
-                        onAccent = 0xFFF0FDFA.toInt(),
-                        accentSoft = softAccentPill(primary),
+                        glass = glass,
+                        glassBorder = 0x55FFFFFF,
+                        ink = 0xFFF8FAFC.toInt(),
+                        inkMuted = 0xFFD1D5DB.toInt(),
+                        accent = brighten(secondary),
+                        onAccent = 0xFF0B1F24.toInt(),
+                        accentSoft = softAccentPill(tertiary),
+                        clockFace = withAlpha(mixToward(primary, 0xFF0F1A14.toInt(), 0.35f), 0xEE),
+                        clockHand = brighten(secondary),
+                        clockHandAlt = brighten(tertiary),
+                        onClock = 0xFFF8FAFC.toInt(),
                     )
                 }
             } catch (_: Exception) {
@@ -44,36 +57,44 @@ object WallpaperTone {
             }
         }
         return Tones(
-            surface = 0xFFEAF4F2.toInt(),
-            surfaceStrong = 0xFFD7EBE8.toInt(),
-            ink = 0xFF0B1F24.toInt(),
-            inkMuted = 0xFF3A5C62.toInt(),
-            accent = 0xFF0F766E.toInt(),
-            onAccent = 0xFFF0FDFA.toInt(),
-            accentSoft = 0xFFB8F06E.toInt(), // lime-ish like media device chip
+            glass = 0x8C1A1228.toInt(),
+            glassBorder = 0x55FFFFFF,
+            ink = 0xFFF8FAFC.toInt(),
+            inkMuted = 0xFFD1D5DB.toInt(),
+            accent = 0xFFA7F3D0.toInt(),
+            onAccent = 0xFF0B1F24.toInt(),
+            accentSoft = 0xFFB8F06E.toInt(),
+            clockFace = 0xEE14241C.toInt(),
+            clockHand = 0xFFBBF7D0.toInt(),
+            clockHandAlt = 0xFFE9D5FF.toInt(),
+            onClock = 0xFFF8FAFC.toInt(),
         )
     }
 
-    fun composeSurface(tones: Tones) = Color(tones.surface)
     fun composeAccent(tones: Tones) = Color(tones.accent)
 
-    private fun softSurface(argb: Int, light: Float = 0.72f): Int {
+    private fun withAlpha(argb: Int, alpha: Int): Int =
+        (argb and 0x00FFFFFF) or ((alpha and 0xFF) shl 24)
+
+    private fun mixToward(from: Int, toward: Int, towardWeight: Float): Int {
+        fun ch(c: Int, shift: Int) = (c shr shift) and 0xFF
+        fun mix(a: Int, b: Int) = (a * (1f - towardWeight) + b * towardWeight).toInt().coerceIn(0, 255)
+        return AndroidColor.rgb(
+            mix(ch(from, 16), ch(toward, 16)),
+            mix(ch(from, 8), ch(toward, 8)),
+            mix(ch(from, 0), ch(toward, 0)),
+        )
+    }
+
+    private fun brighten(argb: Int): Int {
         val r = AndroidColor.red(argb)
         val g = AndroidColor.green(argb)
         val b = AndroidColor.blue(argb)
-        fun mix(c: Int) = (c * (1f - light) + 255 * light).toInt().coerceIn(0, 255)
-        return AndroidColor.rgb(mix(r), mix(g), mix(b))
-    }
-
-    private fun deepAccent(argb: Int): Int {
-        val r = (AndroidColor.red(argb) * 0.45f).toInt().coerceIn(0, 255)
-        val g = (AndroidColor.green(argb) * 0.55f).toInt().coerceIn(0, 255)
-        val b = (AndroidColor.blue(argb) * 0.50f).toInt().coerceIn(0, 255)
-        return AndroidColor.rgb(r, g, b)
+        fun up(c: Int) = (c + (255 - c) * 0.55f).toInt().coerceIn(0, 255)
+        return AndroidColor.rgb(up(r), up(g), up(b))
     }
 
     private fun softAccentPill(argb: Int): Int {
-        // Punchy lime-leaning chip for device/status
         val g = AndroidColor.green(argb).coerceAtLeast(160)
         val r = (AndroidColor.red(argb) * 0.4f + 140).toInt().coerceIn(0, 255)
         val b = (AndroidColor.blue(argb) * 0.25f + 40).toInt().coerceIn(0, 255)

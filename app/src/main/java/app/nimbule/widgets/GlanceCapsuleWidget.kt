@@ -69,7 +69,7 @@ class GlanceCapsuleWidget : GlanceAppWidget() {
         val density = context.resources.displayMetrics.density
         val w = (360 * density).toInt().coerceIn(400, 1200)
         val h = (80 * density).toInt().coerceIn(180, 360)
-        val bg = WidgetSurfaceFactory.roundedRect(tones.surface, w, h, 40 * density)
+        val bg = WidgetSurfaceFactory.glassPill(tones.glass, tones.glassBorder, w, h, 40 * density)
         provideContent {
             GlanceTheme {
                 CapsuleContent(
