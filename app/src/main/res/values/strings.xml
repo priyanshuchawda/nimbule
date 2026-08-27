@@ -12,8 +12,8 @@
     <string name="widget_music_description">Now playing card — title, artist, play state.</string>
     <string name="widget_clock_name">Nimbule Scallop Clock</string>
     <string name="widget_clock_description">Material You scallop clock face.</string>
-    <string name="widget_now_name">Nimbule Now</string>
-    <string name="widget_now_description">Morphing Now card — music, messages, or next event.</string>
+    <string name="widget_now_name">Nimbule Context</string>
+    <string name="widget_now_description">What’s happening now — music, messages, next event, or calm idle.</string>
     <string name="widget_weather_bubble_name">Nimbule Weather</string>
     <string name="widget_weather_bubble_description">Tiny floating weather bubble.</string>
 </resources>

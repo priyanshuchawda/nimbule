@@ -125,7 +125,7 @@ private fun SettingsHome() {
             modifier = Modifier.padding(top = 8.dp),
         ) {
             Text(
-                text = "Add: Glance · Now · Weather bubble · Music · Clock. Place them over wallpaper open space.",
+                text = "Add one: Nimbule Context (morphs). Optional: Weather bubble · Clock. Skip stacking Calendar+Music forever.",
                 modifier = Modifier.padding(16.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -69,14 +69,14 @@ object WallpaperTone {
         val accentAlt = brighten(tertiary)
 
         return if (darkText) {
-            // Botanical / light wallpaper → translucent white cards, dark ink, green accents
+            // Light botanical wallpaper → DARK frosted glass + white ink (real contrast)
             Tones(
                 mood = mood,
-                glass = withAlpha(mixToward(primary, 0xFFF5F7F2.toInt(), 0.82f), moodAlpha(mood, light = true)),
-                glassBorder = 0x28FFFFFF,
-                weatherGlass = withAlpha(mixToward(secondary, 0xFFE8EEE4.toInt(), 0.7f), 0xD8),
-                ink = 0xFF14241C.toInt(),
-                inkMuted = 0xB314241C.toInt(),
+                glass = withAlpha(mixToward(primary, 0xFF12141A.toInt(), 0.78f), moodAlpha(mood, light = false)),
+                glassBorder = 0x2EFFFFFF,
+                weatherGlass = withAlpha(mixToward(secondary, 0xFF1A2420.toInt(), 0.55f), 0xE6),
+                ink = 0xFFF8FAFC.toInt(),
+                inkMuted = 0xB3E5E7EB.toInt(),
                 accent = accent,
                 onAccent = 0xFF0B1F14.toInt(),
                 accentSoft = softAccentPill(tertiary),
@@ -84,7 +84,7 @@ object WallpaperTone {
                 clockHand = accent,
                 clockHandAlt = accentAlt,
                 onClock = 0xFFF4FBF6.toInt(),
-                darkText = true,
+                darkText = false, // ink is light on dark glass
             )
         } else {
             // Dark / purple wallpaper → frosted dark glass, white ink, neon accents
