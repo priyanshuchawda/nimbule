@@ -1,6 +1,5 @@
 package app.nimbule.notifications
 
-import android.app.Notification
 import android.content.ComponentName
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -8,12 +7,14 @@ import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.glance.appwidget.updateAll
+import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicRepository
 import app.nimbule.data.MusicSessionReader
 import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.widgets.GlanceCapsuleWidget
 import app.nimbule.widgets.MusicCardWidget
+import app.nimbule.widgets.NowWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +22,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Notification access powers WhatsApp previews and MediaSession reads for the music card.
+ * WhatsApp Context mirrors the shade: swipe the notification away → preview clears.
  */
 class WhatsAppNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -35,6 +37,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         super.onListenerConnected()
         registerMediaSessions()
         publishMusic()
+        scope.launch { syncWhatsAppFromShade() }
     }
 
     override fun onListenerDisconnected() {
@@ -44,36 +47,34 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null || !WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
-        if (sbn.isOngoing) return
-        val n = sbn.notification ?: return
-        val extras = n.extras
-        val preview = WhatsAppPreviewParser.fromNotification(
-            title = extras.getCharSequence(Notification.EXTRA_TITLE),
-            text = extras.getCharSequence(Notification.EXTRA_TEXT),
-            bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
-            postedAtEpochMs = sbn.postTime,
-        ) ?: return
-        scope.launch {
-            WhatsAppRepository(applicationContext).save(preview)
-            GlanceCapsuleWidget().updateAll(applicationContext)
-            app.nimbule.widgets.NowWidget().updateAll(applicationContext)
-        }
+        scope.launch { syncWhatsAppFromShade() }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || !WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
-        scope.launch {
-            val active = try {
-                activeNotifications?.any { WhatsAppPreviewParser.isWhatsAppPackage(it.packageName) } == true
-            } catch (_: SecurityException) {
-                true
-            }
-            if (!active) {
-                WhatsAppRepository(applicationContext).clear()
-                GlanceCapsuleWidget().updateAll(applicationContext)
-                app.nimbule.widgets.NowWidget().updateAll(applicationContext)
-            }
+        // Swiped / dismissed → re-read shade so Context drops that chat immediately
+        scope.launch { syncWhatsAppFromShade() }
+    }
+
+    /**
+     * Source of truth = notifications still in the status bar.
+     * No active incoming chat notification → clear widget preview.
+     */
+    private suspend fun syncWhatsAppFromShade() {
+        val repo = WhatsAppRepository(applicationContext)
+        val active = try {
+            activeNotifications
+        } catch (_: SecurityException) {
+            null
         }
+        val preview = WhatsAppPreviewParser.pickActivePreview(active)
+        if (preview == null) {
+            repo.clear()
+        } else {
+            repo.save(preview)
+        }
+        GlanceCapsuleWidget().updateAll(applicationContext)
+        NowWidget().updateAll(applicationContext)
     }
 
     private fun registerMediaSessions() {
@@ -114,12 +115,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             val repo = MusicRepository(applicationContext)
             if (track == null || !track.isPlaying) {
                 repo.clear()
-                app.nimbule.data.MusicArtStore.clear(applicationContext)
+                MusicArtStore.clear(applicationContext)
             } else {
                 repo.save(track)
             }
             MusicCardWidget().updateAll(applicationContext)
-            app.nimbule.widgets.NowWidget().updateAll(applicationContext)
+            NowWidget().updateAll(applicationContext)
         }
     }
 }

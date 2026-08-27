@@ -191,6 +191,26 @@ class WhatsAppPreviewParserTest {
     }
 
     @Test
+    fun ignoresWhatsAppInboxSummary() {
+        val preview = WhatsAppPreviewParser.fromNotification(
+            title = "WhatsApp",
+            text = "3 messages from 2 chats",
+            bigText = null,
+            postedAtEpochMs = 10L,
+        )
+        assertThat(preview).isNull()
+    }
+
+    @Test
+    fun pickActivePreviewTakesNewest() {
+        val a = WhatsAppPreview("Madhura", "hi", 100L)
+        val b = WhatsAppPreview("Prajwal Kamble", "Hi", 200L)
+        assertThat(
+            listOf(a, b).maxByOrNull { it.postedAtEpochMs },
+        ).isEqualTo(b)
+    }
+
+    @Test
     fun staleAfterMaxAge() {
         val preview = WhatsAppPreview(sender = "X", body = "y", postedAtEpochMs = 0L)
         assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 7 * 60 * 60 * 1000L)).isTrue()
