@@ -60,9 +60,8 @@ class MusicCardWidget : GlanceAppWidget() {
         val w = (360 * density).toInt().coerceIn(400, 1200)
         val h = (96 * density).toInt().coerceIn(200, 400)
         val corner = 36 * density
-        val bg = WidgetSurfaceFactory.roundedRect(tones.surface, w, h, corner)
+        val bg = WidgetSurfaceFactory.glassPill(tones.glass, tones.glassBorder, w, h, corner)
         val artRound = art?.let { roundCorners(it, (56 * density).toInt(), 14 * density) }
-        val onLight = true
         provideContent {
             GlanceTheme {
                 MusicCardContent(
@@ -70,7 +69,6 @@ class MusicCardWidget : GlanceAppWidget() {
                     background = bg,
                     art = artRound,
                     tones = tones,
-                    onLight = onLight,
                 )
             }
         }
@@ -83,17 +81,16 @@ private fun MusicCardContent(
     background: Bitmap,
     art: Bitmap?,
     tones: WallpaperTone.Tones,
-    onLight: Boolean,
 ) {
     val title = track?.let { MusicFormatter.line1(it) } ?: "Nothing playing"
     val artist = when {
         track == null -> "Play Spotube / YT Music"
         track.artist.isNotBlank() -> track.artist
-        else -> track.appLabel.ifBlank { "Now playing" }
+        else -> MusicFormatter.friendlyAppLabel(track.appLabel)
     }
-    val chip = (track?.appLabel ?: "Music").take(14)
-    val titleColor = if (onLight) Color(tones.ink) else Color(0xFFF8FAFC)
-    val subColor = if (onLight) Color(tones.inkMuted) else Color(0xFFCBD5E1)
+    val chip = track?.let { MusicFormatter.chipLabel(it) } ?: "Music"
+    val titleColor = Color(tones.ink)
+    val subColor = Color(tones.inkMuted)
     val playIcon = if (track?.isPlaying == true) R.drawable.ic_media_pause else R.drawable.ic_media_play
 
     Box(

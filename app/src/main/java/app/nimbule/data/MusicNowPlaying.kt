@@ -9,11 +9,35 @@ data class MusicNowPlaying(
 )
 
 object MusicFormatter {
+    private val knownApps = mapOf(
+        "oss.krtirtho.spotube" to "Spotube",
+        "com.spotify.music" to "Spotify",
+        "com.google.android.apps.youtube.music" to "YT Music",
+        "com.amazon.mp3" to "Amazon Music",
+        "com.apple.android.music" to "Apple Music",
+    )
+
+    fun friendlyAppLabel(raw: String, packageName: String? = null): String {
+        val pkg = packageName ?: raw
+        knownApps[pkg]?.let { return it }
+        knownApps[raw]?.let { return it }
+        // Package-looking strings → last segment, titled
+        if (raw.contains('.') && raw.none { it.isWhitespace() }) {
+            knownApps[raw]?.let { return it }
+            val last = raw.substringAfterLast('.')
+            return last.replaceFirstChar { it.uppercase() }.ifBlank { "Music" }
+        }
+        return raw.ifBlank { "Music" }
+    }
+
+    fun chipLabel(track: MusicNowPlaying): String =
+        friendlyAppLabel(track.appLabel).take(12)
+
     fun line1(track: MusicNowPlaying): String =
         track.title.ifBlank { "Unknown track" }
 
     fun line2(track: MusicNowPlaying): String {
-        val artist = track.artist.ifBlank { track.appLabel.ifBlank { "Now playing" } }
+        val artist = track.artist.ifBlank { friendlyAppLabel(track.appLabel) }
         return if (track.isPlaying) artist else "Paused · $artist"
     }
 
@@ -24,6 +48,7 @@ object MusicFormatter {
         appLabel: String,
         isPlaying: Boolean,
         updatedAtEpochMs: Long,
+        packageName: String? = null,
     ): MusicNowPlaying? {
         val t = title?.toString()?.trim().orEmpty()
         val a = artist?.toString()?.trim().orEmpty()
@@ -32,7 +57,7 @@ object MusicFormatter {
         return MusicNowPlaying(
             title = t.ifEmpty { "Playing" },
             artist = a,
-            appLabel = appLabel,
+            appLabel = friendlyAppLabel(appLabel, packageName),
             isPlaying = isPlaying,
             updatedAtEpochMs = updatedAtEpochMs,
         )
