@@ -32,30 +32,37 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.R
-import app.nimbule.data.GreetingFormatter
-import app.nimbule.data.WeatherFormatter
+import app.nimbule.data.GlancePage
+import app.nimbule.data.GlancePageAssembler
+import app.nimbule.data.GlancePageRanker
 import app.nimbule.data.WeatherRepository
-import app.nimbule.data.WeatherSnapshot
+import app.nimbule.data.WhatsAppRepository
 import java.util.Calendar
 
 class GlanceCapsuleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val weather = WeatherRepository(context).latest()
+        val whatsapp = WhatsAppRepository(context).latest()
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val pages = GlancePageAssembler.assemble(
+            displayName = "Priyanshu",
+            hour24 = hour,
+            weather = weather,
+            whatsapp = whatsapp,
+            nowEpochMs = System.currentTimeMillis(),
+        )
+        val primary = GlancePageRanker.pickPrimary(pages)
         provideContent {
             GlanceTheme {
-                CapsuleContent(weather = weather)
+                CapsuleContent(page = primary)
             }
         }
     }
 }
 
 @Composable
-private fun CapsuleContent(weather: WeatherSnapshot?) {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    val title = GreetingFormatter.greeting("Priyanshu", hour)
-    val subtitle = weather?.let { WeatherFormatter.subtitle(it) }
-        ?: GreetingFormatter.defaultSubtitle(0)
-    val badge = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) } ?: "—°"
+private fun CapsuleContent(page: GlancePage) {
+    val badge = page.weatherTempLabel ?: "—°"
 
     Row(
         modifier = GlanceModifier
@@ -71,7 +78,7 @@ private fun CapsuleContent(weather: WeatherSnapshot?) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = title,
+                text = page.title,
                 style = TextStyle(
                     color = ColorProvider(day = Color(0xFF1C1F1A), night = Color(0xFFF2F4F3)),
                     fontSize = 16.sp,
@@ -81,7 +88,7 @@ private fun CapsuleContent(weather: WeatherSnapshot?) {
             )
             Spacer(modifier = GlanceModifier.height(2.dp))
             Text(
-                text = subtitle,
+                text = page.subtitle,
                 style = TextStyle(
                     color = ColorProvider(day = Color(0xFF5A6156), night = Color(0xFFB7C0B0)),
                     fontSize = 12.sp,
