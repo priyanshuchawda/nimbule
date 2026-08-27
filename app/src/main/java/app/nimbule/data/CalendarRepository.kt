@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.first
 private val Context.calendarDataStore: DataStore<Preferences> by preferencesDataStore(name = "nimbule_calendar")
 
 class CalendarRepository(private val context: Context) {
-    private val itemsKey = stringPreferencesKey("items_lines")
+    private val itemsKey = stringPreferencesKey("items_lines_v2")
     private val countKey = intPreferencesKey("today_count")
 
     suspend fun save(items: List<CalendarItem>, todayCount: Int) {
@@ -21,6 +21,8 @@ class CalendarRepository(private val context: Context) {
                 item.beginEpochMs.toString(),
                 if (item.allDay) "1" else "0",
                 if (item.isBirthday) "1" else "0",
+                if (item.isHoliday) "1" else "0",
+                item.calendarName.replace('\n', ' ').replace('|', '/'),
                 item.title.replace('\n', ' ').replace('|', '/'),
             ).joinToString("|")
         }
@@ -34,13 +36,15 @@ class CalendarRepository(private val context: Context) {
         val raw = context.calendarDataStore.data.first()[itemsKey] ?: return emptyList()
         if (raw.isBlank()) return emptyList()
         return raw.lineSequence().mapNotNull { line ->
-            val parts = line.split('|', limit = 4)
-            if (parts.size < 4) return@mapNotNull null
+            val parts = line.split('|', limit = 6)
+            if (parts.size < 6) return@mapNotNull null
             CalendarItem(
-                title = parts[3],
+                title = parts[5],
                 beginEpochMs = parts[0].toLongOrNull() ?: return@mapNotNull null,
                 allDay = parts[1] == "1",
                 isBirthday = parts[2] == "1",
+                calendarName = parts[4],
+                isHoliday = parts[3] == "1",
             )
         }.toList()
     }

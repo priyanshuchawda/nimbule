@@ -209,6 +209,21 @@ class CalendarGlanceMapperTest {
         assertThat(pages.single().kind).isEqualTo(GlancePageKind.REMINDER)
         assertThat(pages.single().subtitle).contains("hr")
     }
+
+    @Test
+    fun holidaySubtitle() {
+        val item = CalendarItem(
+            title = "Raksha Bandhan",
+            beginEpochMs = 1_000L,
+            allDay = true,
+            isBirthday = false,
+            calendarName = "Holidays in India",
+            isHoliday = true,
+        )
+        assertThat(CalendarGlanceMapper.subtitle(item, nowEpochMs = 1_000L))
+            .isEqualTo("Holiday · Today")
+        assertThat(CalendarGlanceMapper.detectHoliday("Raksha Bandhan", "Holidays in India")).isTrue()
+    }
 }
 
 class MusicFormatterTest {

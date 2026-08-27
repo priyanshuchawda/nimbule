@@ -5,12 +5,22 @@ data class CalendarItem(
     val beginEpochMs: Long,
     val allDay: Boolean,
     val isBirthday: Boolean,
+    val calendarName: String = "",
+    val isHoliday: Boolean = false,
 )
 
 object CalendarGlanceMapper {
     fun detectBirthday(title: String): Boolean {
         val t = title.lowercase()
         return "birthday" in t || "b'day" in t || "bday" in t
+    }
+
+    fun detectHoliday(title: String, calendarName: String): Boolean {
+        val cal = calendarName.lowercase()
+        val t = title.lowercase()
+        return "holiday" in cal ||
+            "holidays" in cal ||
+            t in setOf("raksha bandhan", "diwali", "holi", "eid", "christmas", "republic day", "independence day")
     }
 
     fun whenLabel(item: CalendarItem, nowEpochMs: Long): String {
@@ -26,6 +36,16 @@ object CalendarGlanceMapper {
         }
     }
 
+    fun subtitle(item: CalendarItem, nowEpochMs: Long): String {
+        val whenPart = whenLabel(item, nowEpochMs)
+        return when {
+            item.isHoliday -> "Holiday · $whenPart"
+            item.isBirthday -> whenPart
+            item.calendarName.isNotBlank() -> "${item.calendarName.take(22)} · $whenPart"
+            else -> whenPart
+        }
+    }
+
     fun toPages(
         items: List<CalendarItem>,
         nowEpochMs: Long,
@@ -33,12 +53,16 @@ object CalendarGlanceMapper {
     ): List<GlancePage> {
         return items.map { item ->
             GlancePage(
-                kind = if (item.isBirthday) GlancePageKind.BIRTHDAY else GlancePageKind.REMINDER,
+                kind = when {
+                    item.isBirthday -> GlancePageKind.BIRTHDAY
+                    item.isHoliday -> GlancePageKind.REMINDER
+                    else -> GlancePageKind.REMINDER
+                },
                 title = if (item.isBirthday) {
                     if (item.title.contains("birthday", ignoreCase = true)) item.title
                     else "${item.title}'s birthday"
                 } else item.title,
-                subtitle = whenLabel(item, nowEpochMs),
+                subtitle = subtitle(item, nowEpochMs),
                 weatherTempLabel = weatherTempLabel,
             )
         }
