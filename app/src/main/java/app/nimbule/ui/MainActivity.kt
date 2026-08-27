@@ -191,16 +191,18 @@ private fun SettingsHome() {
 
 @Composable
 fun NimbuleTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val tones = remember { WallpaperTone.resolve(context) }
     val scheme = lightColorScheme(
-        primary = NimbulePalette.teal,
-        onPrimary = NimbulePalette.onTeal,
-        secondary = NimbulePalette.tealBright,
+        primary = Color(tones.accent),
+        onPrimary = Color(tones.onAccent),
+        secondary = Color(tones.accentSoft),
         background = NimbulePalette.bg,
-        surface = NimbulePalette.surface,
-        surfaceVariant = NimbulePalette.surfaceStrong,
-        onBackground = NimbulePalette.ink,
-        onSurface = NimbulePalette.ink,
-        onSurfaceVariant = NimbulePalette.inkMuted,
+        surface = Color(tones.surface),
+        surfaceVariant = Color(tones.surfaceStrong),
+        onBackground = Color(tones.ink),
+        onSurface = Color(tones.ink),
+        onSurfaceVariant = Color(tones.inkMuted),
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
