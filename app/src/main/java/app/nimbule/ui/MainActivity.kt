@@ -47,6 +47,7 @@ import app.nimbule.workers.WeatherRefreshWorker
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyWallpaperExtra(intent)
         enableEdgeToEdge()
         setContent {
             NimbuleTheme {
@@ -55,6 +56,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        applyWallpaperExtra(intent)
+    }
+
+    private fun applyWallpaperExtra(intent: Intent?) {
+        val id = intent?.getStringExtra(EXTRA_APPLY_WALLPAPER) ?: return
+        val option = NimbuleWallpaper.pack.firstOrNull { it.id == id } ?: return
+        if (NimbuleWallpaper.apply(this, option)) {
+            WidgetRefresh.all(this)
+            Toast.makeText(this, "${option.title} set", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    companion object {
+        const val EXTRA_APPLY_WALLPAPER = "apply_wallpaper"
     }
 }
 
