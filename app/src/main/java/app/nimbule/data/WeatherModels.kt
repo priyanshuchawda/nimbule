@@ -1,0 +1,78 @@
+package app.nimbule.data
+
+/**
+ * Parsed Open-Meteo current weather. Pure data — no Android types.
+ */
+data class WeatherSnapshot(
+    val temperatureC: Double,
+    val weatherCode: Int,
+    val fetchedAtEpochMs: Long,
+)
+
+object WeatherFormatter {
+    fun tempLabel(temperatureC: Double): String {
+        val rounded = kotlin.math.round(temperatureC).toInt()
+        return "$rounded°"
+    }
+
+    /** WMO weather interpretation codes (Open-Meteo). */
+    fun conditionLabel(weatherCode: Int): String = when (weatherCode) {
+        0 -> "Clear"
+        1, 2 -> "Mostly clear"
+        3 -> "Cloudy"
+        45, 48 -> "Fog"
+        51, 53, 55 -> "Drizzle"
+        61, 63, 65 -> "Rain"
+        66, 67 -> "Freezing rain"
+        71, 73, 75, 77 -> "Snow"
+        80, 81, 82 -> "Showers"
+        85, 86 -> "Snow showers"
+        95 -> "Thunderstorm"
+        96, 99 -> "Storm + hail"
+        else -> "Weather"
+    }
+
+    fun subtitle(snapshot: WeatherSnapshot): String =
+        "${conditionLabel(snapshot.weatherCode)} · ${tempLabel(snapshot.temperatureC)}"
+}
+
+/**
+ * Minimal Open-Meteo JSON parser (no Android / org.json dependency).
+ * Expects: {"current":{"temperature_2m":28.4,"weather_code":3},...}
+ */
+object OpenMeteoParser {
+    fun parseCurrent(json: String, fetchedAtEpochMs: Long): WeatherSnapshot? {
+        val current = objectField(json, "current") ?: return null
+        val temp = numberField(current, "temperature_2m") ?: return null
+        val code = numberField(current, "weather_code")?.toInt() ?: return null
+        return WeatherSnapshot(
+            temperatureC = temp,
+            weatherCode = code,
+            fetchedAtEpochMs = fetchedAtEpochMs,
+        )
+    }
+
+    private fun objectField(json: String, key: String): String? {
+        val keyIdx = json.indexOf("\"$key\"")
+        if (keyIdx < 0) return null
+        val brace = json.indexOf('{', keyIdx)
+        if (brace < 0) return null
+        var depth = 0
+        for (i in brace until json.length) {
+            when (json[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return json.substring(brace, i + 1)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun numberField(json: String, key: String): Double? {
+        val regex = Regex("\"$key\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)")
+        val match = regex.find(json) ?: return null
+        return match.groupValues[1].toDoubleOrNull()
+    }
+}

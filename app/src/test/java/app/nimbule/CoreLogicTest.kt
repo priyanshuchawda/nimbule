@@ -4,6 +4,9 @@ import app.nimbule.data.GlancePage
 import app.nimbule.data.GlancePageKind
 import app.nimbule.data.GlancePageRanker
 import app.nimbule.data.GreetingFormatter
+import app.nimbule.data.OpenMeteoParser
+import app.nimbule.data.WeatherFormatter
+import app.nimbule.data.WeatherSnapshot
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -68,5 +71,45 @@ class GlancePageRankerTest {
             GlancePageKind.REMINDER,
             GlancePageKind.GREETING,
         ).inOrder()
+    }
+}
+
+class WeatherFormatterTest {
+    @Test
+    fun roundsTempLabel() {
+        assertThat(WeatherFormatter.tempLabel(28.4)).isEqualTo("28°")
+        assertThat(WeatherFormatter.tempLabel(28.6)).isEqualTo("29°")
+    }
+
+    @Test
+    fun conditionLabels() {
+        assertThat(WeatherFormatter.conditionLabel(0)).isEqualTo("Clear")
+        assertThat(WeatherFormatter.conditionLabel(61)).isEqualTo("Rain")
+        assertThat(WeatherFormatter.conditionLabel(95)).isEqualTo("Thunderstorm")
+    }
+
+    @Test
+    fun subtitleCombines() {
+        val snap = WeatherSnapshot(30.0, 0, 0L)
+        assertThat(WeatherFormatter.subtitle(snap)).isEqualTo("Clear · 30°")
+    }
+}
+
+class OpenMeteoParserTest {
+    @Test
+    fun parsesCurrentBlock() {
+        val json = """
+            {"latitude":12.97,"longitude":77.59,"current":{"time":"2026-08-27T15:00","interval":900,"temperature_2m":28.4,"weather_code":3}}
+        """.trimIndent()
+        val snap = OpenMeteoParser.parseCurrent(json, fetchedAtEpochMs = 42L)
+        assertThat(snap).isNotNull()
+        assertThat(snap!!.temperatureC).isEqualTo(28.4)
+        assertThat(snap.weatherCode).isEqualTo(3)
+        assertThat(snap.fetchedAtEpochMs).isEqualTo(42L)
+    }
+
+    @Test
+    fun returnsNullWhenMissing() {
+        assertThat(OpenMeteoParser.parseCurrent("""{"current":{}}""", 1L)).isNull()
     }
 }
