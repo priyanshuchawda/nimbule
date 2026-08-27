@@ -2,15 +2,20 @@
 
 Curated from `~/Pixel-Wallpapers` for widget-friendly composition.
 
+## Botanical (Pixel 6 Pro — prefer light + dark glass)
 | Asset | Source |
 |-------|--------|
-| pixel_garden.jpg | Pixel-4 garden v1 |
-| pixel_floral_soft.jpg | Pixel-6a floral2 light |
-| pixel_floral_blue.jpg | Pixel-6a floral1 light |
-| pixel_floral_night.jpg | Pixel-6a floral2 dark |
-| pixel_dunes.jpg | Android 12 Wallpaper 5 |
-| pixel_ink.jpg | Pixel-6-art/1.png |
-| pixel_motif.jpg | Motif/PiecesOfG-1.jpg |
-| pixel_chlorophyll.jpg | Community-Lens chlorophyll |
+| pixel_moth_orchid.jpg | Moth Orchid light |
+| pixel_cattleya.jpg | Cattleya Orchid light |
+| pixel_hellebores.jpg | Hellebores light |
+| pixel_echeveria.jpg | Echeveria Blue Prince light |
+| pixel_protea.jpg | Pincushion Protea light |
+| pixel_persian_lily.jpg | Persian Lily light |
 
-Resized to 1080×2400 JPEG for APK size. Originals remain in ~/Pixel-Wallpapers.
+## Landscapes
+Soft, Dim, Rose, Shadows, La Mer from Pixel-6-landscapes.
+
+## Also
+Garden, Soft Floral, Blue Bloom, Floral Night, Dunes, Ink, Motif, Chlorophyll.
+
+Resized to 1080×2400 JPEG. Originals remain in ~/Pixel-Wallpapers.

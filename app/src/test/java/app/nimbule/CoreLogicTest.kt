@@ -268,8 +268,22 @@ class CalendarGlanceMapperTest {
         val track = MusicNowPlaying("Song", "Artist", "Spotube", true, 1L)
         val wa = WhatsAppPreview("Madhura", "hey", 1L)
         assertThat(
-            NowMomentPicker.pick(track, wa, emptyList(), 1L),
+            NowMomentPicker.pick(track, wa, emptyList(), 1L, hour24 = 14),
         ).isInstanceOf(NowMoment.Music::class.java)
+    }
+
+    @Test
+    fun pausedMusicDoesNotStealIdle() {
+        val track = MusicNowPlaying("Song", "Artist", "Spotube", false, 1L)
+        val moment = NowMomentPicker.pick(track, null, emptyList(), 1L, hour24 = 14)
+        assertThat(moment).isInstanceOf(NowMoment.Idle::class.java)
+    }
+
+    @Test
+    fun freshMessageBeatsIdle() {
+        val wa = WhatsAppPreview("Madhura", "hey", 1_000L)
+        val moment = NowMomentPicker.pick(null, wa, emptyList(), 1_000L + 60_000L, hour24 = 14)
+        assertThat(moment).isInstanceOf(NowMoment.Message::class.java)
     }
 
     @Test
