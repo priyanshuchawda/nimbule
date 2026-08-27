@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -16,23 +15,8 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
-import androidx.glance.color.ColorProvider
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
-import app.nimbule.R
-import app.nimbule.data.ClockFormatter
-import app.nimbule.ui.NimbulePalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,60 +25,24 @@ import java.util.Calendar
 
 class ScallopClockWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val cal = Calendar.getInstance()
+        val density = context.resources.displayMetrics.density
+        val sizePx = (168f * density).toInt().coerceIn(320, 720)
+        val bitmap = AnalogScallopClockRenderer.render(context, sizePx = sizePx)
         provideContent {
             GlanceTheme {
-                ScallopClockContent(cal)
+                ScallopClockContent(bitmap)
             }
         }
     }
 }
 
 @Composable
-private fun ScallopClockContent(cal: Calendar) {
-    Box(
-        modifier = GlanceModifier.size(156.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            provider = ImageProvider(R.drawable.bg_scallop_clock),
-            contentDescription = "Scallop clock",
-            modifier = GlanceModifier.fillMaxSize(),
-        )
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = GlanceModifier.padding(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = ClockFormatter.timeLabel(cal),
-                    style = TextStyle(
-                        color = ColorProvider(day = NimbulePalette.onTeal, night = NimbulePalette.onTeal),
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-                Spacer(modifier = GlanceModifier.width(4.dp))
-                Text(
-                    text = ClockFormatter.periodLabel(cal),
-                    style = TextStyle(
-                        color = ColorProvider(day = NimbulePalette.onTealSoft, night = NimbulePalette.onTealSoft),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
-            }
-            Spacer(modifier = GlanceModifier.height(2.dp))
-            Text(
-                text = ClockFormatter.dateLine(cal),
-                style = TextStyle(
-                    color = ColorProvider(day = NimbulePalette.onTealSoft, night = NimbulePalette.onTealSoft),
-                    fontSize = 11.sp,
-                ),
-                maxLines = 1,
-            )
-        }
-    }
+private fun ScallopClockContent(bitmap: android.graphics.Bitmap) {
+    Image(
+        provider = ImageProvider(bitmap),
+        contentDescription = "Scallop analog clock",
+        modifier = GlanceModifier.size(156.dp).fillMaxSize(),
+    )
 }
 
 class ScallopClockReceiver : GlanceAppWidgetReceiver() {
