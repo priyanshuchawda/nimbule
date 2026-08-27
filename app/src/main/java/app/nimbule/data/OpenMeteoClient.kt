@@ -1,0 +1,41 @@
+package app.nimbule.data
+
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Fetches current weather from Open-Meteo (no API key).
+ */
+class OpenMeteoClient(
+    private val connectTimeoutMs: Int = 12_000,
+    private val readTimeoutMs: Int = 12_000,
+) {
+    fun fetchCurrent(latitude: Double, longitude: Double, nowEpochMs: Long): WeatherSnapshot {
+        val url = URL(
+            "https://api.open-meteo.com/v1/forecast" +
+                "?latitude=$latitude" +
+                "&longitude=$longitude" +
+                "&current=temperature_2m,weather_code" +
+                "&timezone=auto",
+        )
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                .bufferedReader()
+                .use { it.readText() }
+            if (code !in 200..299) {
+                error("Open-Meteo HTTP $code: ${body.take(200)}")
+            }
+            return OpenMeteoParser.parseCurrent(body, nowEpochMs)
+                ?: error("Failed to parse Open-Meteo response")
+        } finally {
+            connection.disconnect()
+        }
+    }
+}

@@ -33,23 +33,29 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.R
 import app.nimbule.data.GreetingFormatter
+import app.nimbule.data.WeatherFormatter
+import app.nimbule.data.WeatherRepository
+import app.nimbule.data.WeatherSnapshot
 import java.util.Calendar
 
 class GlanceCapsuleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val weather = WeatherRepository(context).latest()
         provideContent {
             GlanceTheme {
-                CapsuleContent()
+                CapsuleContent(weather = weather)
             }
         }
     }
 }
 
 @Composable
-private fun CapsuleContent() {
+private fun CapsuleContent(weather: WeatherSnapshot?) {
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val title = GreetingFormatter.greeting("Priyanshu", hour)
-    val subtitle = GreetingFormatter.defaultSubtitle(0)
+    val subtitle = weather?.let { WeatherFormatter.subtitle(it) }
+        ?: GreetingFormatter.defaultSubtitle(0)
+    val badge = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) } ?: "—°"
 
     Row(
         modifier = GlanceModifier
@@ -94,7 +100,7 @@ private fun CapsuleContent() {
                 modifier = GlanceModifier.fillMaxSize(),
             )
             Text(
-                text = "—°",
+                text = badge,
                 style = TextStyle(
                     color = ColorProvider(day = Color(0xFFF7F9F4), night = Color(0xFFF7F9F4)),
                     fontSize = 12.sp,
