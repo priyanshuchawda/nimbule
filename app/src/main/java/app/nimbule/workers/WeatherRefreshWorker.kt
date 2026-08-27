@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -21,8 +22,18 @@ class WeatherRefreshWorker(
     override suspend fun doWork(): Result {
         return try {
             val repo = WeatherRepository(applicationContext)
-            val (lat, lon) = repo.coordsOrNull() ?: LocationResolver.resolve(applicationContext).also { (la, lo) ->
-                repo.saveCoords(la, lo)
+            val lastKnown = LocationResolver.lastKnownOrNull(applicationContext)
+            val saved = repo.coordsOrNull()
+            val (lat, lon) = when {
+                lastKnown != null -> lastKnown
+                saved != null -> saved
+                else -> LocationResolver.FALLBACK_LAT to LocationResolver.FALLBACK_LON
+            }
+            // Persist whenever we have a device fix so next run works offline-of-GPS
+            if (lastKnown != null) {
+                repo.saveCoords(lat, lon)
+            } else if (saved == null) {
+                repo.saveCoords(lat, lon) // Pune default once
             }
             val snapshot = OpenMeteoClient().fetchCurrent(lat, lon, System.currentTimeMillis())
             repo.save(snapshot)
@@ -37,16 +48,13 @@ class WeatherRefreshWorker(
         private const val UNIQUE = "nimbule_weather_refresh"
 
         fun enqueue(context: Context) {
-            val request = PeriodicWorkRequestBuilder<WeatherRefreshWorker>(30, TimeUnit.MINUTES)
-                .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE,
                 ExistingPeriodicWorkPolicy.KEEP,
-                request,
+                PeriodicWorkRequestBuilder<WeatherRefreshWorker>(30, TimeUnit.MINUTES).build(),
             )
-            // Kick an immediate one-off via the same worker class
             WorkManager.getInstance(context).enqueue(
-                androidx.work.OneTimeWorkRequestBuilder<WeatherRefreshWorker>().build(),
+                OneTimeWorkRequestBuilder<WeatherRefreshWorker>().build(),
             )
         }
     }
