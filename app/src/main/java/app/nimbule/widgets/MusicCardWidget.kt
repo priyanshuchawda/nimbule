@@ -230,6 +230,7 @@ class MusicPlayPauseAction : ActionCallback {
             MusicRepository(context).save(track)
         }
         MusicCardWidget().updateAll(context)
+        NowWidget().updateAll(context)
     }
 }
 
@@ -238,6 +239,7 @@ class MusicPrevAction : ActionCallback {
         MusicTransport.skipPrevious(context)
         MusicSessionReader.readActive(context)?.let { MusicRepository(context).save(it) }
         MusicCardWidget().updateAll(context)
+        NowWidget().updateAll(context)
     }
 }
 
@@ -246,6 +248,7 @@ class MusicNextAction : ActionCallback {
         MusicTransport.skipNext(context)
         MusicSessionReader.readActive(context)?.let { MusicRepository(context).save(it) }
         MusicCardWidget().updateAll(context)
+        NowWidget().updateAll(context)
     }
 }
 

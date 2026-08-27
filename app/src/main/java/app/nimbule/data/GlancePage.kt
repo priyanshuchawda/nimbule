@@ -1,7 +1,7 @@
 package app.nimbule.data
 
 /**
- * Priority pages for the glance capsule. Higher ordinal = higher priority when present.
+ * Priority pages for the glance capsule. Higher [priority] wins for "primary".
  */
 enum class GlancePageKind {
     FALLBACK,
@@ -17,15 +17,16 @@ data class GlancePage(
     val title: String,
     val subtitle: String,
     val weatherTempLabel: String? = null,
+    /** Higher = more urgent / more worth showing. */
+    val priority: Int = 0,
 )
 
 object GlancePageRanker {
-    /** Pick the best page to show right now given available candidates. */
     fun pickPrimary(pages: List<GlancePage>): GlancePage {
         require(pages.isNotEmpty()) { "pages must not be empty" }
-        return pages.maxBy { it.kind.ordinal }
+        return pages.maxWith(compareBy({ it.priority }, { it.kind.ordinal }))
     }
 
     fun orderedForCarousel(pages: List<GlancePage>): List<GlancePage> =
-        pages.sortedByDescending { it.kind.ordinal }
+        pages.sortedWith(compareByDescending<GlancePage> { it.priority }.thenByDescending { it.kind.ordinal })
 }

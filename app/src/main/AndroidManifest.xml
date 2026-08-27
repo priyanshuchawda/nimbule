@@ -68,6 +68,30 @@
                 android:resource="@xml/scallop_clock_info" />
         </receiver>
 
+        <receiver
+            android:name=".widgets.NowWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_now_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/now_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.WeatherBubbleReceiver"
+            android:exported="true"
+            android:label="@string/widget_weather_bubble_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_bubble_info" />
+        </receiver>
+
         <service
             android:name=".notifications.WhatsAppNotificationListener"
             android:exported="true"

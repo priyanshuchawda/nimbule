@@ -56,6 +56,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         scope.launch {
             WhatsAppRepository(applicationContext).save(preview)
             GlanceCapsuleWidget().updateAll(applicationContext)
+            app.nimbule.widgets.NowWidget().updateAll(applicationContext)
         }
     }
 
@@ -70,6 +71,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             if (!active) {
                 WhatsAppRepository(applicationContext).clear()
                 GlanceCapsuleWidget().updateAll(applicationContext)
+                app.nimbule.widgets.NowWidget().updateAll(applicationContext)
             }
         }
     }
@@ -112,6 +114,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             val repo = MusicRepository(applicationContext)
             if (track == null) repo.clear() else repo.save(track)
             MusicCardWidget().updateAll(applicationContext)
+            app.nimbule.widgets.NowWidget().updateAll(applicationContext)
         }
     }
 }
