@@ -7,6 +7,8 @@ import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageKind
 import app.nimbule.data.GlancePageRanker
 import app.nimbule.data.GreetingFormatter
+import app.nimbule.data.MusicFormatter
+import app.nimbule.data.MusicNowPlaying
 import app.nimbule.data.OpenMeteoParser
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherSnapshot
@@ -204,5 +206,26 @@ class CalendarGlanceMapperTest {
         )
         assertThat(pages.single().kind).isEqualTo(GlancePageKind.REMINDER)
         assertThat(pages.single().subtitle).contains("hr")
+    }
+}
+
+class MusicFormatterTest {
+    @Test
+    fun playingAndPausedLines() {
+        val playing = MusicNowPlaying("Cold", "NEFFEX", "Spotube", true, 1L)
+        assertThat(MusicFormatter.line1(playing)).isEqualTo("Cold")
+        assertThat(MusicFormatter.line2(playing)).isEqualTo("NEFFEX")
+        val paused = playing.copy(isPlaying = false)
+        assertThat(MusicFormatter.line2(paused)).startsWith("Paused")
+    }
+
+    @Test
+    fun fromMetadataRequiresTitleOrArtist() {
+        assertThat(
+            MusicFormatter.fromMetadata(null, null, null, "App", true, 1L),
+        ).isNull()
+        val track = MusicFormatter.fromMetadata("Song", "Artist", null, "Spotube", true, 2L)
+        assertThat(track!!.title).isEqualTo("Song")
+        assertThat(track.artist).isEqualTo("Artist")
     }
 }

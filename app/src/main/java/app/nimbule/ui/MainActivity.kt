@@ -145,7 +145,7 @@ private fun SettingsHome() {
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Enable notification access so WhatsApp previews can appear in the capsule. On HyperOS, also allow Autostart / no battery restriction for Nimbule.",
+                    text = "Notification access powers WhatsApp previews and the music card. On HyperOS, allow Autostart / no battery restriction for Nimbule.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
