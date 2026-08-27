@@ -38,8 +38,9 @@ object NowMomentPicker {
         // STATE 2 — Music only while actively playing
         if (track != null && track.isPlaying) return NowMoment.Music(track)
 
-        // STATE 4 — Fresh message
+        // STATE 4 — Fresh incoming message (never own "You: …" sends)
         if (whatsapp != null &&
+            !WhatsAppPreviewParser.isOwnMessage(whatsapp.sender, whatsapp.body) &&
             nowEpochMs - whatsapp.postedAtEpochMs <= MESSAGE_FRESH_MS &&
             !WhatsAppPreviewParser.isStale(whatsapp, nowEpochMs, maxAgeMs = MESSAGE_FRESH_MS)
         ) {

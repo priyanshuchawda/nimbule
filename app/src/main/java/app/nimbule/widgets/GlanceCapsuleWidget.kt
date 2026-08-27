@@ -38,6 +38,7 @@ import app.nimbule.data.GlancePage
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageRanker
 import app.nimbule.data.WeatherRepository
+import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.ui.WallpaperTone
 import java.util.Calendar
@@ -46,7 +47,13 @@ import java.util.Calendar
 class GlanceCapsuleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val weather = WeatherRepository(context).latest()
-        val whatsapp = WhatsAppRepository(context).latest()
+        val whatsappRaw = WhatsAppRepository(context).latest()
+        if (whatsappRaw != null && WhatsAppPreviewParser.isOwnMessage(whatsappRaw.sender, whatsappRaw.body)) {
+            WhatsAppRepository(context).clear()
+        }
+        val whatsapp = whatsappRaw?.takeUnless {
+            WhatsAppPreviewParser.isOwnMessage(it.sender, it.body)
+        }
         val calendarRepo = CalendarRepository(context)
         val pages = GlancePageAssembler.assemble(
             displayName = "Priyanshu",

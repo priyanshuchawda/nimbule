@@ -48,7 +48,10 @@ object GlancePageAssembler {
 
         pages += CalendarGlanceMapper.toPages(calendarItems, nowEpochMs, weatherTemp)
 
-        if (whatsapp != null && !WhatsAppPreviewParser.isStale(whatsapp, nowEpochMs)) {
+        if (whatsapp != null &&
+            !WhatsAppPreviewParser.isOwnMessage(whatsapp.sender, whatsapp.body) &&
+            !WhatsAppPreviewParser.isStale(whatsapp, nowEpochMs)
+        ) {
             val age = nowEpochMs - whatsapp.postedAtEpochMs
             val prio = when {
                 age <= NowMomentPicker.MESSAGE_FRESH_MS -> 100

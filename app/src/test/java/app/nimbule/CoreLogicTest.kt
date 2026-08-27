@@ -158,6 +158,39 @@ class WhatsAppPreviewParserTest {
     }
 
     @Test
+    fun ignoresOwnSentYouTitle() {
+        val preview = WhatsAppPreviewParser.fromNotification(
+            title = "You",
+            text = "Uhm nahi",
+            bigText = null,
+            postedAtEpochMs = 10L,
+        )
+        assertThat(preview).isNull()
+    }
+
+    @Test
+    fun ignoresYouPrefixedBody() {
+        val preview = WhatsAppPreviewParser.fromNotification(
+            title = "Madhura",
+            text = "You: Uhm nahi",
+            bigText = null,
+            postedAtEpochMs = 10L,
+        )
+        assertThat(preview).isNull()
+    }
+
+    @Test
+    fun keepsIncomingFromContact() {
+        val preview = WhatsAppPreviewParser.fromNotification(
+            title = "Madhura",
+            text = "Maybe trough text",
+            bigText = null,
+            postedAtEpochMs = 10L,
+        )
+        assertThat(preview!!.sender).isEqualTo("Madhura")
+    }
+
+    @Test
     fun staleAfterMaxAge() {
         val preview = WhatsAppPreview(sender = "X", body = "y", postedAtEpochMs = 0L)
         assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 7 * 60 * 60 * 1000L)).isTrue()

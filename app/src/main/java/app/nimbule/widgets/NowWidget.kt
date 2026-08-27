@@ -51,6 +51,7 @@ import app.nimbule.data.NowMoment
 import app.nimbule.data.NowMomentPicker
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherRepository
+import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.ui.WallpaperTone
 import java.util.Calendar
@@ -62,7 +63,13 @@ import java.util.Calendar
 class NowWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val track = MusicRepository(context).latest()
-        val whatsapp = WhatsAppRepository(context).latest()
+        val whatsappRaw = WhatsAppRepository(context).latest()
+        if (whatsappRaw != null && WhatsAppPreviewParser.isOwnMessage(whatsappRaw.sender, whatsappRaw.body)) {
+            WhatsAppRepository(context).clear()
+        }
+        val whatsapp = whatsappRaw?.takeUnless {
+            WhatsAppPreviewParser.isOwnMessage(it.sender, it.body)
+        }
         val calendar = CalendarRepository(context).latestItems()
         val weather = WeatherRepository(context).latest()
         val device = AudioDeviceReader.connectedHeadset(context)

@@ -12,8 +12,20 @@ object WhatsAppPreviewParser {
     fun isWhatsAppPackage(packageName: String?): Boolean =
         packageName != null && packageName in packages
 
+    /** Outgoing / self notifications — never surface these on Context. */
+    fun isOwnMessage(sender: String, body: String): Boolean {
+        val s = sender.trim()
+        val b = body.trim()
+        if (s.equals("You", ignoreCase = true)) return true
+        if (s.equals("Me", ignoreCase = true)) return true
+        // WhatsApp often prefixes your reply in the body: "You: …"
+        if (b.startsWith("You:", ignoreCase = true)) return true
+        if (b.startsWith("You ：", ignoreCase = true)) return true
+        return false
+    }
+
     /**
-     * Normalize notification title/text into a preview. Returns null if empty/noise.
+     * Normalize notification title/text into a preview. Returns null if empty/noise/own send.
      */
     fun fromNotification(
         title: CharSequence?,
@@ -29,6 +41,7 @@ object WhatsAppPreviewParser {
         if (sender.isEmpty() && body.isEmpty()) return null
         // Skip summary-only noise like "WhatsApp" with empty body
         if (sender.equals("WhatsApp", ignoreCase = true) && body.isEmpty()) return null
+        if (isOwnMessage(sender, body)) return null
         return WhatsAppPreview(
             sender = sender.ifEmpty { "WhatsApp" },
             body = body.ifEmpty { "New message" },
