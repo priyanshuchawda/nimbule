@@ -1,0 +1,110 @@
+package app.nimbule.widgets
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.color.ColorProvider
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import app.nimbule.R
+import app.nimbule.data.GreetingFormatter
+import java.util.Calendar
+
+class GlanceCapsuleWidget : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        provideContent {
+            GlanceTheme {
+                CapsuleContent()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapsuleContent() {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val title = GreetingFormatter.greeting("Priyanshu", hour)
+    val subtitle = GreetingFormatter.defaultSubtitle(0)
+
+    Row(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .cornerRadius(36.dp)
+            .background(ImageProvider(R.drawable.bg_capsule))
+            .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = TextStyle(
+                    color = ColorProvider(day = Color(0xFF1C1F1A), night = Color(0xFFF2F4F3)),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = TextStyle(
+                    color = ColorProvider(day = Color(0xFF5A6156), night = Color(0xFFB7C0B0)),
+                    fontSize = 12.sp,
+                ),
+                maxLines = 1,
+            )
+        }
+        Spacer(modifier = GlanceModifier.width(8.dp))
+        Box(
+            modifier = GlanceModifier.size(52.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                provider = ImageProvider(R.drawable.bg_scallop_badge),
+                contentDescription = "Weather badge",
+                modifier = GlanceModifier.fillMaxSize(),
+            )
+            Text(
+                text = "—°",
+                style = TextStyle(
+                    color = ColorProvider(day = Color(0xFFF7F9F4), night = Color(0xFFF7F9F4)),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+            )
+        }
+    }
+}
+
+class GlanceCapsuleReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = GlanceCapsuleWidget()
+}

@@ -1,0 +1,72 @@
+package app.nimbule
+
+import app.nimbule.data.GlancePage
+import app.nimbule.data.GlancePageKind
+import app.nimbule.data.GlancePageRanker
+import app.nimbule.data.GreetingFormatter
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+class GreetingFormatterTest {
+    @Test
+    fun morningAfternoonEveningNight() {
+        assertThat(GreetingFormatter.timeOfDayLabel(8)).isEqualTo("morning")
+        assertThat(GreetingFormatter.timeOfDayLabel(14)).isEqualTo("afternoon")
+        assertThat(GreetingFormatter.timeOfDayLabel(19)).isEqualTo("evening")
+        assertThat(GreetingFormatter.timeOfDayLabel(23)).isEqualTo("night")
+    }
+
+    @Test
+    fun greetingUsesName() {
+        assertThat(GreetingFormatter.greeting("Priyanshu", 14))
+            .isEqualTo("Good afternoon, Priyanshu")
+    }
+
+    @Test
+    fun emptyNameFallsBack() {
+        assertThat(GreetingFormatter.greeting("  ", 9)).isEqualTo("Good morning, there")
+    }
+
+    @Test
+    fun subtitleForEvents() {
+        assertThat(GreetingFormatter.defaultSubtitle(0)).contains("clear")
+        assertThat(GreetingFormatter.defaultSubtitle(1)).contains("1 thing")
+        assertThat(GreetingFormatter.defaultSubtitle(3)).contains("3 things")
+    }
+}
+
+class GlancePageRankerTest {
+    @Test
+    fun whatsappBeatsGreeting() {
+        val pages = listOf(
+            GlancePage(GlancePageKind.GREETING, "Good afternoon", "clear"),
+            GlancePage(GlancePageKind.WHATSAPP, "Madhura", "hey"),
+        )
+        assertThat(GlancePageRanker.pickPrimary(pages).kind).isEqualTo(GlancePageKind.WHATSAPP)
+    }
+
+    @Test
+    fun birthdayBeatsWeather() {
+        val pages = listOf(
+            GlancePage(GlancePageKind.WEATHER, "28°", "Rain later"),
+            GlancePage(GlancePageKind.BIRTHDAY, "Madhura's birthday", "Today"),
+        )
+        assertThat(GlancePageRanker.pickPrimary(pages).kind).isEqualTo(GlancePageKind.BIRTHDAY)
+    }
+
+    @Test
+    fun carouselOrdersHighestFirst() {
+        val ordered = GlancePageRanker.orderedForCarousel(
+            listOf(
+                GlancePage(GlancePageKind.GREETING, "g", "s"),
+                GlancePage(GlancePageKind.REMINDER, "r", "s"),
+                GlancePage(GlancePageKind.WHATSAPP, "w", "s"),
+            ),
+        )
+        assertThat(ordered.map { it.kind }).containsExactly(
+            GlancePageKind.WHATSAPP,
+            GlancePageKind.REMINDER,
+            GlancePageKind.GREETING,
+        ).inOrder()
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#E8F0E6</color>
+    <color name="capsule_surface">#F2F4F3</color>
+    <color name="scallop_fill">#6B7F4A</color>
+    <color name="on_scallop">#F7F9F4</color>
+</resources>

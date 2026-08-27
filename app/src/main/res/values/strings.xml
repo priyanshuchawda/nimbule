@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nimbule</string>
+    <string name="widget_capsule_name">Nimbule Glance</string>
+    <string name="widget_capsule_description">Premium glance capsule — greetings, messages, weather, reminders.</string>
+    <string name="settings_title">Nimbule</string>
+    <string name="settings_subtitle">Premium home glance for your device</string>
+    <string name="add_widget_hint">Long-press home → Widgets → Android widgets → Nimbule Glance</string>
+</resources>
