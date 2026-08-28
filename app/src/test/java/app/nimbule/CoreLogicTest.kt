@@ -3,6 +3,7 @@ package app.nimbule
 import app.nimbule.data.ContextualCopy
 import app.nimbule.data.NowMoment
 import app.nimbule.data.NowMomentPicker
+import app.nimbule.data.ConnectedAudioDevice
 import app.nimbule.data.CalendarGlanceMapper
 import app.nimbule.data.CalendarItem
 import app.nimbule.data.ClockFormatter
@@ -119,6 +120,27 @@ class MusicIdleCopyTest {
         val copy = MusicIdleCopy.from(22, emptyList(), null, 0L)
         assertThat(copy.title).isEqualTo("Good night")
         assertThat(copy.subtitle).isEqualTo("You're all caught up")
+    }
+}
+
+class ConnectedAudioDeviceTest {
+    @Test
+    fun batteryLabelWhenKnown() {
+        assertThat(ConnectedAudioDevice("HUAWEI FreeBuds 5i", "Connected", 86).batteryLabel())
+            .isEqualTo("86%")
+    }
+
+    @Test
+    fun batteryLabelMissingOrOutOfRange() {
+        assertThat(ConnectedAudioDevice("buds", "Connected", null).batteryLabel()).isNull()
+        assertThat(ConnectedAudioDevice("buds", "Connected", -1).batteryLabel()).isNull()
+        assertThat(ConnectedAudioDevice("buds", "Connected", 101).batteryLabel()).isNull()
+    }
+
+    @Test
+    fun detailLineIncludesPercent() {
+        assertThat(ConnectedAudioDevice("buds", "Connected", 86).detailLine())
+            .isEqualTo("Connected · 86%")
     }
 }
 

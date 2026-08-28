@@ -48,7 +48,7 @@ class MusicPosterWidget : GlanceAppWidget() {
 
         val tones = WallpaperTone.resolve(context)
         val density = context.resources.displayMetrics.density
-        val idle = loadMusicIdleCopy(context)
+        val idleCopy = loadMusicIdleCopy(context)
 
         provideContent {
             val prefs = currentState<Preferences>()
@@ -61,10 +61,21 @@ class MusicPosterWidget : GlanceAppWidget() {
             val palette = AlbumArtPalette.from(resolvedArt)
             val artist = prefs[MusicPublisher.artistKey].orEmpty()
             val playing = prefs[MusicPublisher.playingKey] ?: false
+            val deviceName = prefs[MusicPublisher.deviceNameKey].orEmpty()
+            val deviceBattery = prefs[MusicPublisher.deviceBatteryKey]
             @Suppress("UNUSED_VARIABLE")
             val revision = prefs[MusicPublisher.revisionKey] ?: 0
 
             val musicMode = mode == "playing" || mode == "paused"
+            val isIdle = !musicMode
+            val outputChip = WidgetSurfaceFactory.limeHeadsetChip(
+                context = context,
+                name = deviceName,
+                batteryPercent = deviceBattery,
+                density = density,
+                heightDp = 24f,
+                maxWidthDp = 180f,
+            )
             val w = (920 * density).toInt().coerceIn(640, 1080)
             val h = (148 * density).toInt().coerceIn(280, 560)
             val corner = 26 * density
@@ -86,31 +97,19 @@ class MusicPosterWidget : GlanceAppWidget() {
                 )
             }
 
-            val titleText = when (mode) {
-                "bare" -> idle.title
-                else -> title.ifBlank { if (mode == "device") "Headphones" else "Music" }
-            }
+            val titleText = if (isIdle) idleCopy.title else title.ifBlank { "Music" }
             val subText = when (mode) {
                 "playing" -> artist.ifBlank { "Now playing" }
                 "paused" -> artist.ifBlank { "Paused" }
-                "device" -> artist.ifBlank { "Connected" }
-                else -> idle.subtitle
+                else -> idleCopy.subtitle
             }
-            val ink = when {
-                musicMode -> 0xFFF8FAFC.toInt()
-                mode == "device" -> 0xFFF8FAFC.toInt()
-                else -> tones.ink
-            }
-            val inkMuted = when {
-                musicMode -> 0xE6F8FAFC.toInt()
-                mode == "device" -> 0xCCE5E7EB.toInt()
-                else -> tones.inkMuted
-            }
-            val shadow = if (mode == "bare") null else 0x88000000.toInt()
+            val ink = if (musicMode) 0xFFF8FAFC.toInt() else tones.ink
+            val inkMuted = if (musicMode) 0xE6F8FAFC.toInt() else tones.inkMuted
+            val shadow = if (isIdle) null else 0x88000000.toInt()
             val maxLabel = (w * 0.78f).toInt()
             val titleBmp = WidgetType.label(
                 context, titleText,
-                sizePx = if (mode == "bare") 28f * density else 20f * density,
+                sizePx = if (isIdle) 28f * density else 20f * density,
                 colorArgb = ink,
                 mediumWeight = true,
                 maxWidthPx = maxLabel,
@@ -118,7 +117,7 @@ class MusicPosterWidget : GlanceAppWidget() {
             )
             val subBmp = WidgetType.label(
                 context, subText,
-                sizePx = if (mode == "bare") 14f * density else 13.5f * density,
+                sizePx = if (isIdle) 14f * density else 13.5f * density,
                 colorArgb = inkMuted,
                 mediumWeight = false,
                 maxWidthPx = maxLabel,
@@ -137,8 +136,9 @@ class MusicPosterWidget : GlanceAppWidget() {
                     titleBmp = titleBmp,
                     subtitleBmp = subBmp,
                     controlBmp = controlBmp,
+                    outputChip = outputChip,
                     showControl = musicMode,
-                    idle = mode == "bare",
+                    idle = isIdle,
                 )
             }
         }
@@ -151,6 +151,7 @@ private fun MusicPosterSurface(
     titleBmp: android.graphics.Bitmap,
     subtitleBmp: android.graphics.Bitmap,
     controlBmp: android.graphics.Bitmap?,
+    outputChip: android.graphics.Bitmap?,
     showControl: Boolean,
     idle: Boolean,
 ) {
@@ -227,6 +228,24 @@ private fun MusicPosterSurface(
                         modifier = GlanceModifier
                             .size(40.dp)
                             .clickable(actionRunCallback<MusicPlayPauseAction>()),
+                    )
+                }
+            }
+            if (outputChip != null) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .padding(top = 10.dp, end = 12.dp),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    Image(
+                        provider = ImageProvider(outputChip),
+                        contentDescription = "Headphones",
+                        modifier = if (showControl) {
+                            GlanceModifier.clickable(actionRunCallback<MusicNextAction>())
+                        } else {
+                            GlanceModifier
+                        },
                     )
                 }
             }

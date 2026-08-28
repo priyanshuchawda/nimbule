@@ -91,23 +91,19 @@ class MusicHeroWidget : GlanceAppWidget() {
                 )
             }
 
-            val titleText = when (mode) {
-                "bare" -> idle.title
-                else -> title.ifBlank { if (mode == "device") "Headphones" else "Music" }
-            }
+            val titleText = if (musicMode) title.ifBlank { "Music" } else idle.title
             val subText = when (mode) {
                 "playing" -> artist.ifBlank { "Now playing" }
                 "paused" -> artist.ifBlank { "Paused" }
-                "device" -> artist.ifBlank { "Connected" }
                 else -> idle.subtitle
             }
-            val ink = if (musicMode || mode == "device") 0xFFF8FAFC.toInt() else tones.ink
-            val inkMuted = if (musicMode || mode == "device") 0xCCE5E7EB.toInt() else tones.inkMuted
-            val shadow = if (mode == "bare") null else 0x66000000
+            val ink = if (musicMode) 0xFFF8FAFC.toInt() else tones.ink
+            val inkMuted = if (musicMode) 0xCCE5E7EB.toInt() else tones.inkMuted
+            val shadow = if (musicMode) 0x66000000 else null
             val maxLabel = (w * 0.88f).toInt()
             val titleBmp = WidgetType.label(
                 context, titleText,
-                sizePx = if (mode == "bare") 22f * density else 18f * density,
+                sizePx = if (musicMode) 18f * density else 22f * density,
                 colorArgb = ink,
                 mediumWeight = true,
                 maxWidthPx = maxLabel,

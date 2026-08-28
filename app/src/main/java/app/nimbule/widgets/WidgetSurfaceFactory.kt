@@ -174,8 +174,12 @@ object WidgetSurfaceFactory {
         return bmp
     }
 
+    /** HyperOS status pill — chartreuse, black ink. */
+    const val HEADSET_LIME = 0xFFDFFF4F.toInt()
+    const val HEADSET_LIME_INK = 0xFF15202B.toInt()
+
     /**
-     * Stadium output chip — headphone + device name, accent fill (HyperOS controller).
+     * Stadium output chip — headphone + truncated name + optional battery that never ellipsizes.
      */
     fun outputChip(
         context: android.content.Context,
@@ -185,6 +189,7 @@ object WidgetSurfaceFactory {
         heightPx: Int,
         maxWidthPx: Int,
         headset: Bitmap,
+        trailing: String? = null,
     ): Bitmap {
         val h = heightPx.coerceIn(28, 72)
         val pad = h * 0.28f
@@ -194,7 +199,10 @@ object WidgetSurfaceFactory {
             textSize = h * 0.40f
             typeface = WidgetType.medium(context)
         }
-        val textMax = (maxWidthPx - pad * 2 - icon - 8f).coerceAtLeast(24f)
+        val trail = trailing?.takeIf { it.isNotBlank() }.orEmpty()
+        val trailGap = if (trail.isNotEmpty()) 8f else 0f
+        val trailW = if (trail.isNotEmpty()) paint.measureText(trail) else 0f
+        val textMax = (maxWidthPx - pad * 2 - icon - 8f - trailGap - trailW).coerceAtLeast(24f)
         val text = android.text.TextUtils.ellipsize(
             label,
             paint,
@@ -202,7 +210,9 @@ object WidgetSurfaceFactory {
             android.text.TextUtils.TruncateAt.END,
         ).toString()
         val textW = paint.measureText(text)
-        val w = (pad + icon + 6f + textW + pad).toInt().coerceAtLeast(h).coerceAtMost(maxWidthPx.coerceAtLeast(h))
+        val w = (pad + icon + 6f + textW + trailGap + trailW + pad).toInt()
+            .coerceAtLeast(h)
+            .coerceAtMost(maxWidthPx.coerceAtLeast(h))
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
@@ -220,8 +230,43 @@ object WidgetSurfaceFactory {
         )
         val fm = paint.fontMetrics
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(text, pad + icon + 6f, baseline, paint)
+        val nameX = pad + icon + 6f
+        canvas.drawText(text, nameX, baseline, paint)
+        if (trail.isNotEmpty()) {
+            canvas.drawText(trail, nameX + textW + trailGap, baseline, paint)
+        }
         return bmp
+    }
+
+    /** Lime HyperOS headphone pill with remaining battery when known. */
+    fun limeHeadsetChip(
+        context: android.content.Context,
+        name: String,
+        batteryPercent: Int?,
+        density: Float,
+        heightDp: Float = 22f,
+        maxWidthDp: Float = 176f,
+    ): Bitmap? {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return null
+        val heightPx = (heightDp * density).toInt()
+        val iconPx = (heightPx * 0.52f).toInt().coerceAtLeast(12)
+        val headset = WidgetIcons.tinted(
+            context,
+            app.nimbule.R.drawable.ic_headset,
+            HEADSET_LIME_INK,
+            iconPx,
+        )
+        return outputChip(
+            context = context,
+            label = trimmed,
+            fillArgb = HEADSET_LIME,
+            inkArgb = HEADSET_LIME_INK,
+            heightPx = heightPx,
+            maxWidthPx = (maxWidthDp * density).toInt(),
+            headset = headset,
+            trailing = batteryPercent?.takeIf { it in 0..100 }?.let { "$it%" },
+        )
     }
 
     /** Full-bleed hero card — album art + bottom title scrim (reference square). */

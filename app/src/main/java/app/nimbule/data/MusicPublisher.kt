@@ -35,9 +35,10 @@ object MusicPublisher {
     val appKey = stringPreferencesKey("music_app")
     val playingKey = booleanPreferencesKey("music_playing")
     val updatedKey = longPreferencesKey("music_updated")
-    val modeKey = stringPreferencesKey("music_mode") // playing|paused|device|bare
+    val modeKey = stringPreferencesKey("music_mode") // playing|paused|bare
     val deviceNameKey = stringPreferencesKey("music_device")
     val deviceDetailKey = stringPreferencesKey("music_device_detail")
+    val deviceBatteryKey = intPreferencesKey("music_device_battery")
     val packageKey = stringPreferencesKey("music_package")
     val artHashKey = stringPreferencesKey("music_art_hash")
     val revisionKey = intPreferencesKey("music_revision")
@@ -182,7 +183,6 @@ object MusicPublisher {
         val mode = when {
             track != null && track.isPlaying -> "playing"
             track != null -> "paused"
-            device != null -> "device"
             else -> "bare"
         }
         return Snapshot(mode, track, device)
@@ -212,40 +212,38 @@ object MusicPublisher {
         prefs[revisionKey] = (prefs[revisionKey] ?: 0) + 1
         prefs[updatedKey] = System.currentTimeMillis()
         val track = snap.track
-        val device = snap.device
-        when {
-            track != null -> {
-                prefs[titleKey] = track.title
-                prefs[artistKey] = track.artist
-                prefs[appKey] = track.appLabel
-                prefs[playingKey] = track.isPlaying
-                prefs[packageKey] = track.packageName
-                prefs[artHashKey] = track.artHash
-                if (device != null) {
-                    prefs[deviceNameKey] = device.name
-                    prefs[deviceDetailKey] = device.detailLine()
-                } else {
-                    prefs.remove(deviceNameKey)
-                    prefs.remove(deviceDetailKey)
-                }
-            }
-            device != null -> {
-                prefs[titleKey] = device.headline()
-                prefs[artistKey] = device.detailLine()
-                prefs[playingKey] = false
-                prefs[deviceNameKey] = device.name
-                prefs[deviceDetailKey] = device.detailLine()
-            }
-            else -> {
-                prefs.remove(titleKey)
-                prefs.remove(artistKey)
-                prefs.remove(appKey)
-                prefs.remove(playingKey)
-                prefs.remove(packageKey)
-                prefs.remove(artHashKey)
-                prefs.remove(deviceNameKey)
-                prefs.remove(deviceDetailKey)
-            }
+        if (track != null) {
+            prefs[titleKey] = track.title
+            prefs[artistKey] = track.artist
+            prefs[appKey] = track.appLabel
+            prefs[playingKey] = track.isPlaying
+            prefs[packageKey] = track.packageName
+            prefs[artHashKey] = track.artHash
+        } else {
+            prefs.remove(titleKey)
+            prefs.remove(artistKey)
+            prefs.remove(appKey)
+            prefs.remove(playingKey)
+            prefs.remove(packageKey)
+            prefs.remove(artHashKey)
+        }
+        writeDevice(prefs, snap.device)
+    }
+
+    private fun writeDevice(prefs: MutablePreferences, device: ConnectedAudioDevice?) {
+        if (device == null) {
+            prefs.remove(deviceNameKey)
+            prefs.remove(deviceDetailKey)
+            prefs.remove(deviceBatteryKey)
+            return
+        }
+        prefs[deviceNameKey] = device.name
+        prefs[deviceDetailKey] = device.detailLine()
+        val batt = device.batteryPercent
+        if (batt != null && batt in 0..100) {
+            prefs[deviceBatteryKey] = batt
+        } else {
+            prefs.remove(deviceBatteryKey)
         }
     }
 }

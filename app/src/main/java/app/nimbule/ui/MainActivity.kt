@@ -220,7 +220,7 @@ private fun SettingsHome() {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = if (hasBluetooth) {
-                        "Bluetooth allowed — Music card shows buds when idle (name + battery when available)."
+                        "Bluetooth allowed — Music Poster shows a lime chip with earbuds and battery when they connect."
                     } else {
                         "Allow Bluetooth so idle Music / Context can show connected earbuds."
                     },

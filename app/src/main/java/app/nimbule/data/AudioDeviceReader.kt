@@ -20,15 +20,29 @@ data class ConnectedAudioDevice(
     /** Device name only — status lives on the detail line. */
     fun headline(): String = name
 
+    /** e.g. "86%" — null when the OS has not reported a level. */
+    fun batteryLabel(): String? = batteryPercent?.takeIf { it in 0..100 }?.let { "$it%" }
+
     /** e.g. "Connected · 86%" */
     fun detailLine(): String {
         val status = typeLabel.ifBlank { "Connected" }
-        val batt = batteryPercent?.let { "$it%" }
-        return listOfNotNull(status, batt).joinToString(" · ")
+        return listOfNotNull(status, batteryLabel()).joinToString(" · ")
     }
 }
 
 object AudioDeviceReader {
+    @Volatile
+    private var lastBatteryByAddress: Pair<String, Int>? = null
+    @Volatile
+    private var lastBatteryAny: Int? = null
+
+    /** Remember a level from [BluetoothDevice.ACTION_BATTERY_LEVEL_CHANGED]. */
+    fun rememberBattery(address: String?, percent: Int) {
+        if (percent !in 0..100) return
+        lastBatteryAny = percent
+        if (!address.isNullOrBlank()) lastBatteryByAddress = address to percent
+    }
+
     fun connectedHeadset(context: Context): ConnectedAudioDevice? {
         val fromAudio = fromAudioManager(context)
         val fromBt = fromBluetoothProfiles(context)
@@ -36,9 +50,14 @@ object AudioDeviceReader {
         return when {
             fromBt != null && fromAudio != null -> fromBt.copy(
                 name = preferName(fromBt.name, fromAudio.name),
+                batteryPercent = fromBt.batteryPercent ?: lastBatteryAny,
             )
-            fromBt != null -> fromBt
-            fromAudio != null -> fromAudio
+            fromBt != null -> fromBt.copy(
+                batteryPercent = fromBt.batteryPercent ?: lastBatteryAny,
+            )
+            fromAudio != null -> fromAudio.copy(
+                batteryPercent = fromAudio.batteryPercent ?: lastBatteryAny,
+            )
             else -> null
         }
     }
@@ -112,7 +131,7 @@ object AudioDeviceReader {
             }
             val device = connected.firstOrNull() ?: return null
             val name = device.name?.trim().orEmpty().ifBlank { "Bluetooth headphones" }
-            val battery = readBattery(device)
+            val battery = readBattery(device) ?: lastKnownBattery(device.address)
             ConnectedAudioDevice(
                 name = name,
                 typeLabel = "Connected",
@@ -123,6 +142,14 @@ object AudioDeviceReader {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun lastKnownBattery(address: String?): Int? {
+        val byAddr = lastBatteryByAddress
+        if (byAddr != null && !address.isNullOrBlank() && byAddr.first == address) {
+            return byAddr.second
+        }
+        return lastBatteryAny
     }
 
     @SuppressLint("MissingPermission")

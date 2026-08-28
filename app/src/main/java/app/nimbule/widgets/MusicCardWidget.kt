@@ -36,7 +36,6 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.R
@@ -59,12 +58,6 @@ class MusicCardWidget : GlanceAppWidget() {
         val tones = WallpaperTone.resolve(context)
         val density = context.resources.displayMetrics.density
         val idle = loadMusicIdleCopy(context)
-        val deviceDisc = WidgetSurfaceFactory.accentDisc(
-            size = (44 * density).toInt(),
-            fillArgb = tones.glass,
-            accentArgb = ContextLayout.DEVICE_ACCENT,
-            borderArgb = tones.glassBorder,
-        )
 
         provideContent {
             val prefs = currentState<Preferences>()
@@ -77,6 +70,7 @@ class MusicCardWidget : GlanceAppWidget() {
             val artist = prefs[MusicPublisher.artistKey].orEmpty()
             val playing = prefs[MusicPublisher.playingKey] ?: false
             val deviceName = prefs[MusicPublisher.deviceNameKey].orEmpty()
+            val deviceBattery = prefs[MusicPublisher.deviceBatteryKey]
             @Suppress("UNUSED_VARIABLE")
             val revision = prefs[MusicPublisher.revisionKey] ?: 0
             val palette = AlbumArtPalette.from(art)
@@ -92,16 +86,14 @@ class MusicCardWidget : GlanceAppWidget() {
 
             val widthKind = when (mode) {
                 "playing", "paused" -> ContextWidth.Music
-                "device" -> ContextWidth.Device
                 else -> ContextWidth.Greeting
             }
             val musicMode = mode == "playing" || mode == "paused"
             val w = (920 * density).toInt().coerceIn(640, 1080)
             val h = ((if (musicMode) 96 else 72) * density).toInt().coerceIn(130, 360)
             val corner = if (musicMode) h / 2f else 28 * density
-            val bg = when (mode) {
-                "bare", "device" -> WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
-                else -> WidgetSurfaceFactory.musicGlassCard(
+            val bg = when {
+                musicMode -> WidgetSurfaceFactory.musicGlassCard(
                     glassStart = tones.glass,
                     glassEnd = tones.glass,
                     borderArgb = tones.glassBorder,
@@ -110,16 +102,13 @@ class MusicCardWidget : GlanceAppWidget() {
                     cornerPx = corner,
                     vibrantArgb = palette.vibrant,
                 )
+                else -> WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
             }
 
-            val titleText = when (mode) {
-                "bare" -> idle.title
-                else -> title.ifBlank { "Music" }
-            }
+            val titleText = if (musicMode) title.ifBlank { "Music" } else idle.title
             val subText = when (mode) {
                 "playing" -> artist.ifBlank { "Now playing" }
                 "paused" -> artist.ifBlank { "Paused" }
-                "device" -> artist.ifBlank { "Connected" }
                 else -> idle.subtitle
             }
             val maxLabel = (w * 0.72f).toInt()
@@ -127,22 +116,14 @@ class MusicCardWidget : GlanceAppWidget() {
             val inkMuted = tones.inkMuted
             val titleBmp = WidgetType.label(
                 context, titleText,
-                sizePx = when (mode) {
-                    "bare" -> 18f * density
-                    "playing", "paused" -> 16.5f * density
-                    else -> 15f * density
-                },
+                sizePx = if (musicMode) 16.5f * density else 18f * density,
                 colorArgb = ink,
                 mediumWeight = true,
                 maxWidthPx = maxLabel,
             )
             val subBmp = WidgetType.label(
                 context, subText,
-                sizePx = when (mode) {
-                    "bare" -> 13f * density
-                    "playing", "paused" -> 12.5f * density
-                    else -> 12f * density
-                },
+                sizePx = if (musicMode) 12.5f * density else 13f * density,
                 colorArgb = inkMuted,
                 mediumWeight = false,
                 maxWidthPx = maxLabel,
@@ -165,31 +146,22 @@ class MusicCardWidget : GlanceAppWidget() {
             } else {
                 null
             }
-            val outputChip = if (musicMode && deviceName.isNotBlank()) {
-                val chipFill = palette.vibrant
-                val chipInk = AlbumArtPalette.inkOn(chipFill)
-                val headset = WidgetIcons.tinted(
-                    context,
-                    R.drawable.ic_headset,
-                    chipInk,
-                    (12 * density).toInt(),
-                )
-                WidgetSurfaceFactory.outputChip(
+            val outputChip = if (musicMode) {
+                WidgetSurfaceFactory.limeHeadsetChip(
                     context = context,
-                    label = deviceName,
-                    fillArgb = chipFill,
-                    inkArgb = chipInk,
-                    heightPx = (22 * density).toInt(),
-                    maxWidthPx = (148 * density).toInt(),
-                    headset = headset,
+                    name = deviceName,
+                    batteryPercent = deviceBattery,
+                    density = density,
+                    heightDp = 20f,
+                    maxWidthDp = 148f,
                 )
             } else {
                 null
             }
 
             GlanceTheme {
-                when (mode) {
-                    "playing", "paused" -> MusicEditorialCapsule(
+                when {
+                    musicMode -> MusicEditorialCapsule(
                         background = bg!!,
                         art = artThumb,
                         titleBmp = titleBmp,
@@ -200,14 +172,6 @@ class MusicCardWidget : GlanceAppWidget() {
                         outputChip = outputChip,
                         widthKind = widthKind,
                         palette = palette,
-                    )
-                    "device" -> MusicDeviceCapsule(
-                        background = bg!!,
-                        titleBmp = titleBmp,
-                        detailBmp = subBmp,
-                        tones = tones,
-                        glyphDisc = deviceDisc,
-                        widthKind = widthKind,
                     )
                     else -> AsymmetricGlass(bg, height = 72.dp, widthKind = widthKind) {
                         Column(
@@ -333,34 +297,6 @@ private fun MusicEditorialCapsule(
 }
 
 @Composable
-private fun MusicDeviceCapsule(
-    background: Bitmap,
-    titleBmp: Bitmap,
-    detailBmp: Bitmap,
-    tones: WallpaperTone.Tones,
-    glyphDisc: Bitmap,
-    widthKind: ContextWidth,
-) {
-    AsymmetricGlass(background, height = 68.dp, widthKind = widthKind) {
-        Row(
-            modifier = GlanceModifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AccentGlyph(glyphDisc, "🎧", tones)
-            Spacer(GlanceModifier.width(10.dp))
-            Column(
-                modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(provider = ImageProvider(titleBmp), contentDescription = "Device", modifier = GlanceModifier.fillMaxWidth())
-                Spacer(GlanceModifier.height(3.dp))
-                Image(provider = ImageProvider(detailBmp), contentDescription = "Status", modifier = GlanceModifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@Composable
 private fun AsymmetricGlass(
     background: Bitmap,
     height: androidx.compose.ui.unit.Dp,
@@ -389,21 +325,6 @@ private fun AsymmetricGlass(
         ) {
             content()
         }
-    }
-}
-
-@Composable
-private fun AccentGlyph(disc: Bitmap, glyph: String, tones: WallpaperTone.Tones) {
-    Box(modifier = GlanceModifier.size(44.dp), contentAlignment = Alignment.Center) {
-        Image(provider = ImageProvider(disc), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
-        Text(
-            text = glyph,
-            style = TextStyle(
-                color = ColorProvider(Color(tones.ink), Color(tones.ink)),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-        )
     }
 }
 
