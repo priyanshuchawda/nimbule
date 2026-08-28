@@ -1,6 +1,7 @@
 package app.nimbule.widgets
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -8,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import androidx.core.graphics.drawable.toBitmap
 import kotlin.random.Random
 import app.nimbule.data.CalendarRepository
 import app.nimbule.data.GlancePageAssembler
@@ -156,7 +158,7 @@ object AtAGlanceRenderer {
         val markSize = h * 0.26f
         val markY = h * 0.58f
         if (kind == GlancePageKind.WHATSAPP) {
-            drawWhatsAppMark(canvas, textLeft, markY, markSize, glance.ink)
+            drawWhatsAppIcon(context, canvas, textLeft, markY, markSize, glance.ink)
         } else {
             drawCalendarMark(canvas, textLeft, markY, markSize, glance.ink)
         }
@@ -164,6 +166,45 @@ object AtAGlanceRenderer {
 
         canvas.restore()
         return bmp
+    }
+
+    private fun drawWhatsAppIcon(
+        context: Context,
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        size: Float,
+        fallbackColor: Int,
+    ) {
+        val icon = whatsappLauncherIcon(context, size.toInt().coerceAtLeast(1))
+        if (icon == null) {
+            drawWhatsAppMark(canvas, x, y, size, fallbackColor)
+            return
+        }
+        val dest = RectF(x, y, x + size, y + size)
+        canvas.save()
+        canvas.clipPath(Path().apply {
+            addRoundRect(dest, size * 0.22f, size * 0.22f, Path.Direction.CW)
+        })
+        canvas.drawBitmap(
+            icon,
+            null,
+            dest,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true },
+        )
+        canvas.restore()
+    }
+
+    private fun whatsappLauncherIcon(context: Context, sizePx: Int): Bitmap? {
+        val pm = context.packageManager
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            try {
+                return pm.getApplicationIcon(pkg).toBitmap(sizePx, sizePx)
+            } catch (_: PackageManager.NameNotFoundException) {
+            } catch (_: Exception) {
+            }
+        }
+        return null
     }
 
     private fun drawWhatsAppMark(canvas: Canvas, x: Float, y: Float, size: Float, color: Int) {
