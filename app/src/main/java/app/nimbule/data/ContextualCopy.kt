@@ -29,6 +29,22 @@ object ContextualCopy {
         return NimbuleTime.time12h(item.beginEpochMs)
     }
 
+    /** Pixel-style range, e.g. "11:30 AM – 12:00 PM". Times are IST. */
+    fun eventRangeLabel(item: CalendarItem, nowEpochMs: Long = System.currentTimeMillis()): String {
+        if (item.allDay) {
+            val whenPart = CalendarGlanceMapper.whenLabel(item, nowEpochMs)
+            return if (item.isHoliday) "$whenPart · Holiday" else whenPart
+        }
+        val start = NimbuleTime.format("h:mm a", item.beginEpochMs).uppercase(java.util.Locale.US)
+        val endMs = if (item.endEpochMs > item.beginEpochMs) {
+            item.endEpochMs
+        } else {
+            item.beginEpochMs + 30L * 60_000L
+        }
+        val end = NimbuleTime.format("h:mm a", endMs).uppercase(java.util.Locale.US)
+        return "$start – $end"
+    }
+
     /** Compact next-thing subtitle: "7:30 PM · Starts in 42 min" or "Tomorrow · Holiday". */
     fun nextSubtitle(item: CalendarItem, nowEpochMs: Long): String {
         if (item.allDay) {

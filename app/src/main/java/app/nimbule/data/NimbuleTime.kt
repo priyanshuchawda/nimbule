@@ -28,10 +28,11 @@ object NimbuleTime {
 
     fun dayMonth(epochMs: Long): String = format("d MMM", epochMs)
 
+    /** Pixel-style clock date, e.g. "Fri 28". */
     fun clockDateLabel(epochMs: Long = System.currentTimeMillis()): String {
-        val day = format("EEE", epochMs).uppercase(Locale.US)
+        val day = format("EEE", epochMs)
         val date = format("d", epochMs)
-        return day.toCharArray().joinToString("\u200A") + " · " + date
+        return "$day $date"
     }
 
     /** Bare home-clock time, e.g. "19:31". */

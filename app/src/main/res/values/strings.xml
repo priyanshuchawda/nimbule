@@ -2,23 +2,23 @@
 <resources>
     <string name="app_name">Nimbule</string>
     <string name="widget_capsule_name">Nimbule Glance</string>
-    <string name="widget_capsule_description">Contextual glance — next thing, messages, free day.</string>
+    <string name="widget_capsule_description">At a Glance — next calendar event and weather, wallpaper colors.</string>
     <string name="settings_title">Nimbule</string>
     <string name="settings_subtitle">Premium home glance for your device</string>
     <string name="add_widget_hint">Long-press home → Widgets → Android widgets → Nimbule Glance</string>
     <string name="notification_listener_label">Nimbule glance + music</string>
     <string name="notification_access_hint">Enable notification access so WhatsApp previews can appear in the capsule.</string>
     <string name="widget_music_capsule_name">Music Capsule</string>
-    <string name="widget_music_capsule_description">Slim pill — large upright cover, art-tinted frost, play/pause. Clock when idle.</string>
+    <string name="widget_music_capsule_description">Controller pill — cover, title, output chip, prev/pause/next. Theme glass. Clock when idle.</string>
     <string name="widget_music_hero_name">Music Vinyl</string>
-    <string name="widget_music_hero_description">Vinyl stage — still album photo, glowing disc, living waveform.</string>
+    <string name="widget_music_hero_description">Vinyl stage — still album photo, glowing disc, living waveform. 4×2, same height as Capsule.</string>
     <string name="widget_music_poster_name">Music Poster</string>
     <string name="widget_music_poster_description">Full-bleed cover — title on the art, pause on the photo. Clock when idle.</string>
     <string name="music_widgets_pick_hint">Long-press home → Widgets → pick Capsule, Vinyl, or Poster. One music widget + Context looks best.</string>
     <string name="widget_clock_name">Nimbule Scallop Clock</string>
     <string name="widget_clock_description">Material You scallop clock face.</string>
     <string name="widget_now_name">Nimbule Context</string>
-    <string name="widget_now_description">What’s happening now — music, messages, next event, or calm idle.</string>
+    <string name="widget_now_description">At a Glance — next calendar event and weather, wallpaper colors.</string>
     <string name="widget_weather_bubble_name">Nimbule Weather</string>
     <string name="widget_weather_bubble_description">Tiny floating weather bubble.</string>
 </resources>

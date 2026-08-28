@@ -15,6 +15,11 @@ object WeatherFormatter {
         return "$rounded°"
     }
 
+    fun tempCLabel(temperatureC: Double): String {
+        val rounded = kotlin.math.round(temperatureC).toInt()
+        return "${rounded}°C"
+    }
+
     /** WMO weather interpretation codes (Open-Meteo). */
     fun conditionLabel(weatherCode: Int): String = when (weatherCode) {
         0 -> "Clear"

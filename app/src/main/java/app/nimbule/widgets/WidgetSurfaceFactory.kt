@@ -174,6 +174,56 @@ object WidgetSurfaceFactory {
         return bmp
     }
 
+    /**
+     * Stadium output chip — headphone + device name, accent fill (HyperOS controller).
+     */
+    fun outputChip(
+        context: android.content.Context,
+        label: String,
+        fillArgb: Int,
+        inkArgb: Int,
+        heightPx: Int,
+        maxWidthPx: Int,
+        headset: Bitmap,
+    ): Bitmap {
+        val h = heightPx.coerceIn(28, 72)
+        val pad = h * 0.28f
+        val icon = (h * 0.52f).toInt().coerceAtLeast(12)
+        val paint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkArgb
+            textSize = h * 0.40f
+            typeface = WidgetType.medium(context)
+        }
+        val textMax = (maxWidthPx - pad * 2 - icon - 8f).coerceAtLeast(24f)
+        val text = android.text.TextUtils.ellipsize(
+            label,
+            paint,
+            textMax,
+            android.text.TextUtils.TruncateAt.END,
+        ).toString()
+        val textW = paint.measureText(text)
+        val w = (pad + icon + 6f + textW + pad).toInt().coerceAtLeast(h).coerceAtMost(maxWidthPx.coerceAtLeast(h))
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillArgb
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(rect, h / 2f, h / 2f, fill)
+        val iconTop = (h - icon) / 2f
+        canvas.drawBitmap(
+            headset,
+            null,
+            RectF(pad, iconTop, pad + icon, iconTop + icon),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+        val fm = paint.fontMetrics
+        val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(text, pad + icon + 6f, baseline, paint)
+        return bmp
+    }
+
     /** Full-bleed hero card — album art + bottom title scrim (reference square). */
     fun musicHeroCard(
         art: Bitmap?,

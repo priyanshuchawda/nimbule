@@ -21,6 +21,7 @@ class CalendarReader(private val context: Context) {
         val projection = arrayOf(
             CalendarContract.Instances.TITLE,
             CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
         )
@@ -39,12 +40,14 @@ class CalendarReader(private val context: Context) {
         )?.use { cursor ->
             val titleIdx = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
             val beginIdx = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
+            val endIdx = cursor.getColumnIndex(CalendarContract.Instances.END)
             val allDayIdx = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
             val calIdx = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_DISPLAY_NAME)
             while (cursor.moveToNext() && items.size < limit) {
                 val title = cursor.getString(titleIdx)?.trim().orEmpty()
                 if (title.isEmpty()) continue
                 val begin = cursor.getLong(beginIdx)
+                val end = if (endIdx >= 0) cursor.getLong(endIdx) else 0L
                 val allDay = cursor.getInt(allDayIdx) == 1
                 val calName = cursor.getString(calIdx).orEmpty()
                 val dayKey = begin / (24L * 60 * 60 * 1000)
@@ -60,6 +63,7 @@ class CalendarReader(private val context: Context) {
                     isBirthday = birthday,
                     calendarName = calName,
                     isHoliday = holiday && !birthday,
+                    endEpochMs = end,
                 )
             }
         }

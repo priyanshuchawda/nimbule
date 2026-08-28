@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import app.nimbule.data.CalendarReader
 import app.nimbule.data.CalendarRepository
 import app.nimbule.widgets.GlanceCapsuleWidget
+import app.nimbule.widgets.NowWidget
 import java.util.concurrent.TimeUnit
 
 class CalendarRefreshWorker(
@@ -26,6 +27,7 @@ class CalendarRefreshWorker(
             val todayCount = items.count { it.beginEpochMs in (now - dayMs)..(now + dayMs) }
             CalendarRepository(applicationContext).save(items, todayCount)
             GlanceCapsuleWidget().updateAll(applicationContext)
+            NowWidget().updateAll(applicationContext)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

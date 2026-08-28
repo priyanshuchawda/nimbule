@@ -64,6 +64,18 @@ object MusicArtThumb {
             strokeWidth = 1.8f
         }
         canvas.drawRoundRect(artRect, artRadius, artRadius, rim)
+
+        val badgeR = sizePx * 0.11f
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = glowArgb
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(
+            artRect.right - badgeR * 0.85f,
+            artRect.bottom - badgeR * 0.85f,
+            badgeR,
+            badgePaint,
+        )
         return out
     }
 

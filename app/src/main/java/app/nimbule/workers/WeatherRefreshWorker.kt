@@ -39,6 +39,7 @@ class WeatherRefreshWorker(
             repo.save(snapshot)
             GlanceCapsuleWidget().updateAll(applicationContext)
             app.nimbule.widgets.WeatherBubbleWidget().updateAll(applicationContext)
+            app.nimbule.widgets.NowWidget().updateAll(applicationContext)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

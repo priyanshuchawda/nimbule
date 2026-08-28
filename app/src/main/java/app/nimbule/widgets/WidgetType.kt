@@ -24,6 +24,11 @@ object WidgetType {
         }
     }
 
+    fun medium(context: Context): Typeface {
+        ensureLoaded(context)
+        return medium ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+
     fun label(
         context: Context,
         text: String,

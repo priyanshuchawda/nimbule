@@ -10,8 +10,12 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -25,8 +29,6 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.action.actionRunCallback
 import app.nimbule.R
 import app.nimbule.data.AlbumArtPalette
 import app.nimbule.data.MusicArtLoader
@@ -34,13 +36,16 @@ import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.NimbuleTime
 import app.nimbule.ui.WallpaperTone
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
  * Vinyl stage — still circular cover, rotating grooves, album-color bloom, waveform.
- * Pick Capsule, Vinyl, or Poster from the widget picker.
+ * Declared 4×2 so HyperOS does not lock a 4×4 blue box.
  */
 class MusicHeroWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         MusicPublisher.writeStateFor(context, id)
 
@@ -63,9 +68,10 @@ class MusicHeroWidget : GlanceAppWidget() {
             val revision = prefs[MusicPublisher.revisionKey] ?: 0
 
             val musicMode = mode == "playing" || mode == "paused"
-            val w = (920 * density).toInt().coerceIn(640, 1080)
-            val h = (178 * density).toInt().coerceIn(320, 700)
-            val corner = 28 * density
+            val size = LocalSize.current
+            val w = (size.width.value * density).roundToInt().coerceIn(200, 1200)
+            val h = (size.height.value * density).roundToInt().coerceIn(80, 900)
+            val corner = 22 * density
             val heroArt = if (musicMode) resolvedArt else null
             val heroBg = if (musicMode) {
                 MusicVinylRenderer.stage(
@@ -146,16 +152,15 @@ private fun MusicHeroSurface(
 ) {
     Box(
         modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(178.dp)
-            .padding(start = 10.dp, end = 22.dp, top = 4.dp, bottom = 4.dp),
+            .fillMaxSize()
+            .padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
     ) {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(28.dp)
+                .cornerRadius(22.dp)
                 .background(ImageProvider(background))
-                .padding(14.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         ) {
             if (showControl && controlBmp != null) {
                 Box(

@@ -45,7 +45,7 @@ object MusicVinylRenderer {
         val glow = palette.vibrant
         val cx = width * 0.50f
         val cy = height * 0.42f
-        val discR = min(width, height) * 0.40f
+        val discR = min(width, height) * 0.36f
 
         val bloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
@@ -73,7 +73,7 @@ object MusicVinylRenderer {
             left = width * 0.08f,
             baseline = height * 0.86f,
             barWidth = width * 0.84f,
-            maxH = height * 0.10f,
+            maxH = height * 0.08f,
             color = glow,
             playing = playing,
             nowMs = nowMs,

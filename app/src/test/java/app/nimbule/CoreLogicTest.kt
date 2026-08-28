@@ -109,6 +109,7 @@ class WeatherFormatterTest {
     fun roundsTempLabel() {
         assertThat(WeatherFormatter.tempLabel(28.4)).isEqualTo("28°")
         assertThat(WeatherFormatter.tempLabel(28.6)).isEqualTo("29°")
+        assertThat(WeatherFormatter.tempCLabel(4.2)).isEqualTo("4°C")
     }
 
     @Test
@@ -471,6 +472,30 @@ class NimbuleTimeTest {
         assertThat(NimbuleTime.time12h(epoch)).isEqualTo("5:30 pm")
         assertThat(NimbuleTime.dayMonth(epoch)).isEqualTo("15 Jan")
         assertThat(NimbuleTime.clockTime(epoch)).isEqualTo("17:30")
+        assertThat(NimbuleTime.clockDateLabel(epoch)).isEqualTo("Mon 15")
         assertThat(NimbuleTime.clockDayLine(epoch)).isEqualTo("MON · 15 JAN")
+    }
+}
+
+class AlbumArtPaletteTest {
+    @Test
+    fun inkOnPicksContrastForLightAndDarkFills() {
+        assertThat(app.nimbule.data.AlbumArtPalette.inkOn(0xFFB8E986.toInt())).isEqualTo(0xFF15202B.toInt())
+        assertThat(app.nimbule.data.AlbumArtPalette.inkOn(0xFF1A1020.toInt())).isEqualTo(0xFFF8FAFC.toInt())
+    }
+}
+
+class ContextualCopyTest {
+    @Test
+    fun eventRangeUppercasesIstTimes() {
+        val epoch = 1_705_320_000_000L // 17:30 IST
+        val item = CalendarItem(
+            title = "Ideation",
+            beginEpochMs = epoch,
+            allDay = false,
+            isBirthday = false,
+            endEpochMs = epoch + 30L * 60_000L,
+        )
+        assertThat(ContextualCopy.eventRangeLabel(item, epoch)).isEqualTo("5:30 PM – 6:00 PM")
     }
 }

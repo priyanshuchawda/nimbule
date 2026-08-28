@@ -51,7 +51,7 @@ import app.nimbule.ui.WallpaperTone
 import kotlinx.coroutines.launch
 
 /**
- * Morphing home surface: bare IST clock when idle, art-tinted editorial capsule when music plays.
+ * Morphing home surface: HyperOS controller when music plays, clock when idle.
  */
 class MusicCardWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -77,6 +77,7 @@ class MusicCardWidget : GlanceAppWidget() {
             val title = prefs[MusicPublisher.titleKey].orEmpty()
             val artist = prefs[MusicPublisher.artistKey].orEmpty()
             val playing = prefs[MusicPublisher.playingKey] ?: false
+            val deviceName = prefs[MusicPublisher.deviceNameKey].orEmpty()
             @Suppress("UNUSED_VARIABLE")
             val revision = prefs[MusicPublisher.revisionKey] ?: 0
             val palette = AlbumArtPalette.from(art)
@@ -97,15 +98,15 @@ class MusicCardWidget : GlanceAppWidget() {
             }
             val musicMode = mode == "playing" || mode == "paused"
             val w = (920 * density).toInt().coerceIn(640, 1080)
-            val h = ((if (musicMode) 84 else 72) * density).toInt().coerceIn(130, 320)
-            val corner = 24 * density
+            val h = ((if (musicMode) 96 else 72) * density).toInt().coerceIn(130, 360)
+            val corner = if (musicMode) h / 2f else 24 * density
             val bg = when (mode) {
                 "bare" -> null
                 "device" -> WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
                 else -> WidgetSurfaceFactory.musicGlassCard(
-                    glassStart = palette.glassStart,
-                    glassEnd = palette.glassEnd,
-                    borderArgb = palette.border,
+                    glassStart = tones.glass,
+                    glassEnd = tones.glass,
+                    borderArgb = tones.glassBorder,
                     width = w,
                     height = h,
                     cornerPx = corner,
@@ -123,15 +124,15 @@ class MusicCardWidget : GlanceAppWidget() {
                 "device" -> artist.ifBlank { "Connected" }
                 else -> NimbuleTime.clockDayLine()
             }
-            val maxLabel = (w * 0.48f).toInt()
+            val maxLabel = (w * 0.42f).toInt()
             val bareShadow = if (tones.lightWallpaper) 0x33000000 else null
-            val ink = if (musicMode) 0xFFF8FAFC.toInt() else tones.ink
-            val inkMuted = if (musicMode) 0xCCE5E7EB.toInt() else tones.inkMuted
+            val ink = tones.ink
+            val inkMuted = tones.inkMuted
             val titleBmp = WidgetType.label(
                 context, titleText,
                 sizePx = when (mode) {
                     "bare" -> 30f * density
-                    "playing", "paused" -> 17.5f * density
+                    "playing", "paused" -> 16.5f * density
                     else -> 15f * density
                 },
                 colorArgb = if (mode == "bare") tones.bareInk else ink,
@@ -151,14 +152,41 @@ class MusicCardWidget : GlanceAppWidget() {
                 maxWidthPx = maxLabel,
                 shadowArgb = if (mode == "bare") bareShadow else null,
             )
+            val controlColor = tones.ink
             val playIcon = if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play
             val controlBmp = if (musicMode) {
-                WidgetIcons.tinted(context, playIcon, 0xF2FFFFFF.toInt(), (34 * density).toInt())
+                WidgetIcons.tinted(context, playIcon, controlColor, (30 * density).toInt())
+            } else {
+                null
+            }
+            val prevBmp = if (musicMode) {
+                WidgetIcons.tinted(context, R.drawable.ic_media_prev, controlColor, (24 * density).toInt())
             } else {
                 null
             }
             val nextBmp = if (musicMode) {
-                WidgetIcons.tinted(context, R.drawable.ic_media_next, 0xE6FFFFFF.toInt(), (26 * density).toInt())
+                WidgetIcons.tinted(context, R.drawable.ic_media_next, controlColor, (24 * density).toInt())
+            } else {
+                null
+            }
+            val outputChip = if (musicMode && deviceName.isNotBlank()) {
+                val chipFill = palette.vibrant
+                val chipInk = AlbumArtPalette.inkOn(chipFill)
+                val headset = WidgetIcons.tinted(
+                    context,
+                    R.drawable.ic_headset,
+                    chipInk,
+                    (12 * density).toInt(),
+                )
+                WidgetSurfaceFactory.outputChip(
+                    context = context,
+                    label = deviceName,
+                    fillArgb = chipFill,
+                    inkArgb = chipInk,
+                    heightPx = (22 * density).toInt(),
+                    maxWidthPx = (148 * density).toInt(),
+                    headset = headset,
+                )
             } else {
                 null
             }
@@ -170,8 +198,10 @@ class MusicCardWidget : GlanceAppWidget() {
                         art = artThumb,
                         titleBmp = titleBmp,
                         subtitleBmp = subBmp,
+                        prevBmp = prevBmp!!,
                         controlBmp = controlBmp!!,
                         nextBmp = nextBmp!!,
+                        outputChip = outputChip,
                         widthKind = widthKind,
                         palette = palette,
                     )
@@ -194,19 +224,27 @@ class MusicCardWidget : GlanceAppWidget() {
     }
 }
 
-/** Reference-style pill: art · title/artist · single play control. */
+/** HyperOS-style controller: art · title/artist · output chip + prev/pause/next. */
 @Composable
 private fun MusicEditorialCapsule(
     background: Bitmap,
     art: Bitmap?,
     titleBmp: Bitmap,
     subtitleBmp: Bitmap,
+    prevBmp: Bitmap,
     controlBmp: Bitmap,
     nextBmp: Bitmap,
+    outputChip: Bitmap?,
     widthKind: ContextWidth,
     palette: AlbumArtPalette.Colors,
 ) {
-    AsymmetricGlass(background, height = 84.dp, widthKind = widthKind, horizontalPad = 8.dp) {
+    AsymmetricGlass(
+        background,
+        height = 96.dp,
+        widthKind = widthKind,
+        horizontalPad = 10.dp,
+        corner = 32.dp,
+    ) {
         Row(
             modifier = GlanceModifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
@@ -215,9 +253,7 @@ private fun MusicEditorialCapsule(
                 Image(
                     provider = ImageProvider(art),
                     contentDescription = "Album art",
-                    modifier = GlanceModifier
-                        .size(72.dp)
-                        .clickable(actionRunCallback<MusicPrevAction>()),
+                    modifier = GlanceModifier.size(68.dp),
                 )
             } else {
                 Box(
@@ -236,7 +272,7 @@ private fun MusicEditorialCapsule(
                     )
                 }
             }
-            Spacer(GlanceModifier.width(12.dp))
+            Spacer(GlanceModifier.width(10.dp))
             Column(
                 modifier = GlanceModifier.defaultWeight().fillMaxHeight(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -251,23 +287,46 @@ private fun MusicEditorialCapsule(
                     contentDescription = "Artist",
                 )
             }
-            Spacer(GlanceModifier.width(8.dp))
-            Image(
-                provider = ImageProvider(controlBmp),
-                contentDescription = "Play pause",
-                modifier = GlanceModifier
-                    .size(36.dp)
-                    .clickable(actionRunCallback<MusicPlayPauseAction>()),
-            )
-            Spacer(GlanceModifier.width(2.dp))
-            Image(
-                provider = ImageProvider(nextBmp),
-                contentDescription = "Next",
-                modifier = GlanceModifier
-                    .size(28.dp)
-                    .clickable(actionRunCallback<MusicNextAction>()),
-            )
-            Spacer(GlanceModifier.width(2.dp))
+            Spacer(GlanceModifier.width(6.dp))
+            Column(
+                modifier = GlanceModifier.fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.End,
+            ) {
+                if (outputChip != null) {
+                    Image(
+                        provider = ImageProvider(outputChip),
+                        contentDescription = "Output",
+                    )
+                    Spacer(GlanceModifier.height(8.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        provider = ImageProvider(prevBmp),
+                        contentDescription = "Previous",
+                        modifier = GlanceModifier
+                            .size(26.dp)
+                            .clickable(actionRunCallback<MusicPrevAction>()),
+                    )
+                    Spacer(GlanceModifier.width(4.dp))
+                    Image(
+                        provider = ImageProvider(controlBmp),
+                        contentDescription = "Play pause",
+                        modifier = GlanceModifier
+                            .size(32.dp)
+                            .clickable(actionRunCallback<MusicPlayPauseAction>()),
+                    )
+                    Spacer(GlanceModifier.width(4.dp))
+                    Image(
+                        provider = ImageProvider(nextBmp),
+                        contentDescription = "Next",
+                        modifier = GlanceModifier
+                            .size(26.dp)
+                            .clickable(actionRunCallback<MusicNextAction>()),
+                    )
+                }
+            }
+            Spacer(GlanceModifier.width(4.dp))
         }
     }
 }
@@ -332,6 +391,7 @@ private fun AsymmetricGlass(
     height: androidx.compose.ui.unit.Dp,
     widthKind: ContextWidth,
     horizontalPad: androidx.compose.ui.unit.Dp = 12.dp,
+    corner: androidx.compose.ui.unit.Dp = ContextLayout.corner(),
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -348,7 +408,7 @@ private fun AsymmetricGlass(
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(ContextLayout.corner())
+                .cornerRadius(corner)
                 .background(ImageProvider(background))
                 .padding(horizontal = horizontalPad, vertical = 10.dp),
         ) {

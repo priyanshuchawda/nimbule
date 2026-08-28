@@ -1,6 +1,5 @@
 package app.nimbule.widgets
 
-import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -8,8 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
-import android.os.Build
 import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.cos
@@ -69,7 +66,7 @@ object AnalogScallopClockRenderer {
         }
         canvas.drawCircle(cx, cy, outer * 0.72f, ringPaint)
 
-        drawCurvedDate(canvas, cx, cy, outer * 0.78f, cal, colors.date, sizePx)
+        drawCurvedDate(context, canvas, cx, cy, outer * 0.78f, cal, colors.date, sizePx)
 
         // Accent pip near 4–5 o'clock
         val pipAngle = Math.toRadians(35.0) // from 12, clockwise-ish in screen coords below
@@ -182,6 +179,7 @@ object AnalogScallopClockRenderer {
     }
 
     private fun drawCurvedDate(
+        context: Context,
         canvas: Canvas,
         cx: Float,
         cy: Float,
@@ -192,23 +190,26 @@ object AnalogScallopClockRenderer {
     ) {
         val label = app.nimbule.data.NimbuleTime.clockDateLabel(cal.timeInMillis)
 
-        // Arc in upper-left (roughly 10–12 o'clock region)
+        // Pixel clock sits the date on the upper-right inner rim (12 → 2 o'clock).
         val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
         val arc = Path()
-        // from ~215° to ~255° (Android arc: 0=3 o'clock, clockwise)
-        arc.addArc(oval, 215f, 55f)
+        val sweep = 58f
+        arc.addArc(oval, 278f, sweep)
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
-            textSize = sizePx * 0.058f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            letterSpacing = 0.08f
+            textSize = sizePx * 0.078f
+            typeface = WidgetType.medium(context)
+            letterSpacing = 0.01f
             style = Paint.Style.FILL
             textAlign = Paint.Align.CENTER
+            isSubpixelText = true
+            isLinearText = true
         }
         val textWidth = paint.measureText(label)
-        val hOffset = (arcLengthApprox(radius, 48f) - textWidth) / 2f
-        canvas.drawTextOnPath(label, arc, maxOf(0f, hOffset), 0f, paint)
+        val hOffset = (arcLengthApprox(radius, sweep) - textWidth) / 2f
+        val vOffset = sizePx * 0.012f
+        canvas.drawTextOnPath(label, arc, maxOf(0f, hOffset), vOffset, paint)
     }
 
     private fun arcLengthApprox(radius: Float, sweepDeg: Float): Float =

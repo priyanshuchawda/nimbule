@@ -33,7 +33,7 @@ object ContextLayout {
         ContextWidth.Message -> 22.dp
         ContextWidth.Now -> 36.dp
         ContextWidth.Device -> 48.dp
-        ContextWidth.Music -> 20.dp
+        ContextWidth.Music -> 8.dp
         ContextWidth.Bare -> 56.dp
     }
 

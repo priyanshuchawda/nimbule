@@ -120,7 +120,7 @@ object MusicPublisher {
         val snap = Snapshot(
             mode = if (isPlaying) "playing" else "paused",
             track = adjusted,
-            device = null,
+            device = AudioDeviceReader.connectedHeadset(app),
         )
         lastFingerprint = null
         persistRepo(app, snap)
@@ -167,7 +167,7 @@ object MusicPublisher {
 
     private fun capture(app: Context): Snapshot {
         val track = MusicSessionReader.readActive(app)
-        val device = if (track == null) AudioDeviceReader.connectedHeadset(app) else null
+        val device = AudioDeviceReader.connectedHeadset(app)
         val mode = when {
             track != null && track.isPlaying -> "playing"
             track != null -> "paused"
@@ -210,8 +210,13 @@ object MusicPublisher {
                 prefs[playingKey] = track.isPlaying
                 prefs[packageKey] = track.packageName
                 prefs[artHashKey] = track.artHash
-                prefs.remove(deviceNameKey)
-                prefs.remove(deviceDetailKey)
+                if (device != null) {
+                    prefs[deviceNameKey] = device.name
+                    prefs[deviceDetailKey] = device.detailLine()
+                } else {
+                    prefs.remove(deviceNameKey)
+                    prefs.remove(deviceDetailKey)
+                }
             }
             device != null -> {
                 prefs[titleKey] = device.headline()

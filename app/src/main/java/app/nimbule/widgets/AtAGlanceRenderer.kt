@@ -1,0 +1,203 @@
+package app.nimbule.widgets
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import kotlin.random.Random
+import app.nimbule.data.CalendarRepository
+import app.nimbule.data.ClockFormatter
+import app.nimbule.data.ContextualCopy
+import app.nimbule.data.GreetingFormatter
+import app.nimbule.data.NimbuleTime
+import app.nimbule.data.WeatherFormatter
+import app.nimbule.data.WeatherRepository
+import app.nimbule.ui.WallpaperTone
+
+internal data class AtAGlanceModel(
+    val title: String,
+    val timeLine: String,
+    val tempLabel: String,
+    val weatherCode: Int?,
+    val glance: WallpaperTone.GlanceTokens,
+)
+
+internal suspend fun loadAtAGlance(context: Context): AtAGlanceModel {
+    val now = System.currentTimeMillis()
+    val calendar = CalendarRepository(context).latestItems()
+    val weather = WeatherRepository(context).latest()
+    val tones = WallpaperTone.resolve(context)
+    val hour = NimbuleTime.hour24(now)
+    val event = calendar.firstOrNull { !it.allDay && it.beginEpochMs >= now - 15L * 60_000L }
+        ?: calendar.firstOrNull { it.allDay }
+        ?: calendar.firstOrNull()
+    return AtAGlanceModel(
+        title = event?.title?.ifBlank { null } ?: GreetingFormatter.momentGreeting(hour),
+        timeLine = event?.let { ContextualCopy.eventRangeLabel(it, now) } ?: ClockFormatter.dateLine(),
+        tempLabel = weather?.let { WeatherFormatter.tempCLabel(it.temperatureC) } ?: "—°C",
+        weatherCode = weather?.weatherCode,
+        glance = tones.glance,
+    )
+}
+
+/**
+ * Pixel At a Glance layout: theme glass stadium, event on the left, wallpaper weather chip.
+ */
+object AtAGlanceRenderer {
+
+    fun render(
+        context: Context,
+        width: Int,
+        height: Int,
+        title: String,
+        timeLine: String,
+        tempLabel: String,
+        weatherCode: Int?,
+        glance: WallpaperTone.GlanceTokens,
+    ): Bitmap {
+        val w = width.coerceAtLeast(200)
+        val h = height.coerceAtLeast(80)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val stadium = RectF(0.75f, 0.75f, w - 0.75f, h - 0.75f)
+        val radius = h / 2f
+        val clip = Path().apply { addRoundRect(stadium, radius, radius, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clip)
+        canvas.drawRoundRect(stadium, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = glance.pill
+        })
+        canvas.drawRoundRect(stadium, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(0x33FFFFFF, 0x12FFFFFF, 0x22000000),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        })
+        val noise = Paint().apply { isAntiAlias = false }
+        val rng = Random(w * 31L + h)
+        repeat((w * h * 0.008f).toInt().coerceIn(40, 2_000)) {
+            noise.color = if (rng.nextBoolean()) 0x14FFFFFF else 0x10000000
+            canvas.drawPoint(rng.nextInt(w).toFloat(), rng.nextInt(h).toFloat(), noise)
+        }
+        canvas.drawRoundRect(stadium, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = glance.pillBorder
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        })
+
+        val inset = h * 0.10f
+        val chip = h - inset * 2f
+        val chipRect = RectF(w - inset - chip, inset, w - inset, h - inset)
+        val chipRadius = chip * 0.28f
+        canvas.drawRoundRect(chipRect, chipRadius, chipRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = glance.chip
+        })
+
+        drawWeatherGlyph(canvas, chipRect, weatherCode, glance.onChip)
+        val tempSize = chip * 0.26f
+        val tempBmp = WidgetType.label(
+            context,
+            tempLabel,
+            tempSize,
+            glance.onChip,
+            mediumWeight = true,
+            maxWidthPx = (chip * 0.88f).toInt(),
+        )
+        canvas.drawBitmap(
+            tempBmp,
+            chipRect.centerX() - tempBmp.width / 2f,
+            chipRect.bottom - tempBmp.height - chip * 0.12f,
+            null,
+        )
+
+        val textRight = chipRect.left - h * 0.08f
+        val textLeft = h * 0.22f
+        val maxText = (textRight - textLeft).toInt().coerceAtLeast(40)
+        val titleSize = h * 0.28f
+        val titleBmp = WidgetType.label(
+            context, title, titleSize, glance.ink, mediumWeight = true, maxWidthPx = maxText,
+        )
+        val timeSize = h * 0.22f
+        val timeBmp = WidgetType.label(
+            context, timeLine, timeSize, glance.inkMuted, mediumWeight = false, maxWidthPx = (maxText - h * 0.28f).toInt().coerceAtLeast(40),
+        )
+
+        val titleY = h * 0.18f
+        canvas.drawBitmap(titleBmp, textLeft, titleY, null)
+
+        val calSize = h * 0.26f
+        val calY = h * 0.58f
+        drawCalendarMark(canvas, textLeft, calY, calSize, glance.ink)
+        canvas.drawBitmap(timeBmp, textLeft + calSize + h * 0.08f, calY + (calSize - timeBmp.height) / 2f, null)
+
+        canvas.restore()
+        return bmp
+    }
+
+    private fun drawCalendarMark(canvas: Canvas, x: Float, y: Float, size: Float, color: Int) {
+        val r = size * 0.18f
+        val rect = RectF(x, y, x + size, y + size)
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = size * 0.10f
+        }
+        canvas.drawRoundRect(rect, r, r, stroke)
+        val header = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        canvas.drawRoundRect(RectF(x, y, x + size, y + size * 0.28f), r, r, header)
+        canvas.drawCircle(x + size * 0.5f, y + size * 0.62f, size * 0.10f, header)
+    }
+
+    private fun drawWeatherGlyph(canvas: Canvas, chip: RectF, code: Int?, onChip: Int) {
+        val cx = chip.centerX()
+        val cy = chip.top + chip.height() * 0.36f
+        val s = chip.width() * 0.16f
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = onChip }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = onChip
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.28f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        when {
+            code == null -> canvas.drawCircle(cx, cy, s * 0.35f, fill)
+            code in 0..1 -> {
+                canvas.drawCircle(cx, cy, s * 0.72f, fill)
+                for (i in 0 until 6) {
+                    val a = Math.toRadians(i * 60.0 - 90.0)
+                    val x1 = cx + (kotlin.math.cos(a) * s * 1.05).toFloat()
+                    val y1 = cy + (kotlin.math.sin(a) * s * 1.05).toFloat()
+                    val x2 = cx + (kotlin.math.cos(a) * s * 1.45).toFloat()
+                    val y2 = cy + (kotlin.math.sin(a) * s * 1.45).toFloat()
+                    canvas.drawLine(x1, y1, x2, y2, stroke)
+                }
+            }
+            code in 51..67 || code in 80..82 || code in 95..99 -> {
+                drawCloud(canvas, cx, cy - s * 0.15f, s, fill)
+                val drop = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = onChip }
+                canvas.drawCircle(cx - s * 0.45f, cy + s * 1.05f, s * 0.16f, drop)
+                canvas.drawCircle(cx + s * 0.15f, cy + s * 1.22f, s * 0.16f, drop)
+            }
+            else -> drawCloud(canvas, cx, cy, s * 1.05f, fill)
+        }
+    }
+
+    private fun drawCloud(canvas: Canvas, cx: Float, cy: Float, s: Float, paint: Paint) {
+        canvas.drawCircle(cx - s * 0.55f, cy + s * 0.15f, s * 0.62f, paint)
+        canvas.drawCircle(cx + s * 0.45f, cy + s * 0.22f, s * 0.52f, paint)
+        canvas.drawCircle(cx, cy - s * 0.28f, s * 0.70f, paint)
+        canvas.drawRoundRect(
+            RectF(cx - s * 1.05f, cy + s * 0.05f, cx + s * 0.95f, cy + s * 0.78f),
+            s * 0.4f,
+            s * 0.4f,
+            paint,
+        )
+    }
+}

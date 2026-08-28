@@ -17,6 +17,10 @@ object AlbumArtPalette {
         val light: Boolean,
     )
 
+    /** Dark ink on light fills (lime / cream), light ink on dark fills. */
+    fun inkOn(fillArgb: Int): Int =
+        if (luminance(fillArgb) > 0.48f) 0xFF15202B.toInt() else 0xFFF8FAFC.toInt()
+
     fun from(bitmap: Bitmap?, fallbackAccent: Int = 0xFFE8A0BF.toInt()): Colors {
         if (bitmap == null) return fallback(fallbackAccent)
         val sample = Bitmap.createScaledBitmap(bitmap, 32, 32, false)
@@ -106,9 +110,9 @@ object AlbumArtPalette {
     }
 
     private fun luminance(argb: Int): Float {
-        val r = AndroidColor.red(argb) / 255f
-        val g = AndroidColor.green(argb) / 255f
-        val b = AndroidColor.blue(argb) / 255f
+        val r = ((argb shr 16) and 0xFF) / 255f
+        val g = ((argb shr 8) and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
         return 0.2126f * r + 0.7152f * g + 0.0722f * b
     }
 

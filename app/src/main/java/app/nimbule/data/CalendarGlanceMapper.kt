@@ -11,6 +11,7 @@ data class CalendarItem(
     val isBirthday: Boolean,
     val calendarName: String = "",
     val isHoliday: Boolean = false,
+    val endEpochMs: Long = 0L,
 )
 
 object CalendarGlanceMapper {

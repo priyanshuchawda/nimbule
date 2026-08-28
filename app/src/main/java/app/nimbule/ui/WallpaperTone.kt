@@ -13,6 +13,15 @@ enum class NimbuleMood { DAY, EVENING, NIGHT }
  * Mini Material You — wallpaper colors + time-of-day mood drive every widget surface.
  */
 object WallpaperTone {
+    data class GlanceTokens(
+        val pill: Int = 0xC61C1410.toInt(),
+        val pillBorder: Int = 0x2EFFFFFF.toInt(),
+        val chip: Int = 0xFF6B2E2A.toInt(),
+        val ink: Int = 0xFFF8FAFC.toInt(),
+        val inkMuted: Int = 0xB3E5E7EB.toInt(),
+        val onChip: Int = 0xFFF8F4F0.toInt(),
+    )
+
     data class Tones(
         val mood: NimbuleMood,
         val glass: Int,
@@ -32,6 +41,7 @@ object WallpaperTone {
         val clockHandAlt: Int,
         val onClock: Int,
         val darkText: Boolean,
+        val glance: GlanceTokens = GlanceTokens(),
     )
 
     fun moodForHour(hour24: Int = app.nimbule.data.NimbuleTime.hour24()): NimbuleMood =
@@ -96,6 +106,12 @@ object WallpaperTone {
                 clockHandAlt = accentForPart(part, tertiary),
                 onClock = 0xFFF4FBF6.toInt(),
                 darkText = true,
+                glance = glanceTokens(
+                    primary,
+                    secondary,
+                    withAlpha(glassBase, moodAlpha(mood, light = false)),
+                    0x2EFFFFFF,
+                ),
             )
         } else {
             // Dark wallpaper → denser glass at night, cool accents
@@ -127,11 +143,32 @@ object WallpaperTone {
                 clockHandAlt = withAlpha(accentForPart(part, accentAlt), 0xBB),
                 onClock = 0xE6F8FAFC.toInt(),
                 darkText = false,
+                glance = glanceTokens(
+                    primary,
+                    secondary,
+                    withAlpha(mixToward(primary, glassTint, glassMix), moodAlpha(mood, light = false)),
+                    0x2EFFFFFF,
+                ),
             )
         }
     }
 
-    /** Time-of-day accent tuning — morning mint, evening amber, night ice. */
+    /** At a Glance — theme glass pill + wallpaper-colored weather chip. */
+    private fun glanceTokens(primary: Int, secondary: Int, pill: Int, border: Int): GlanceTokens {
+        val chipBase = mixToward(secondary, primary, 0.4f)
+        var chip = mixToward(chipBase, 0xFF2A1412.toInt(), 0.42f)
+        if (luminance(chip) > 0.40f) {
+            chip = mixToward(chip, 0xFF1A0C0C.toInt(), 0.45f)
+        }
+        return GlanceTokens(
+            pill = pill,
+            pillBorder = border,
+            chip = chip,
+            ink = 0xFFF8FAFC.toInt(),
+            inkMuted = 0xB3E5E7EB.toInt(),
+            onChip = 0xFFF8F4F0.toInt(),
+        )
+    }
     private fun accentForPart(part: DayPart, baseAccent: Int): Int = when (part) {
         DayPart.MORNING -> mixToward(baseAccent, 0xFFA7F3D0.toInt(), 0.35f)
         DayPart.AFTERNOON -> mixToward(baseAccent, 0xFF93C5FD.toInt(), 0.30f)
@@ -159,6 +196,7 @@ object WallpaperTone {
         clockHandAlt = 0xBBE9D5FF.toInt(),
         onClock = 0xE6F8FAFC.toInt(),
         darkText = light,
+        glance = glanceTokens(0xFF7A3B32.toInt(), 0xFFC4785A.toInt(), 0xC61C1410.toInt(), 0x2EFFFFFF.toInt()),
     )
     }
 
