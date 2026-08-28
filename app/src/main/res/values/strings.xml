@@ -13,7 +13,7 @@
     <string name="widget_music_hero_name">Music Vinyl</string>
     <string name="widget_music_hero_description">Vinyl stage — still album photo, glowing disc, living waveform. 4×2, same height as Capsule.</string>
     <string name="widget_music_poster_name">Music Poster</string>
-    <string name="widget_music_poster_description">Full-bleed cover — title on the art, pause on the photo. Clock when idle.</string>
+    <string name="widget_music_poster_description">Main song poster — tap left for previous, right for next, pause on top. Clock when idle.</string>
     <string name="music_widgets_pick_hint">Long-press home → Widgets → pick Capsule, Vinyl, or Poster. One music widget + Context looks best.</string>
     <string name="widget_clock_name">Nimbule Scallop Clock</string>
     <string name="widget_clock_description">Material You scallop clock face.</string>

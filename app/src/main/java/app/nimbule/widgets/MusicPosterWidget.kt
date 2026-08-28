@@ -3,6 +3,7 @@ package app.nimbule.widgets
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
@@ -17,11 +18,14 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -37,7 +41,7 @@ import app.nimbule.ui.WallpaperTone
 import kotlinx.coroutines.launch
 
 /**
- * Full-bleed album poster — upright cover, light bottom fade, title on the image, pause top-right.
+ * Full-bleed album poster — main song. Left tap previous, right tap next, pause on top.
  */
 class MusicPosterWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -146,34 +150,16 @@ private fun MusicPosterSurface(
             .height(148.dp)
             .padding(start = 10.dp, end = 22.dp, top = 4.dp, bottom = 4.dp),
     ) {
-        val surface = GlanceModifier
-            .fillMaxSize()
-            .cornerRadius(26.dp)
-            .background(ImageProvider(background))
-            .padding(14.dp)
         Box(
-            modifier = if (showControl) {
-                surface.clickable(actionRunCallback<MusicNextAction>())
-            } else {
-                surface
-            },
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .cornerRadius(26.dp)
+                .background(ImageProvider(background)),
         ) {
-            if (showControl && controlBmp != null) {
-                Box(
-                    modifier = GlanceModifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopEnd,
-                ) {
-                    Image(
-                        provider = ImageProvider(controlBmp),
-                        contentDescription = "Play pause",
-                        modifier = GlanceModifier
-                            .size(38.dp)
-                            .clickable(actionRunCallback<MusicPlayPauseAction>()),
-                    )
-                }
-            }
             Box(
-                modifier = GlanceModifier.fillMaxSize(),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 44.dp),
                 contentAlignment = Alignment.BottomStart,
             ) {
                 Column {
@@ -187,6 +173,45 @@ private fun MusicPosterSurface(
                         provider = ImageProvider(subtitleBmp),
                         contentDescription = "Subtitle",
                         modifier = GlanceModifier.fillMaxWidth(),
+                    )
+                }
+            }
+            if (showControl) {
+                val ghost = ColorProvider(Color(0x01000000), Color(0x01000000))
+                Row(modifier = GlanceModifier.fillMaxSize()) {
+                    Box(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .fillMaxHeight()
+                            .background(ghost)
+                            .clickable(actionRunCallback<MusicPrevAction>()),
+                    ) {
+                        Spacer(GlanceModifier.fillMaxSize())
+                    }
+                    Box(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .fillMaxHeight()
+                            .background(ghost)
+                            .clickable(actionRunCallback<MusicNextAction>()),
+                    ) {
+                        Spacer(GlanceModifier.fillMaxSize())
+                    }
+                }
+            }
+            if (showControl && controlBmp != null) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .padding(top = 8.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Image(
+                        provider = ImageProvider(controlBmp),
+                        contentDescription = "Play pause",
+                        modifier = GlanceModifier
+                            .size(40.dp)
+                            .clickable(actionRunCallback<MusicPlayPauseAction>()),
                     )
                 }
             }
