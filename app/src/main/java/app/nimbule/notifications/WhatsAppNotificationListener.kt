@@ -59,8 +59,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         if (isMediaNotification(sbn)) {
-            MusicArtLoader.fromNotification(applicationContext, sbn)?.let {
-                MusicArtStore.save(applicationContext, it)
+            MusicArtLoader.fromNotification(applicationContext, sbn)?.let { bmp ->
+                val nTitle = sbn.notification.extras
+                    ?.getCharSequence(android.app.Notification.EXTRA_TITLE)
+                    ?.toString()
+                    ?.trim()
+                    .orEmpty()
+                MusicArtStore.save(applicationContext, bmp, title = nTitle.ifBlank { null })
             }
             MusicPublisher.request(applicationContext, force = true)
         }

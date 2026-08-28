@@ -110,6 +110,17 @@ object MusicPublisher {
         )
     }
 
+    /** Extra pushes after skip — album art often arrives after the title. */
+    fun burstRefresh(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            listOf(90L, 180L, 320L, 520L, 800L, 1_200L).forEach { wait ->
+                delay(wait)
+                pushNow(app, force = true)
+            }
+        }
+    }
+
     suspend fun pushOptimistic(
         context: Context,
         track: MusicNowPlaying,

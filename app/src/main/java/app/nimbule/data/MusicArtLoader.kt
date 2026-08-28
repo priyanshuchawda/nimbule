@@ -56,9 +56,15 @@ object MusicArtLoader {
 
     private fun loadFromUri(context: Context, uriStr: String): Bitmap? {
         return try {
-            when (Uri.parse(uriStr).scheme?.lowercase()) {
-                "content", "file", "android.resource" ->
-                    context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { decode(it) }
+            val parsed = Uri.parse(uriStr)
+            when (parsed.scheme?.lowercase()) {
+                "content", "file", "android.resource" -> {
+                    val busted = parsed.buildUpon()
+                        .appendQueryParameter("_nb", System.nanoTime().toString())
+                        .build()
+                    context.contentResolver.openInputStream(busted)?.use { decode(it) }
+                        ?: context.contentResolver.openInputStream(parsed)?.use { decode(it) }
+                }
                 "http", "https" -> download(uriStr)
                 else -> null
             }
@@ -73,6 +79,8 @@ object MusicArtLoader {
                 connectTimeout = 4_000
                 readTimeout = 4_000
                 instanceFollowRedirects = true
+                useCaches = false
+                setRequestProperty("Cache-Control", "no-cache")
             }
             conn.inputStream.use { decode(it) }
         } catch (_: Exception) {

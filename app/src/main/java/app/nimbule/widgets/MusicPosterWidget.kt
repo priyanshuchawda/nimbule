@@ -56,10 +56,9 @@ class MusicPosterWidget : GlanceAppWidget() {
             val pkg = prefs[MusicPublisher.packageKey].orEmpty()
             @Suppress("UNUSED_VARIABLE")
             val artHash = prefs[MusicPublisher.artHashKey].orEmpty()
-            val resolvedArt = MusicArtStore.load(context)
-                ?: pkg.takeIf { it.isNotBlank() }?.let { MusicArtLoader.appIcon(context, it) }
-            val palette = AlbumArtPalette.from(resolvedArt)
             val title = prefs[MusicPublisher.titleKey].orEmpty()
+            val resolvedArt = MusicArtStore.load(context, expectedTitle = title.takeIf { it.isNotBlank() })
+            val palette = AlbumArtPalette.from(resolvedArt)
             val artist = prefs[MusicPublisher.artistKey].orEmpty()
             val playing = prefs[MusicPublisher.playingKey] ?: false
             @Suppress("UNUSED_VARIABLE")

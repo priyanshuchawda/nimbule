@@ -81,11 +81,16 @@ object MusicSessionReader {
             ?: meta.getString(MediaMetadata.METADATA_KEY_ART_URI)
             ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
             ?: ""
-        val art = MusicArtLoader.loadFromMetadata(context, meta)
-        val artHash = if (art != null) {
-            MusicArtStore.save(context, art)
+        val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
+        val metaArt = MusicArtLoader.loadFromMetadata(context, meta)
+        val art = metaArt ?: run {
+            val bound = MusicArtStore.boundTitle(context)
+            if (bound.isNotBlank() && bound == title) MusicArtStore.load(context) else null
+        }
+        val artHash = if (metaArt != null) {
+            MusicArtStore.save(context, metaArt, title = title)
         } else {
-            MusicArtStore.currentHash(context)
+            art?.let { MusicArtStore.currentHash(context) }.orEmpty()
         }
 
         return MusicFormatter.fromMetadata(

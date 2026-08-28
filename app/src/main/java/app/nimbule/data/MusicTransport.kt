@@ -60,4 +60,32 @@ object MusicTransport {
         }
         return MusicSessionReader.readActive(context)
     }
+
+    /**
+     * After next/prev the title often lands before album art.
+     * Keep reading until the thumb hash changes, then give up.
+     */
+    suspend fun awaitSkipSettled(
+        context: Context,
+        previousTitle: String?,
+        previousArtHash: String?,
+    ): MusicNowPlaying? {
+        awaitTitleChange(
+            context,
+            previousTitle = previousTitle,
+            previousArtHash = previousArtHash,
+            attempts = 12,
+            delayMs = 70L,
+        )
+        repeat(10) {
+            val track = MusicSessionReader.readActive(context)
+            if (track != null) {
+                val newArt = track.artHash.isNotBlank() &&
+                    track.artHash != previousArtHash.orEmpty()
+                if (newArt) return track
+            }
+            delay(80L)
+        }
+        return MusicSessionReader.readActive(context)
+    }
 }

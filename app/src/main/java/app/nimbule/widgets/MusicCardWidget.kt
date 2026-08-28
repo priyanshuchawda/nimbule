@@ -72,9 +72,8 @@ class MusicCardWidget : GlanceAppWidget() {
             val pkg = prefs[MusicPublisher.packageKey].orEmpty()
             @Suppress("UNUSED_VARIABLE")
             val artHash = prefs[MusicPublisher.artHashKey].orEmpty()
-            val art = MusicArtStore.load(context)
-                ?: pkg.takeIf { it.isNotBlank() }?.let { MusicArtLoader.appIcon(context, it) }
             val title = prefs[MusicPublisher.titleKey].orEmpty()
+            val art = MusicArtStore.load(context, expectedTitle = title.takeIf { it.isNotBlank() })
             val artist = prefs[MusicPublisher.artistKey].orEmpty()
             val playing = prefs[MusicPublisher.playingKey] ?: false
             val deviceName = prefs[MusicPublisher.deviceNameKey].orEmpty()
@@ -475,12 +474,13 @@ class MusicPrevAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val before = MusicSessionReader.readActive(context)
         MusicTransport.skipPrevious(context)
-        MusicTransport.awaitTitleChange(
+        MusicTransport.awaitSkipSettled(
             context,
             previousTitle = before?.title,
             previousArtHash = before?.artHash,
         )
         MusicPublisher.pushNow(context, force = true)
+        MusicPublisher.burstRefresh(context)
     }
 }
 
@@ -488,11 +488,12 @@ class MusicNextAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val before = MusicSessionReader.readActive(context)
         MusicTransport.skipNext(context)
-        MusicTransport.awaitTitleChange(
+        MusicTransport.awaitSkipSettled(
             context,
             previousTitle = before?.title,
             previousArtHash = before?.artHash,
         )
         MusicPublisher.pushNow(context, force = true)
+        MusicPublisher.burstRefresh(context)
     }
 }

@@ -10,9 +10,10 @@ import java.io.FileOutputStream
 /** Latest album art on disk — unique filename per hash so Glance cannot reuse a stale bitmap. */
 object MusicArtStore {
     private const val POINTER = "nimbule_album_art_pointer.txt"
+    private const val TITLE_POINTER = "nimbule_album_art_title.txt"
     private const val LEGACY = "nimbule_album_art.jpg"
 
-    fun save(context: Context, bitmap: Bitmap?): String {
+    fun save(context: Context, bitmap: Bitmap?, title: String? = null): String {
         if (bitmap == null) {
             clear(context)
             return ""
@@ -37,12 +38,28 @@ object MusicArtStore {
             if (scaled !== bitmap) scaled.recycle()
         }
         pointerFile(context).writeText(dest.name)
+        if (!title.isNullOrBlank()) bindTitle(context, title)
         File(context.filesDir, LEGACY).delete()
         pruneOld(context, keep = dest.name)
         return hash
     }
 
-    fun load(context: Context): Bitmap? {
+    fun bindTitle(context: Context, title: String) {
+        titleFile(context).writeText(title)
+    }
+
+    fun boundTitle(context: Context): String {
+        val f = titleFile(context)
+        if (!f.exists()) return ""
+        return f.readText().trim()
+    }
+
+    /** Load current art only when it belongs to [expectedTitle] (avoids last-track thumb on skip). */
+    fun load(context: Context, expectedTitle: String? = null): Bitmap? {
+        if (expectedTitle != null) {
+            val bound = boundTitle(context)
+            if (bound.isNotBlank() && bound != expectedTitle) return null
+        }
         val named = currentFile(context) ?: File(context.filesDir, LEGACY).takeIf { it.exists() }
         if (named == null || !named.exists()) return null
         return BitmapFactory.decodeFile(named.absolutePath)
@@ -55,6 +72,7 @@ object MusicArtStore {
 
     fun clear(context: Context) {
         pointerFile(context).delete()
+        titleFile(context).delete()
         File(context.filesDir, LEGACY).delete()
         context.filesDir.listFiles { f -> f.name.startsWith("nimbule_art_") }?.forEach { it.delete() }
     }
@@ -88,6 +106,8 @@ object MusicArtStore {
     }
 
     private fun pointerFile(context: Context) = File(context.filesDir, POINTER)
+
+    private fun titleFile(context: Context) = File(context.filesDir, TITLE_POINTER)
 
     private fun pruneOld(context: Context, keep: String) {
         context.filesDir.listFiles { f ->
