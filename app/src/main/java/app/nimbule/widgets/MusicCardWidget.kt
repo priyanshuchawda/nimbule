@@ -153,19 +153,20 @@ class MusicCardWidget : GlanceAppWidget() {
                 shadowArgb = if (mode == "bare") bareShadow else null,
             )
             val controlColor = tones.ink
+            val glyphPx = (22 * density).toInt()
             val playIcon = if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play
             val controlBmp = if (musicMode) {
-                WidgetIcons.tinted(context, playIcon, controlColor, (30 * density).toInt())
+                WidgetIcons.tinted(context, playIcon, controlColor, glyphPx)
             } else {
                 null
             }
             val prevBmp = if (musicMode) {
-                WidgetIcons.tinted(context, R.drawable.ic_media_prev, controlColor, (24 * density).toInt())
+                WidgetIcons.tinted(context, R.drawable.ic_media_prev, controlColor, glyphPx)
             } else {
                 null
             }
             val nextBmp = if (musicMode) {
-                WidgetIcons.tinted(context, R.drawable.ic_media_next, controlColor, (24 * density).toInt())
+                WidgetIcons.tinted(context, R.drawable.ic_media_next, controlColor, glyphPx)
             } else {
                 null
             }
@@ -305,23 +306,23 @@ private fun MusicEditorialCapsule(
                         provider = ImageProvider(prevBmp),
                         contentDescription = "Previous",
                         modifier = GlanceModifier
-                            .size(26.dp)
+                            .size(24.dp)
                             .clickable(actionRunCallback<MusicPrevAction>()),
                     )
-                    Spacer(GlanceModifier.width(4.dp))
+                    Spacer(GlanceModifier.width(10.dp))
                     Image(
                         provider = ImageProvider(controlBmp),
                         contentDescription = "Play pause",
                         modifier = GlanceModifier
-                            .size(32.dp)
+                            .size(24.dp)
                             .clickable(actionRunCallback<MusicPlayPauseAction>()),
                     )
-                    Spacer(GlanceModifier.width(4.dp))
+                    Spacer(GlanceModifier.width(10.dp))
                     Image(
                         provider = ImageProvider(nextBmp),
                         contentDescription = "Next",
                         modifier = GlanceModifier
-                            .size(26.dp)
+                            .size(24.dp)
                             .clickable(actionRunCallback<MusicNextAction>()),
                     )
                 }
