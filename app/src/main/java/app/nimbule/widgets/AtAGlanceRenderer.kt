@@ -10,13 +10,14 @@ import android.graphics.RectF
 import android.graphics.Shader
 import kotlin.random.Random
 import app.nimbule.data.CalendarRepository
-import app.nimbule.data.ClockFormatter
-import app.nimbule.data.ContextualCopy
-import app.nimbule.data.GreetingFormatter
+import app.nimbule.data.GlancePageAssembler
+import app.nimbule.data.GlancePageKind
+import app.nimbule.data.GlancePageRanker
 import app.nimbule.data.MusicIdleCopy
 import app.nimbule.data.NimbuleTime
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherRepository
+import app.nimbule.data.WhatsAppRepository
 import app.nimbule.ui.WallpaperTone
 
 internal data class AtAGlanceModel(
@@ -25,23 +26,32 @@ internal data class AtAGlanceModel(
     val tempLabel: String,
     val weatherCode: Int?,
     val glance: WallpaperTone.GlanceTokens,
+    val kind: GlancePageKind = GlancePageKind.GREETING,
 )
 
 internal suspend fun loadAtAGlance(context: Context): AtAGlanceModel {
     val now = System.currentTimeMillis()
     val calendar = CalendarRepository(context).latestItems()
     val weather = WeatherRepository(context).latest()
+    val whatsapp = WhatsAppRepository(context).latest()
     val tones = WallpaperTone.resolve(context)
     val hour = NimbuleTime.hour24(now)
-    val event = calendar.firstOrNull { !it.allDay && it.beginEpochMs >= now - 15L * 60_000L }
-        ?: calendar.firstOrNull { it.allDay }
-        ?: calendar.firstOrNull()
+    val pages = GlancePageAssembler.assemble(
+        displayName = "",
+        hour24 = hour,
+        weather = weather,
+        whatsapp = whatsapp,
+        nowEpochMs = now,
+        calendarItems = calendar,
+    )
+    val page = GlancePageRanker.pickPrimary(pages)
     return AtAGlanceModel(
-        title = event?.title?.ifBlank { null } ?: GreetingFormatter.momentGreeting(hour),
-        timeLine = event?.let { ContextualCopy.eventRangeLabel(it, now) } ?: ClockFormatter.dateLine(),
+        title = page.title,
+        timeLine = page.subtitle,
         tempLabel = weather?.let { WeatherFormatter.tempCLabel(it.temperatureC) } ?: "—°C",
         weatherCode = weather?.weatherCode,
         glance = tones.glance,
+        kind = page.kind,
     )
 }
 
@@ -69,6 +79,7 @@ object AtAGlanceRenderer {
         tempLabel: String,
         weatherCode: Int?,
         glance: WallpaperTone.GlanceTokens,
+        kind: GlancePageKind = GlancePageKind.GREETING,
     ): Bitmap {
         val w = width.coerceAtLeast(200)
         val h = height.coerceAtLeast(80)
@@ -142,13 +153,30 @@ object AtAGlanceRenderer {
         val titleY = h * 0.18f
         canvas.drawBitmap(titleBmp, textLeft, titleY, null)
 
-        val calSize = h * 0.26f
-        val calY = h * 0.58f
-        drawCalendarMark(canvas, textLeft, calY, calSize, glance.ink)
-        canvas.drawBitmap(timeBmp, textLeft + calSize + h * 0.08f, calY + (calSize - timeBmp.height) / 2f, null)
+        val markSize = h * 0.26f
+        val markY = h * 0.58f
+        if (kind == GlancePageKind.WHATSAPP) {
+            drawWhatsAppMark(canvas, textLeft, markY, markSize, glance.ink)
+        } else {
+            drawCalendarMark(canvas, textLeft, markY, markSize, glance.ink)
+        }
+        canvas.drawBitmap(timeBmp, textLeft + markSize + h * 0.08f, markY + (markSize - timeBmp.height) / 2f, null)
 
         canvas.restore()
         return bmp
+    }
+
+    private fun drawWhatsAppMark(canvas: Canvas, x: Float, y: Float, size: Float, color: Int) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        val bubble = RectF(x, y, x + size * 0.92f, y + size * 0.72f)
+        canvas.drawRoundRect(bubble, size * 0.22f, size * 0.22f, fill)
+        val tail = Path().apply {
+            moveTo(x + size * 0.18f, y + size * 0.62f)
+            lineTo(x + size * 0.08f, y + size * 0.98f)
+            lineTo(x + size * 0.42f, y + size * 0.70f)
+            close()
+        }
+        canvas.drawPath(tail, fill)
     }
 
     private fun drawCalendarMark(canvas: Canvas, x: Float, y: Float, size: Float, color: Int) {

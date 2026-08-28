@@ -27,6 +27,7 @@ import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherSnapshot
 import app.nimbule.data.WhatsAppPreview
 import app.nimbule.data.WhatsAppPreviewParser
+import app.nimbule.data.WhatsAppMessageLine
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import android.media.session.PlaybackState
@@ -327,6 +328,44 @@ class WhatsAppPreviewParserTest {
         assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 7 * 60 * 60 * 1000L)).isTrue()
         assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 60_000L)).isFalse()
     }
+
+    @Test
+    fun lastIncomingWinsWhenTitleIsYou() {
+        val preview = WhatsAppPreviewParser.fromChatLines(
+            title = "You",
+            text = "Kitna timeeee",
+            bigText = null,
+            postedAtEpochMs = 400L,
+            conversationTitle = "Aditya Gayal",
+            lines = listOf(
+                WhatsAppMessageLine("Aditya Gayal", "coming?", 100L),
+                WhatsAppMessageLine("You", "on my way", 200L),
+                WhatsAppMessageLine("Aditya Gayal", "where", 300L),
+                WhatsAppMessageLine("You", "Kitna timeeee", 400L),
+            ),
+        )
+        assertThat(preview!!.sender).isEqualTo("Aditya Gayal")
+        assertThat(preview.body).isEqualTo("where")
+    }
+
+    @Test
+    fun ignoresNewMessageCountInbox() {
+        val preview = WhatsAppPreviewParser.fromNotification(
+            title = "WhatsApp",
+            text = "3 new messages",
+            bigText = null,
+            postedAtEpochMs = 10L,
+        )
+        assertThat(preview).isNull()
+    }
+
+    @Test
+    fun pickPrefersRealBodyOverCount() {
+        val count = WhatsAppPreview("Aditya Gayal", "3 new messages", 200L)
+        val real = WhatsAppPreview("Aditya Gayal", "where", 150L)
+        assertThat(WhatsAppPreviewParser.pickActivePreview(listOf(count, real))!!.body)
+            .isEqualTo("where")
+    }
 }
 
 class GlancePageAssemblerTest {
@@ -356,6 +395,36 @@ class GlancePageAssemblerTest {
             ),
         )
         assertThat(GlancePageRanker.pickPrimary(pages).kind).isEqualTo(GlancePageKind.BIRTHDAY)
+    }
+
+    @Test
+    fun freshWhatsAppBeatsTodaysHoliday() {
+        val local = Calendar.getInstance()
+        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+        }
+        val now = System.currentTimeMillis()
+        val pages = GlancePageAssembler.assemble(
+            displayName = "Priyanshu",
+            hour24 = 16,
+            weather = WeatherSnapshot(28.0, 0, now),
+            whatsapp = WhatsAppPreview("Aditya Gayal", "where", now - 30_000L),
+            nowEpochMs = now,
+            calendarItems = listOf(
+                CalendarItem(
+                    title = "Raksha Bandhan",
+                    beginEpochMs = utc.timeInMillis,
+                    allDay = true,
+                    isBirthday = false,
+                    calendarName = "Holidays in India",
+                    isHoliday = true,
+                ),
+            ),
+        )
+        val primary = GlancePageRanker.pickPrimary(pages)
+        assertThat(primary.kind).isEqualTo(GlancePageKind.WHATSAPP)
+        assertThat(primary.title).isEqualTo("Aditya Gayal")
     }
 }
 

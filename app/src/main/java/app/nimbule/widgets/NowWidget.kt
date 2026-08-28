@@ -10,6 +10,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -23,6 +24,7 @@ import androidx.glance.background
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
+import app.nimbule.data.GlancePageKind
 import kotlin.math.roundToInt
 
 /**
@@ -49,25 +51,23 @@ class NowWidget : GlanceAppWidget() {
                 tempLabel = model.tempLabel,
                 weatherCode = model.weatherCode,
                 glance = model.glance,
+                kind = model.kind,
             )
             GlanceTheme {
-                AtAGlanceSurface(pill)
+                AtAGlanceSurface(pill, model.kind)
             }
         }
     }
 }
 
 @Composable
-internal fun AtAGlanceSurface(pill: android.graphics.Bitmap) {
-    val openCalendar = Intent(Intent.ACTION_VIEW).apply {
-        data = CalendarContract.CONTENT_URI
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-    }
+internal fun AtAGlanceSurface(pill: android.graphics.Bitmap, kind: GlancePageKind) {
+    val tap = glanceTapIntent(LocalContext.current, kind)
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
-            .clickable(actionStartActivity(openCalendar)),
+            .clickable(actionStartActivity(tap)),
     ) {
         Box(
             modifier = GlanceModifier
@@ -81,6 +81,21 @@ internal fun AtAGlanceSurface(pill: android.graphics.Bitmap) {
                 modifier = GlanceModifier.fillMaxSize(),
             )
         }
+    }
+}
+
+internal fun glanceTapIntent(context: Context, kind: GlancePageKind): Intent {
+    if (kind == GlancePageKind.WHATSAPP) {
+        val wa = context.packageManager.getLaunchIntentForPackage("com.whatsapp")
+            ?: context.packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")
+        if (wa != null) {
+            wa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return wa
+        }
+    }
+    return Intent(Intent.ACTION_VIEW).apply {
+        data = CalendarContract.CONTENT_URI
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
 }
 

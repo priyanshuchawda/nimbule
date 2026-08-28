@@ -13,7 +13,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import kotlin.math.roundToInt
 
-/** Pixel At a Glance pill — same engine as Context: calendar event + wallpaper weather chip. */
+/** Pixel At a Glance pill — ranked next-thing: WhatsApp, calendar, greeting + weather chip. */
 class GlanceCapsuleWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
@@ -34,9 +34,10 @@ class GlanceCapsuleWidget : GlanceAppWidget() {
                 tempLabel = model.tempLabel,
                 weatherCode = model.weatherCode,
                 glance = model.glance,
+                kind = model.kind,
             )
             GlanceTheme {
-                AtAGlanceSurface(pill)
+                AtAGlanceSurface(pill, model.kind)
             }
         }
     }
