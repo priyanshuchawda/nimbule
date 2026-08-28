@@ -96,6 +96,25 @@ class MusicIdleCopyTest {
     }
 
     @Test
+    fun holidayAloneUsesWeatherNotACount() {
+        val now = 1_705_320_000_000L
+        val holiday = CalendarItem(
+            title = "Raksha Bandhan",
+            beginEpochMs = now,
+            allDay = true,
+            isBirthday = false,
+            isHoliday = true,
+        )
+        val copy = MusicIdleCopy.from(
+            hour24 = 15,
+            items = listOf(holiday),
+            weather = WeatherSnapshot(29.0, 3, 0L),
+            nowEpochMs = now,
+        )
+        assertThat(copy.subtitle).isEqualTo("29° · cloudy")
+    }
+
+    @Test
     fun caughtUpWhenNoCalendarAndNoWeather() {
         val copy = MusicIdleCopy.from(22, emptyList(), null, 0L)
         assertThat(copy.title).isEqualTo("Good night")
