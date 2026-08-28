@@ -36,7 +36,6 @@ import app.nimbule.data.AlbumArtPalette
 import app.nimbule.data.MusicArtLoader
 import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicPublisher
-import app.nimbule.data.NimbuleTime
 import app.nimbule.ui.WallpaperTone
 import kotlinx.coroutines.launch
 
@@ -49,6 +48,7 @@ class MusicPosterWidget : GlanceAppWidget() {
 
         val tones = WallpaperTone.resolve(context)
         val density = context.resources.displayMetrics.density
+        val idle = loadMusicIdleCopy(context)
 
         provideContent {
             val prefs = currentState<Preferences>()
@@ -69,39 +69,48 @@ class MusicPosterWidget : GlanceAppWidget() {
             val h = (148 * density).toInt().coerceIn(280, 560)
             val corner = 26 * density
             val posterArt = if (musicMode) resolvedArt else null
-            val posterBg = WidgetSurfaceFactory.musicPosterCard(
-                art = posterArt,
-                palette = palette,
-                width = w,
-                height = h,
-                cornerPx = corner,
-            )
+            val posterBg = when {
+                musicMode -> WidgetSurfaceFactory.musicPosterCard(
+                    art = posterArt,
+                    palette = palette,
+                    width = w,
+                    height = h,
+                    cornerPx = corner,
+                )
+                else -> WidgetSurfaceFactory.glassCard(
+                    fillArgb = tones.glass,
+                    borderArgb = tones.glassBorder,
+                    width = w,
+                    height = h,
+                    cornerPx = corner,
+                )
+            }
 
             val titleText = when (mode) {
-                "bare" -> NimbuleTime.clockTime()
+                "bare" -> idle.title
                 else -> title.ifBlank { if (mode == "device") "Headphones" else "Music" }
             }
             val subText = when (mode) {
                 "playing" -> artist.ifBlank { "Now playing" }
                 "paused" -> artist.ifBlank { "Paused" }
                 "device" -> artist.ifBlank { "Connected" }
-                else -> NimbuleTime.clockDayLine()
+                else -> idle.subtitle
             }
             val ink = when {
                 musicMode -> 0xFFF8FAFC.toInt()
                 mode == "device" -> 0xFFF8FAFC.toInt()
-                else -> tones.bareInk
+                else -> tones.ink
             }
             val inkMuted = when {
                 musicMode -> 0xE6F8FAFC.toInt()
                 mode == "device" -> 0xCCE5E7EB.toInt()
-                else -> tones.bareInkMuted
+                else -> tones.inkMuted
             }
-            val shadow = if (mode == "bare" && tones.lightWallpaper) 0x44000000.toInt() else 0x88000000.toInt()
+            val shadow = if (mode == "bare") null else 0x88000000.toInt()
             val maxLabel = (w * 0.78f).toInt()
             val titleBmp = WidgetType.label(
                 context, titleText,
-                sizePx = if (mode == "bare") 32f * density else 20f * density,
+                sizePx = if (mode == "bare") 28f * density else 20f * density,
                 colorArgb = ink,
                 mediumWeight = true,
                 maxWidthPx = maxLabel,
@@ -109,7 +118,7 @@ class MusicPosterWidget : GlanceAppWidget() {
             )
             val subBmp = WidgetType.label(
                 context, subText,
-                sizePx = if (mode == "bare") 12f * density else 13.5f * density,
+                sizePx = if (mode == "bare") 14f * density else 13.5f * density,
                 colorArgb = inkMuted,
                 mediumWeight = false,
                 maxWidthPx = maxLabel,
@@ -129,6 +138,7 @@ class MusicPosterWidget : GlanceAppWidget() {
                     subtitleBmp = subBmp,
                     controlBmp = controlBmp,
                     showControl = musicMode,
+                    idle = mode == "bare",
                 )
             }
         }
@@ -142,6 +152,7 @@ private fun MusicPosterSurface(
     subtitleBmp: android.graphics.Bitmap,
     controlBmp: android.graphics.Bitmap?,
     showControl: Boolean,
+    idle: Boolean,
 ) {
     Box(
         modifier = GlanceModifier
@@ -158,8 +169,13 @@ private fun MusicPosterSurface(
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 44.dp),
-                contentAlignment = Alignment.BottomStart,
+                    .padding(
+                        start = 22.dp,
+                        end = 22.dp,
+                        bottom = if (idle) 0.dp else 14.dp,
+                        top = if (idle) 0.dp else 44.dp,
+                    ),
+                contentAlignment = if (idle) Alignment.CenterStart else Alignment.BottomStart,
             ) {
                 Column {
                     Image(

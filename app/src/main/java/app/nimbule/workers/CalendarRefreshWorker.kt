@@ -28,6 +28,7 @@ class CalendarRefreshWorker(
             CalendarRepository(applicationContext).save(items, todayCount)
             GlanceCapsuleWidget().updateAll(applicationContext)
             NowWidget().updateAll(applicationContext)
+            app.nimbule.data.MusicPublisher.pushNow(applicationContext, force = true)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

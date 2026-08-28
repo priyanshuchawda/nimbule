@@ -40,6 +40,7 @@ class WeatherRefreshWorker(
             GlanceCapsuleWidget().updateAll(applicationContext)
             app.nimbule.widgets.WeatherBubbleWidget().updateAll(applicationContext)
             app.nimbule.widgets.NowWidget().updateAll(applicationContext)
+            app.nimbule.data.MusicPublisher.pushNow(applicationContext, force = true)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

@@ -46,12 +46,11 @@ import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.MusicSessionReader
 import app.nimbule.data.MusicTransport
-import app.nimbule.data.NimbuleTime
 import app.nimbule.ui.WallpaperTone
 import kotlinx.coroutines.launch
 
 /**
- * Morphing home surface: HyperOS controller when music plays, clock when idle.
+ * Morphing home surface: HyperOS controller when music plays, Pixel greeting when idle.
  */
 class MusicCardWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -59,6 +58,7 @@ class MusicCardWidget : GlanceAppWidget() {
 
         val tones = WallpaperTone.resolve(context)
         val density = context.resources.displayMetrics.density
+        val idle = loadMusicIdleCopy(context)
         val deviceDisc = WidgetSurfaceFactory.accentDisc(
             size = (44 * density).toInt(),
             fillArgb = tones.glass,
@@ -93,15 +93,14 @@ class MusicCardWidget : GlanceAppWidget() {
             val widthKind = when (mode) {
                 "playing", "paused" -> ContextWidth.Music
                 "device" -> ContextWidth.Device
-                else -> ContextWidth.Bare
+                else -> ContextWidth.Greeting
             }
             val musicMode = mode == "playing" || mode == "paused"
             val w = (920 * density).toInt().coerceIn(640, 1080)
             val h = ((if (musicMode) 96 else 72) * density).toInt().coerceIn(130, 360)
-            val corner = if (musicMode) h / 2f else 24 * density
+            val corner = if (musicMode) h / 2f else 28 * density
             val bg = when (mode) {
-                "bare" -> null
-                "device" -> WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
+                "bare", "device" -> WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
                 else -> WidgetSurfaceFactory.musicGlassCard(
                     glassStart = tones.glass,
                     glassEnd = tones.glass,
@@ -114,42 +113,39 @@ class MusicCardWidget : GlanceAppWidget() {
             }
 
             val titleText = when (mode) {
-                "bare" -> NimbuleTime.clockTime()
+                "bare" -> idle.title
                 else -> title.ifBlank { "Music" }
             }
             val subText = when (mode) {
                 "playing" -> artist.ifBlank { "Now playing" }
                 "paused" -> artist.ifBlank { "Paused" }
                 "device" -> artist.ifBlank { "Connected" }
-                else -> NimbuleTime.clockDayLine()
+                else -> idle.subtitle
             }
-            val maxLabel = (w * 0.42f).toInt()
-            val bareShadow = if (tones.lightWallpaper) 0x33000000 else null
+            val maxLabel = (w * 0.72f).toInt()
             val ink = tones.ink
             val inkMuted = tones.inkMuted
             val titleBmp = WidgetType.label(
                 context, titleText,
                 sizePx = when (mode) {
-                    "bare" -> 30f * density
+                    "bare" -> 18f * density
                     "playing", "paused" -> 16.5f * density
                     else -> 15f * density
                 },
-                colorArgb = if (mode == "bare") tones.bareInk else ink,
+                colorArgb = ink,
                 mediumWeight = true,
                 maxWidthPx = maxLabel,
-                shadowArgb = if (mode == "bare") bareShadow else null,
             )
             val subBmp = WidgetType.label(
                 context, subText,
                 sizePx = when (mode) {
-                    "bare" -> 12f * density
+                    "bare" -> 13f * density
                     "playing", "paused" -> 12.5f * density
                     else -> 12f * density
                 },
-                colorArgb = if (mode == "bare") tones.bareInkMuted else inkMuted,
+                colorArgb = inkMuted,
                 mediumWeight = false,
                 maxWidthPx = maxLabel,
-                shadowArgb = if (mode == "bare") bareShadow else null,
             )
             val controlColor = tones.ink
             val glyphPx = (22 * density).toInt()
@@ -213,11 +209,16 @@ class MusicCardWidget : GlanceAppWidget() {
                         glyphDisc = deviceDisc,
                         widthKind = widthKind,
                     )
-                    else -> BareTimeSurface(
-                        timeBmp = titleBmp,
-                        dayBmp = subBmp,
-                        widthKind = widthKind,
-                    )
+                    else -> AsymmetricGlass(bg, height = 72.dp, widthKind = widthKind) {
+                        Column(
+                            modifier = GlanceModifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Image(provider = ImageProvider(titleBmp), contentDescription = "Greeting")
+                            Spacer(GlanceModifier.height(4.dp))
+                            Image(provider = ImageProvider(subBmp), contentDescription = "Idle line")
+                        }
+                    }
                 }
             }
         }
@@ -355,32 +356,6 @@ private fun MusicDeviceCapsule(
                 Spacer(GlanceModifier.height(3.dp))
                 Image(provider = ImageProvider(detailBmp), contentDescription = "Status", modifier = GlanceModifier.fillMaxWidth())
             }
-        }
-    }
-}
-
-@Composable
-private fun BareTimeSurface(
-    timeBmp: Bitmap,
-    dayBmp: Bitmap,
-    widthKind: ContextWidth,
-) {
-    Box(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(76.dp)
-            .padding(
-                start = ContextLayout.startPad(widthKind),
-                end = ContextLayout.endPad(widthKind),
-                top = 6.dp,
-                bottom = 4.dp,
-            ),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Column(verticalAlignment = Alignment.CenterVertically) {
-            Image(provider = ImageProvider(timeBmp), contentDescription = "Time")
-            Spacer(GlanceModifier.height(4.dp))
-            Image(provider = ImageProvider(dayBmp), contentDescription = "Date")
         }
     }
 }

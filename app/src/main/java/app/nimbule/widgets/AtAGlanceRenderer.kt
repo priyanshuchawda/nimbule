@@ -13,6 +13,7 @@ import app.nimbule.data.CalendarRepository
 import app.nimbule.data.ClockFormatter
 import app.nimbule.data.ContextualCopy
 import app.nimbule.data.GreetingFormatter
+import app.nimbule.data.MusicIdleCopy
 import app.nimbule.data.NimbuleTime
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherRepository
@@ -41,6 +42,16 @@ internal suspend fun loadAtAGlance(context: Context): AtAGlanceModel {
         tempLabel = weather?.let { WeatherFormatter.tempCLabel(it.temperatureC) } ?: "—°C",
         weatherCode = weather?.weatherCode,
         glance = tones.glance,
+    )
+}
+
+internal suspend fun loadMusicIdleCopy(context: Context): MusicIdleCopy {
+    val now = System.currentTimeMillis()
+    return MusicIdleCopy.from(
+        hour24 = NimbuleTime.hour24(now),
+        items = CalendarRepository(context).latestItems(),
+        weather = WeatherRepository(context).latest(),
+        nowEpochMs = now,
     )
 }
 

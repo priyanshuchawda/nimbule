@@ -12,6 +12,7 @@ import app.nimbule.data.GlancePageKind
 import app.nimbule.data.GlancePageRanker
 import app.nimbule.data.GreetingFormatter
 import app.nimbule.data.MusicFormatter
+import app.nimbule.data.MusicIdleCopy
 import app.nimbule.data.MusicNowPlaying
 import app.nimbule.data.MusicSessionReader
 import app.nimbule.data.NimbuleTime
@@ -65,6 +66,40 @@ class GreetingFormatterTest {
         assertThat(
             GreetingFormatter.momentSubtitle(2, 14, nextTimed = next, nowEpochMs = 1_699_999_000_000L),
         ).startsWith("Next: Networks ·")
+    }
+}
+
+class MusicIdleCopyTest {
+    @Test
+    fun greetingThenWeatherWhenCalendarEmpty() {
+        val copy = MusicIdleCopy.from(
+            hour24 = 15,
+            items = emptyList(),
+            weather = WeatherSnapshot(29.0, 3, 0L),
+            nowEpochMs = 1_705_320_000_000L,
+        )
+        assertThat(copy.title).isEqualTo("Good afternoon")
+        assertThat(copy.subtitle).isEqualTo("29° · cloudy")
+    }
+
+    @Test
+    fun nextEventBeatsWeather() {
+        val now = 1_705_320_000_000L
+        val copy = MusicIdleCopy.from(
+            hour24 = 15,
+            items = listOf(CalendarItem("Gym", now + 3_600_000L, false, false)),
+            weather = WeatherSnapshot(29.0, 0, 0L),
+            nowEpochMs = now,
+        )
+        assertThat(copy.title).isEqualTo("Good afternoon")
+        assertThat(copy.subtitle).startsWith("Next: Gym ·")
+    }
+
+    @Test
+    fun caughtUpWhenNoCalendarAndNoWeather() {
+        val copy = MusicIdleCopy.from(22, emptyList(), null, 0L)
+        assertThat(copy.title).isEqualTo("Good night")
+        assertThat(copy.subtitle).isEqualTo("You're all caught up")
     }
 }
 

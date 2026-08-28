@@ -34,7 +34,6 @@ import app.nimbule.data.AlbumArtPalette
 import app.nimbule.data.MusicArtLoader
 import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicPublisher
-import app.nimbule.data.NimbuleTime
 import app.nimbule.ui.WallpaperTone
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -51,6 +50,7 @@ class MusicHeroWidget : GlanceAppWidget() {
 
         val tones = WallpaperTone.resolve(context)
         val density = context.resources.displayMetrics.density
+        val idle = loadMusicIdleCopy(context)
 
         provideContent {
             val prefs = currentState<Preferences>()
@@ -82,9 +82,9 @@ class MusicHeroWidget : GlanceAppWidget() {
                     playing = playing,
                 )
             } else {
-                WidgetSurfaceFactory.musicHeroCard(
-                    art = null,
-                    palette = palette,
+                WidgetSurfaceFactory.glassCard(
+                    fillArgb = tones.glass,
+                    borderArgb = tones.glassBorder,
                     width = w,
                     height = h,
                     cornerPx = corner,
@@ -92,22 +92,22 @@ class MusicHeroWidget : GlanceAppWidget() {
             }
 
             val titleText = when (mode) {
-                "bare" -> NimbuleTime.clockTime()
+                "bare" -> idle.title
                 else -> title.ifBlank { if (mode == "device") "Headphones" else "Music" }
             }
             val subText = when (mode) {
                 "playing" -> artist.ifBlank { "Now playing" }
                 "paused" -> artist.ifBlank { "Paused" }
                 "device" -> artist.ifBlank { "Connected" }
-                else -> NimbuleTime.clockDayLine()
+                else -> idle.subtitle
             }
-            val ink = if (musicMode || mode == "device") 0xFFF8FAFC.toInt() else tones.bareInk
-            val inkMuted = if (musicMode || mode == "device") 0xCCE5E7EB.toInt() else tones.bareInkMuted
-            val shadow = if (mode == "bare" && tones.lightWallpaper) 0x44000000 else 0x66000000
+            val ink = if (musicMode || mode == "device") 0xFFF8FAFC.toInt() else tones.ink
+            val inkMuted = if (musicMode || mode == "device") 0xCCE5E7EB.toInt() else tones.inkMuted
+            val shadow = if (mode == "bare") null else 0x66000000
             val maxLabel = (w * 0.88f).toInt()
             val titleBmp = WidgetType.label(
                 context, titleText,
-                sizePx = if (mode == "bare") 34f * density else 18f * density,
+                sizePx = if (mode == "bare") 22f * density else 18f * density,
                 colorArgb = ink,
                 mediumWeight = true,
                 maxWidthPx = maxLabel,
@@ -115,7 +115,7 @@ class MusicHeroWidget : GlanceAppWidget() {
             )
             val subBmp = WidgetType.label(
                 context, subText,
-                sizePx = if (mode == "bare") 12f * density else 13f * density,
+                sizePx = if (mode == "bare") 13f * density else 13f * density,
                 colorArgb = inkMuted,
                 mediumWeight = false,
                 maxWidthPx = maxLabel,
@@ -177,7 +177,7 @@ private fun MusicHeroSurface(
             }
             Box(
                 modifier = GlanceModifier.fillMaxSize(),
-                contentAlignment = Alignment.BottomStart,
+                contentAlignment = if (showControl) Alignment.BottomStart else Alignment.CenterStart,
             ) {
                 Column {
                     Image(
