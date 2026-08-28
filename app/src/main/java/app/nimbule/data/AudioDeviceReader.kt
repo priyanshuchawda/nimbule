@@ -52,6 +52,10 @@ object AudioDeviceReader {
         return n?.takeIf { it in 0..100 }
     }
 
+    /** HyperOS Settings: valid percents only, lowest if several buds report. */
+    fun settingsStylePercent(levels: List<Int?>): Int? =
+        levels.mapNotNull { parseBatteryPercent(it) }.minOrNull()
+
     /** Remember a level from BATTERY_LEVEL_CHANGED / HFP indicator / vendor AT. */
     fun rememberBattery(address: String?, percent: Int) {
         val pct = parseBatteryPercent(percent) ?: return
@@ -145,9 +149,13 @@ object AudioDeviceReader {
                 } catch (_: Exception) {
                 }
             }
-            val device = connected.firstOrNull() ?: bondedConnected(adapter) ?: return null
+            val devices = connected.ifEmpty { listOfNotNull(bondedConnected(adapter)) }
+            val device = devices.firstOrNull() ?: return null
             val name = device.name?.trim().orEmpty().ifBlank { "Bluetooth headphones" }
-            val battery = readBattery(device) ?: lastKnownBattery(device.address)
+            // Same number HyperOS Settings shows: live getBatteryLevel, lowest among
+            // connected members (CachedBluetoothDevice.getMinBatteryLevelWithMemberDevices).
+            val battery = settingsStylePercent(devices.map { readLiveBattery(it) })
+                ?: lastKnownBattery(device.address)
             ConnectedAudioDevice(
                 name = name,
                 typeLabel = "Connected",
@@ -181,14 +189,13 @@ object AudioDeviceReader {
     }
 
     @SuppressLint("MissingPermission")
-    private fun readBattery(device: BluetoothDevice): Int? {
+    private fun readLiveBattery(device: BluetoothDevice): Int? {
         parseBatteryPercent(
             runCatching {
                 device.javaClass.getMethod("getBatteryLevel").invoke(device)
             }.getOrNull(),
         )?.let { return it }
-        readMetadataBattery(device)?.let { return it }
-        return lastKnownBattery(device.address)
+        return readMetadataBattery(device)
     }
 
     @SuppressLint("MissingPermission")

@@ -148,6 +148,12 @@ class ConnectedAudioDeviceTest {
     }
 
     @Test
+    fun settingsStyleUsesLowestLivePercent() {
+        assertThat(AudioDeviceReader.settingsStylePercent(listOf(100, 86, null))).isEqualTo(86)
+        assertThat(AudioDeviceReader.settingsStylePercent(listOf(-1, null))).isNull()
+    }
+
+    @Test
     fun detailLineIncludesPercent() {
         assertThat(ConnectedAudioDevice("buds", "Connected", 86).detailLine())
             .isEqualTo("Connected · 86%")
