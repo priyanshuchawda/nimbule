@@ -36,11 +36,27 @@ object AudioDeviceReader {
     @Volatile
     private var lastBatteryAny: Int? = null
 
-    /** Remember a level from [BluetoothDevice.ACTION_BATTERY_LEVEL_CHANGED]. */
+    /**
+     * HyperOS Settings uses [BluetoothDevice.getBatteryLevel], which reflection returns as
+     * a boxed [Integer]. Kotlin `as? Int` drops that and was hiding a real percent.
+     */
+    fun parseBatteryPercent(value: Any?): Int? {
+        val n = when (value) {
+            null -> null
+            is Int -> value
+            is Number -> value.toInt()
+            is String -> value.trim().toIntOrNull()
+            is ByteArray -> value.toString(Charsets.UTF_8).trim().toIntOrNull()
+            else -> value.toString().trim().toIntOrNull()
+        }
+        return n?.takeIf { it in 0..100 }
+    }
+
+    /** Remember a level from BATTERY_LEVEL_CHANGED / HFP indicator / vendor AT. */
     fun rememberBattery(address: String?, percent: Int) {
-        if (percent !in 0..100) return
-        lastBatteryAny = percent
-        if (!address.isNullOrBlank()) lastBatteryByAddress = address to percent
+        val pct = parseBatteryPercent(percent) ?: return
+        lastBatteryAny = pct
+        if (!address.isNullOrBlank()) lastBatteryByAddress = address to pct
     }
 
     fun connectedHeadset(context: Context): ConnectedAudioDevice? {
@@ -129,7 +145,7 @@ object AudioDeviceReader {
                 } catch (_: Exception) {
                 }
             }
-            val device = connected.firstOrNull() ?: return null
+            val device = connected.firstOrNull() ?: bondedConnected(adapter) ?: return null
             val name = device.name?.trim().orEmpty().ifBlank { "Bluetooth headphones" }
             val battery = readBattery(device) ?: lastKnownBattery(device.address)
             ConnectedAudioDevice(
@@ -139,6 +155,18 @@ object AudioDeviceReader {
             )
         } catch (_: SecurityException) {
             null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun bondedConnected(adapter: android.bluetooth.BluetoothAdapter): BluetoothDevice? {
+        return try {
+            val isConnected = BluetoothDevice::class.java.getMethod("isConnected")
+            adapter.bondedDevices.firstOrNull { device ->
+                runCatching { isConnected.invoke(device) as Boolean }.getOrDefault(false)
+            }
         } catch (_: Exception) {
             null
         }
@@ -154,18 +182,26 @@ object AudioDeviceReader {
 
     @SuppressLint("MissingPermission")
     private fun readBattery(device: BluetoothDevice): Int? {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                @Suppress("DEPRECATION")
-                val level = device.javaClass.getMethod("getBatteryLevel").invoke(device) as? Int
-                    ?: return null
-                if (level in 0..100) level else null
-            } else {
-                null
-            }
-        } catch (_: Exception) {
-            null
+        parseBatteryPercent(
+            runCatching {
+                device.javaClass.getMethod("getBatteryLevel").invoke(device)
+            }.getOrNull(),
+        )?.let { return it }
+        readMetadataBattery(device)?.let { return it }
+        return lastKnownBattery(device.address)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readMetadataBattery(device: BluetoothDevice): Int? {
+        val keys = listOf(10, 11, 12, 18)
+        val levels = keys.mapNotNull { key ->
+            val raw = runCatching {
+                device.javaClass.getMethod("getMetadata", Int::class.javaPrimitiveType)
+                    .invoke(device, key)
+            }.getOrNull()
+            parseBatteryPercent(raw)
         }
+        return levels.minOrNull()
     }
 
     fun hasBtConnect(context: Context): Boolean {

@@ -54,11 +54,11 @@ object MusicPublisher {
     private var debounceJob: Job? = null
     private var lastFingerprint: String? = null
 
-    fun request(context: Context, force: Boolean = false) {
+    fun request(context: Context, force: Boolean = false, immediate: Boolean = false) {
         val app = context.applicationContext
         debounceJob?.cancel()
         debounceJob = scope.launch {
-            delay(50)
+            if (!immediate) delay(50)
             pushNow(app, force = force)
         }
     }

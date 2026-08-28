@@ -1,14 +1,50 @@
 package app.nimbule.data
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.service.notification.StatusBarNotification
 import app.nimbule.notifications.WhatsAppNotificationListener
+
+object MediaNotificationTracker {
+    @Volatile
+    var ready: Boolean = false
+        private set
+    private val packages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun sync(notifications: Array<StatusBarNotification>?) {
+        packages.clear()
+        notifications?.forEach { sbn ->
+            if (isMedia(sbn)) packages.add(sbn.packageName)
+        }
+        ready = true
+    }
+
+    fun add(packageName: String) {
+        if (packageName.isBlank()) return
+        packages.add(packageName)
+        ready = true
+    }
+
+    fun remove(packageName: String) {
+        packages.remove(packageName)
+        ready = true
+    }
+
+    /** Paused sessions only count while the player still has a media notification. */
+    fun keepsPaused(packageName: String): Boolean {
+        if (!ready) return true
+        return packageName in packages
+    }
+
+    fun isMedia(sbn: StatusBarNotification): Boolean =
+        sbn.notification.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true
+}
 
 object MusicSessionReader {
     fun readActive(context: Context): MusicNowPlaying? {
@@ -33,14 +69,28 @@ object MusicSessionReader {
     fun controllerScore(controller: MediaController): Int {
         val meta = controller.metadata != null
         val ps = controller.playbackState
+        val state = ps?.state ?: PlaybackState.STATE_NONE
+        val speed = ps?.playbackSpeed ?: 0f
+        if (!isLiveSession(state, speed, MediaNotificationTracker.keepsPaused(controller.packageName))) {
+            return 0
+        }
         val playing = isActivelyPlaying(ps)
         return when {
             playing && meta -> 100
             playing -> 80
-            ps?.state == PlaybackState.STATE_PAUSED && meta -> 40
+            state == PlaybackState.STATE_PAUSED && meta -> 40
             meta -> 10
             else -> 0
         }
+    }
+
+    /**
+     * Playing counts. Paused only counts while the player still shows a media notification
+     * (closing Auxio drops that shade row immediately).
+     */
+    fun isLiveSession(stateCode: Int, playbackSpeed: Float, hasMediaNotification: Boolean): Boolean {
+        if (isActivelyPlaying(stateCode, playbackSpeed)) return true
+        return stateCode == PlaybackState.STATE_PAUSED && hasMediaNotification
     }
 
     /**

@@ -3,6 +3,7 @@ package app.nimbule
 import app.nimbule.data.ContextualCopy
 import app.nimbule.data.NowMoment
 import app.nimbule.data.NowMomentPicker
+import app.nimbule.data.AudioDeviceReader
 import app.nimbule.data.ConnectedAudioDevice
 import app.nimbule.data.CalendarGlanceMapper
 import app.nimbule.data.CalendarItem
@@ -135,6 +136,15 @@ class ConnectedAudioDeviceTest {
         assertThat(ConnectedAudioDevice("buds", "Connected", null).batteryLabel()).isNull()
         assertThat(ConnectedAudioDevice("buds", "Connected", -1).batteryLabel()).isNull()
         assertThat(ConnectedAudioDevice("buds", "Connected", 101).batteryLabel()).isNull()
+    }
+
+    @Test
+    fun boxedIntegerFromReflectionIsAPercent() {
+        val boxed: Any = java.lang.Integer.valueOf(86)
+        assertThat(AudioDeviceReader.parseBatteryPercent(boxed)).isEqualTo(86)
+        assertThat(AudioDeviceReader.parseBatteryPercent(-1)).isNull()
+        assertThat(AudioDeviceReader.parseBatteryPercent("74")).isEqualTo(74)
+        assertThat(AudioDeviceReader.parseBatteryPercent(null)).isNull()
     }
 
     @Test
@@ -494,6 +504,19 @@ class MusicSessionPlayingTest {
     fun playingStateWins() {
         assertThat(
             MusicSessionReader.isActivelyPlaying(PlaybackState.STATE_PLAYING, 1f),
+        ).isTrue()
+    }
+
+    @Test
+    fun closedPlayerIsNotALiveSession() {
+        assertThat(
+            MusicSessionReader.isLiveSession(PlaybackState.STATE_PAUSED, 0f, hasMediaNotification = false),
+        ).isFalse()
+        assertThat(
+            MusicSessionReader.isLiveSession(PlaybackState.STATE_STOPPED, 0f, hasMediaNotification = true),
+        ).isFalse()
+        assertThat(
+            MusicSessionReader.isLiveSession(PlaybackState.STATE_PAUSED, 0f, hasMediaNotification = true),
         ).isTrue()
     }
 }

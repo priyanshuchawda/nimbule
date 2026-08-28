@@ -9,6 +9,7 @@ import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.glance.appwidget.updateAll
+import app.nimbule.data.MediaNotificationTracker
 import app.nimbule.data.MusicArtLoader
 import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicPublisher
@@ -40,14 +41,18 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
 
         override fun onSessionDestroyed() {
-            MusicPublisher.request(applicationContext, force = true)
+            MusicPublisher.request(applicationContext, force = true, immediate = true)
         }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         registerMediaSessions()
-        MusicPublisher.request(applicationContext, force = true)
+        try {
+            MediaNotificationTracker.sync(activeNotifications)
+        } catch (_: SecurityException) {
+        }
+        MusicPublisher.request(applicationContext, force = true, immediate = true)
         scope.launch { syncWhatsAppFromShade() }
     }
 
@@ -58,7 +63,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
-        if (isMediaNotification(sbn)) {
+        if (MediaNotificationTracker.isMedia(sbn)) {
+            MediaNotificationTracker.add(sbn.packageName)
             MusicArtLoader.fromNotification(applicationContext, sbn)?.let { bmp ->
                 val nTitle = sbn.notification.extras
                     ?.getCharSequence(android.app.Notification.EXTRA_TITLE)
@@ -74,13 +80,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        if (sbn == null || !WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
+        if (sbn == null) return
+        if (MediaNotificationTracker.isMedia(sbn)) {
+            MediaNotificationTracker.remove(sbn.packageName)
+            MusicPublisher.request(applicationContext, force = true, immediate = true)
+        }
+        if (!WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
         scope.launch { syncWhatsAppFromShade() }
-    }
-
-    private fun isMediaNotification(sbn: StatusBarNotification): Boolean {
-        val extras = sbn.notification.extras ?: return false
-        return extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION)
     }
 
     private suspend fun syncWhatsAppFromShade() {
@@ -105,7 +111,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val listenerComponent = ComponentName(this, WhatsAppNotificationListener::class.java)
         val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
             bindAllControllers(controllers.orEmpty())
-            MusicPublisher.request(applicationContext, force = true)
+            MusicPublisher.request(applicationContext, force = true, immediate = true)
         }
         mediaListener = sessionsListener
         try {
