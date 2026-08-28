@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.ui.graphics.Color
-import java.util.Calendar
 
 enum class NimbuleMood { DAY, EVENING, NIGHT }
 
@@ -21,6 +20,10 @@ object WallpaperTone {
         val weatherGlass: Int,
         val ink: Int,
         val inkMuted: Int,
+        /** Bare home clock — dark on light wallpaper, light on dark. */
+        val bareInk: Int,
+        val bareInkMuted: Int,
+        val lightWallpaper: Boolean,
         val accent: Int,
         val onAccent: Int,
         val accentSoft: Int,
@@ -31,31 +34,31 @@ object WallpaperTone {
         val darkText: Boolean,
     )
 
-    fun moodForHour(hour24: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)): NimbuleMood =
-        when (hour24) {
-            in 6..16 -> NimbuleMood.DAY
-            in 17..20 -> NimbuleMood.EVENING
-            else -> NimbuleMood.NIGHT
-        }
+    fun moodForHour(hour24: Int = app.nimbule.data.NimbuleTime.hour24()): NimbuleMood =
+        DayPartResolver.fromHour(hour24).toMood()
 
-    fun resolve(context: Context, hour24: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)): Tones {
-        val mood = moodForHour(hour24)
+    fun moodForDayPart(part: DayPart = DayPartResolver.fromEpoch()): NimbuleMood =
+        part.toMood()
+
+    fun resolve(context: Context, hour24: Int = app.nimbule.data.NimbuleTime.hour24()): Tones {
+        val part = DayPartResolver.fromHour(hour24)
+        val mood = part.toMood()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
                 @Suppress("DEPRECATION")
                 val colors = WallpaperManager.getInstance(context)
                     .getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
                 if (colors != null) {
-                    return fromWallpaperColors(colors, mood)
+                    return fromWallpaperColors(colors, mood, part)
                 }
             } catch (_: Exception) {
                 // fall through
             }
         }
-        return defaults(mood)
+        return defaults(mood, part)
     }
 
-    private fun fromWallpaperColors(colors: WallpaperColors, mood: NimbuleMood): Tones {
+    private fun fromWallpaperColors(colors: WallpaperColors, mood: NimbuleMood, part: DayPart): Tones {
         val primary = colors.primaryColor.toArgb()
         val secondary = colors.secondaryColor?.toArgb() ?: primary
         val tertiary = colors.tertiaryColor?.toArgb() ?: secondary
@@ -69,65 +72,95 @@ object WallpaperTone {
         val accentAlt = brighten(tertiary)
 
         return if (darkText) {
-            // Light botanical wallpaper → DARK frosted glass + white ink (real contrast)
+            // Light wallpaper → dark frosted glass + white ink on glass; dark ink bare on wallpaper.
+            val glassBase = when (mood) {
+                NimbuleMood.DAY -> mixToward(primary, 0xFF12141A.toInt(), 0.76f)
+                NimbuleMood.EVENING -> mixToward(primary, 0xFF141018.toInt(), 0.80f)
+                NimbuleMood.NIGHT -> mixToward(primary, 0xFF0A0C12.toInt(), 0.86f)
+            }
             Tones(
                 mood = mood,
-                glass = withAlpha(mixToward(primary, 0xFF12141A.toInt(), 0.78f), moodAlpha(mood, light = false)),
+                glass = withAlpha(glassBase, moodAlpha(mood, light = false)),
                 glassBorder = 0x2EFFFFFF,
                 weatherGlass = withAlpha(mixToward(secondary, 0xFF1A2420.toInt(), 0.55f), 0xE6),
                 ink = 0xFFF8FAFC.toInt(),
                 inkMuted = 0xB3E5E7EB.toInt(),
-                accent = accent,
+                bareInk = 0xFF15202B.toInt(),
+                bareInkMuted = 0xCC3D4F63.toInt(),
+                lightWallpaper = true,
+                accent = accentForPart(part, secondary),
                 onAccent = 0xFF0B1F14.toInt(),
                 accentSoft = softAccentPill(tertiary),
                 clockFace = withAlpha(mixToward(primary, 0xFF1A2E22.toInt(), 0.55f), 0xF5),
-                clockHand = accent,
-                clockHandAlt = accentAlt,
+                clockHand = accentForPart(part, secondary),
+                clockHandAlt = accentForPart(part, tertiary),
                 onClock = 0xFFF4FBF6.toInt(),
-                darkText = false, // ink is light on dark glass
+                darkText = true,
             )
         } else {
-            // Dark / purple wallpaper → frosted dark glass, white ink, neon accents
+            // Dark wallpaper → denser glass at night, cool accents
             val glassMix = when (mood) {
-                NimbuleMood.DAY -> 0.62f
-                NimbuleMood.EVENING -> 0.72f
-                NimbuleMood.NIGHT -> 0.82f
+                NimbuleMood.DAY -> 0.58f
+                NimbuleMood.EVENING -> 0.70f
+                NimbuleMood.NIGHT -> 0.84f
+            }
+            val glassTint = when (mood) {
+                NimbuleMood.EVENING -> 0xFF18120C.toInt()
+                NimbuleMood.NIGHT -> 0xFF080A14.toInt()
+                else -> 0xFF100C18.toInt()
             }
             Tones(
                 mood = mood,
-                glass = withAlpha(mixToward(primary, 0xFF100C18.toInt(), glassMix), moodAlpha(mood, light = false)),
+                glass = withAlpha(mixToward(primary, glassTint, glassMix), moodAlpha(mood, light = false)),
                 glassBorder = 0x2EFFFFFF,
-                weatherGlass = withAlpha(mixToward(primary, 0xFF16101F.toInt(), 0.7f), 0xD0),
+                weatherGlass = withAlpha(mixToward(primary, glassTint, 0.72f), 0xD0),
                 ink = 0xFFF8FAFC.toInt(),
                 inkMuted = 0xB3E5E7EB.toInt(),
-                accent = accent,
+                bareInk = 0xFFF8FAFC.toInt(),
+                bareInkMuted = 0xCCE5E7EB.toInt(),
+                lightWallpaper = false,
+                accent = accentForPart(part, accent),
                 onAccent = 0xFFF8FAFC.toInt(),
                 accentSoft = softAccentPill(tertiary),
                 clockFace = withAlpha(mixToward(primary, 0xFF0C1210.toInt(), 0.45f), 0xE8),
-                clockHand = withAlpha(accent, 0xCC), // blend into wallpaper a bit
-                clockHandAlt = withAlpha(accentAlt, 0xBB),
+                clockHand = withAlpha(accentForPart(part, accent), 0xCC),
+                clockHandAlt = withAlpha(accentForPart(part, accentAlt), 0xBB),
                 onClock = 0xE6F8FAFC.toInt(),
                 darkText = false,
             )
         }
     }
 
-    private fun defaults(mood: NimbuleMood): Tones = Tones(
+    /** Time-of-day accent tuning — morning mint, evening amber, night ice. */
+    private fun accentForPart(part: DayPart, baseAccent: Int): Int = when (part) {
+        DayPart.MORNING -> mixToward(baseAccent, 0xFFA7F3D0.toInt(), 0.35f)
+        DayPart.AFTERNOON -> mixToward(baseAccent, 0xFF93C5FD.toInt(), 0.30f)
+        DayPart.EVENING -> mixToward(baseAccent, 0xFFFCD34D.toInt(), 0.28f)
+        DayPart.NIGHT -> mixToward(baseAccent, 0xFFC4B5FD.toInt(), 0.32f)
+    }
+
+    private fun defaults(mood: NimbuleMood, part: DayPart): Tones {
+        val light = mood == NimbuleMood.DAY
+        return Tones(
         mood = mood,
         glass = 0xC616101F.toInt(),
         glassBorder = 0x2EFFFFFF,
         weatherGlass = 0xD01A1428.toInt(),
         ink = 0xFFF8FAFC.toInt(),
         inkMuted = 0xB3E5E7EB.toInt(),
-        accent = 0xFFA7F3D0.toInt(),
+        bareInk = if (light) 0xFF15202B.toInt() else 0xFFF8FAFC.toInt(),
+        bareInkMuted = if (light) 0xCC3D4F63.toInt() else 0xCCE5E7EB.toInt(),
+        lightWallpaper = light,
+        accent = accentForPart(part, 0xFFA7F3D0.toInt()),
         onAccent = 0xFFF8FAFC.toInt(),
         accentSoft = 0xFFB8F06E.toInt(),
         clockFace = 0xE814241C.toInt(),
         clockHand = 0xCCBBF7D0.toInt(),
         clockHandAlt = 0xBBE9D5FF.toInt(),
         onClock = 0xE6F8FAFC.toInt(),
-        darkText = false,
+        darkText = light,
     )
+    }
 
     private fun moodAlpha(mood: NimbuleMood, light: Boolean): Int = when {
         light && mood == NimbuleMood.DAY -> 0xD0

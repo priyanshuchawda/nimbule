@@ -34,9 +34,10 @@ object NowMomentPicker {
         nowEpochMs: Long,
         hour24: Int,
         device: ConnectedAudioDevice? = null,
+        skipMusic: Boolean = false,
     ): NowMoment {
-        // STATE 2 — Music only while actively playing
-        if (track != null && track.isPlaying) return NowMoment.Music(track)
+        // STATE 2 — Music only while actively playing (skip if dedicated music widgets on home)
+        if (!skipMusic && track != null && track.isPlaying) return NowMoment.Music(track)
 
         // STATE 4 — Fresh incoming message (never own "You: …" sends)
         if (whatsapp != null &&
@@ -96,11 +97,8 @@ object NowMomentPicker {
         }.take(3)
         if (hour24 in 5..10 && todayish.isNotEmpty()) {
             return NowMoment.Briefing(
-                title = "Good morning",
-                subtitle = when (todayish.size) {
-                    1 -> "1 thing today"
-                    else -> "${todayish.size} things today"
-                },
+                title = GreetingFormatter.momentGreeting(hour24),
+                subtitle = GreetingFormatter.momentSubtitle(todayish.size, hour24),
                 lines = todayish.map { briefingLine(it, nowEpochMs) },
             )
         }
@@ -117,17 +115,20 @@ object NowMomentPicker {
             }
         }
 
-        // STATE 1 — Idle
-        val day = ContextualCopy.weekdayTitle(nowEpochMs)
-        val date = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
-            .format(java.util.Date(nowEpochMs))
+        // STATE 1 — Idle: momentary greeting, not a weekday billboard
+        val todayCount = calendarItems.count {
+            CalendarGlanceMapper.whenLabel(it, nowEpochMs) in setOf("Today", "Now") ||
+                (!it.allDay && it.beginEpochMs - nowEpochMs in 0..24L * 60 * 60_000L)
+        }
+        val nextTimed = timed.firstOrNull { it.beginEpochMs >= nowEpochMs }
         return NowMoment.Idle(
-            title = "$day, $date",
-            subtitle = if (calendarItems.isEmpty()) {
-                ContextualCopy.freeDaySubtitle()
-            } else {
-                GreetingFormatter.defaultSubtitle(calendarItems.size.coerceAtMost(5))
-            },
+            title = GreetingFormatter.momentGreeting(hour24),
+            subtitle = GreetingFormatter.momentSubtitle(
+                eventCount = todayCount,
+                hour24 = hour24,
+                nextTimed = nextTimed,
+                nowEpochMs = nowEpochMs,
+            ),
         )
     }
 
@@ -135,8 +136,7 @@ object NowMomentPicker {
         val whenPart = if (item.allDay) {
             CalendarGlanceMapper.whenLabel(item, nowEpochMs)
         } else {
-            java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-                .format(java.util.Date(item.beginEpochMs))
+            NimbuleTime.time12h(item.beginEpochMs)
         }
         return "${item.title.take(28)} · $whenPart"
     }

@@ -2,14 +2,12 @@ package app.nimbule.data
 
 /**
  * Contextual "what's next" copy — Pixel At-a-Glance personality without cloning layout.
+ * Event times are always India Standard Time.
  */
 object ContextualCopy {
-    fun weekdayTitle(nowEpochMs: Long): String {
-        val fmt = java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault())
-        return fmt.format(java.util.Date(nowEpochMs))
-    }
+    fun weekdayTitle(nowEpochMs: Long): String = NimbuleTime.weekday(nowEpochMs)
 
-    fun freeDaySubtitle(): String = "Nothing scheduled · You're free"
+    fun freeDaySubtitle(): String = "You're all caught up"
 
     fun relativeAgo(postedAtEpochMs: Long, nowEpochMs: Long): String {
         val mins = ((nowEpochMs - postedAtEpochMs) / 60_000L).coerceAtLeast(0)
@@ -28,8 +26,7 @@ object ContextualCopy {
 
     fun eventTimeLabel(item: CalendarItem): String {
         if (item.allDay) return CalendarGlanceMapper.whenLabel(item, System.currentTimeMillis())
-        val fmt = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-        return fmt.format(java.util.Date(item.beginEpochMs))
+        return NimbuleTime.time12h(item.beginEpochMs)
     }
 
     /** Compact next-thing subtitle: "7:30 PM · Starts in 42 min" or "Tomorrow · Holiday". */
@@ -42,8 +39,7 @@ object ContextualCopy {
                 else -> whenPart
             }
         }
-        val time = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-            .format(java.util.Date(item.beginEpochMs))
+        val time = NimbuleTime.time12h(item.beginEpochMs)
         val delta = item.beginEpochMs - nowEpochMs
         val starts = when {
             delta < 0 -> "Now"

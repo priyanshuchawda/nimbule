@@ -17,13 +17,14 @@ data class ConnectedAudioDevice(
     val typeLabel: String,
     val batteryPercent: Int? = null,
 ) {
-    /** e.g. "Galaxy Buds2 connected" */
-    fun headline(): String = "$name connected"
+    /** Device name only — status lives on the detail line. */
+    fun headline(): String = name
 
-    /** e.g. "🎧 Connected · 86% battery" */
+    /** e.g. "Connected · 86%" */
     fun detailLine(): String {
-        val batt = batteryPercent?.let { "$it% battery" }
-        return listOfNotNull("🎧", typeLabel, batt).joinToString(" · ")
+        val status = typeLabel.ifBlank { "Connected" }
+        val batt = batteryPercent?.let { "$it%" }
+        return listOfNotNull(status, batt).joinToString(" · ")
     }
 }
 

@@ -4,16 +4,17 @@ import android.content.ComponentName
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.glance.appwidget.updateAll
+import app.nimbule.data.MusicArtLoader
 import app.nimbule.data.MusicArtStore
-import app.nimbule.data.MusicRepository
-import app.nimbule.data.MusicSessionReader
+import app.nimbule.data.MusicPublisher
 import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.widgets.GlanceCapsuleWidget
-import app.nimbule.widgets.MusicCardWidget
 import app.nimbule.widgets.NowWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,17 +27,27 @@ import kotlinx.coroutines.launch
  */
 class WhatsAppNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var mediaListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
-    private var activeController: MediaController? = null
+    private val boundControllers = mutableListOf<MediaController>()
     private val controllerCallback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: android.media.MediaMetadata?) = publishMusic()
-        override fun onPlaybackStateChanged(state: PlaybackState?) = publishMusic()
+        override fun onMetadataChanged(metadata: android.media.MediaMetadata?) {
+            MusicPublisher.request(applicationContext, force = true)
+        }
+
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            MusicPublisher.request(applicationContext, force = true)
+        }
+
+        override fun onSessionDestroyed() {
+            MusicPublisher.request(applicationContext, force = true)
+        }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         registerMediaSessions()
-        publishMusic()
+        MusicPublisher.request(applicationContext, force = true)
         scope.launch { syncWhatsAppFromShade() }
     }
 
@@ -46,20 +57,27 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null || !WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
+        if (sbn == null) return
+        if (isMediaNotification(sbn)) {
+            MusicArtLoader.fromNotification(applicationContext, sbn)?.let {
+                MusicArtStore.save(applicationContext, it)
+            }
+            MusicPublisher.request(applicationContext, force = true)
+        }
+        if (!WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
         scope.launch { syncWhatsAppFromShade() }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || !WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
-        // Swiped / dismissed → re-read shade so Context drops that chat immediately
         scope.launch { syncWhatsAppFromShade() }
     }
 
-    /**
-     * Source of truth = notifications still in the status bar.
-     * No active incoming chat notification → clear widget preview.
-     */
+    private fun isMediaNotification(sbn: StatusBarNotification): Boolean {
+        val extras = sbn.notification.extras ?: return false
+        return extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION)
+    }
+
     private suspend fun syncWhatsAppFromShade() {
         val repo = WhatsAppRepository(applicationContext)
         val active = try {
@@ -81,13 +99,13 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val manager = getSystemService(MediaSessionManager::class.java) ?: return
         val listenerComponent = ComponentName(this, WhatsAppNotificationListener::class.java)
         val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
-            bindController(controllers?.firstOrNull())
-            publishMusic()
+            bindAllControllers(controllers.orEmpty())
+            MusicPublisher.request(applicationContext, force = true)
         }
         mediaListener = sessionsListener
         try {
             manager.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent)
-            bindController(manager.getActiveSessions(listenerComponent).firstOrNull())
+            bindAllControllers(manager.getActiveSessions(listenerComponent))
         } catch (_: SecurityException) {
             // Notification access not granted yet
         }
@@ -99,28 +117,28 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 ?.removeOnActiveSessionsChangedListener(listener)
         }
         mediaListener = null
-        activeController?.unregisterCallback(controllerCallback)
-        activeController = null
+        clearBoundControllers()
     }
 
-    private fun bindController(controller: MediaController?) {
-        activeController?.unregisterCallback(controllerCallback)
-        activeController = controller
-        controller?.registerCallback(controllerCallback)
-    }
-
-    private fun publishMusic() {
-        scope.launch {
-            val track = MusicSessionReader.readActive(applicationContext)
-            val repo = MusicRepository(applicationContext)
-            if (track == null || !track.isPlaying) {
-                repo.clear()
-                MusicArtStore.clear(applicationContext)
-            } else {
-                repo.save(track)
+    private fun clearBoundControllers() {
+        boundControllers.forEach { ctrl ->
+            try {
+                ctrl.unregisterCallback(controllerCallback)
+            } catch (_: Exception) {
             }
-            MusicCardWidget().updateAll(applicationContext)
-            NowWidget().updateAll(applicationContext)
+        }
+        boundControllers.clear()
+    }
+
+    /** Listen to every active session on the main looper (required for reliable callbacks). */
+    private fun bindAllControllers(controllers: List<MediaController>) {
+        clearBoundControllers()
+        controllers.forEach { ctrl ->
+            try {
+                ctrl.registerCallback(controllerCallback, mainHandler)
+                boundControllers += ctrl
+            } catch (_: Exception) {
+            }
         }
     }
 }

@@ -5,7 +5,7 @@ package app.nimbule.data
  */
 object GlancePageAssembler {
     fun assemble(
-        displayName: String,
+        @Suppress("UNUSED_PARAMETER") displayName: String,
         hour24: Int,
         weather: WeatherSnapshot?,
         whatsapp: WhatsAppPreview?,
@@ -16,35 +16,27 @@ object GlancePageAssembler {
         val weatherTemp = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) }
         val pages = mutableListOf<GlancePage>()
 
-        val freeDay = calendarItems.isEmpty() && eventCount <= 0
+        val nextTimed = calendarItems
+            .filter { !it.allDay && it.beginEpochMs >= nowEpochMs }
+            .minByOrNull { it.beginEpochMs }
 
-        if (freeDay) {
-            pages += GlancePage(
-                kind = GlancePageKind.GREETING,
-                title = ContextualCopy.weekdayTitle(nowEpochMs),
-                subtitle = ContextualCopy.freeDaySubtitle(),
-                weatherTempLabel = weatherTemp,
-                priority = 15,
-            )
-        } else {
-            pages += GlancePage(
-                kind = GlancePageKind.GREETING,
-                title = GreetingFormatter.greeting(displayName, hour24),
-                subtitle = GreetingFormatter.defaultSubtitle(eventCount),
-                weatherTempLabel = weatherTemp,
-                priority = 12,
-            )
-        }
+        pages += GlancePage(
+            kind = GlancePageKind.GREETING,
+            title = GreetingFormatter.momentGreeting(hour24),
+            subtitle = GreetingFormatter.momentSubtitle(
+                eventCount = eventCount.coerceAtLeast(calendarItems.count {
+                    CalendarGlanceMapper.whenLabel(it, nowEpochMs) in setOf("Today", "Now") ||
+                        (!it.allDay && it.beginEpochMs - nowEpochMs in 0..24L * 60 * 60_000L)
+                }.coerceAtLeast(eventCount)),
+                hour24 = hour24,
+                nextTimed = nextTimed,
+                nowEpochMs = nowEpochMs,
+            ),
+            weatherTempLabel = weatherTemp,
+            priority = 12,
+        )
 
-        if (weather != null) {
-            pages += GlancePage(
-                kind = GlancePageKind.WEATHER,
-                title = WeatherFormatter.tempLabel(weather.temperatureC),
-                subtitle = WeatherFormatter.conditionLabel(weather.weatherCode),
-                weatherTempLabel = weatherTemp,
-                priority = 8,
-            )
-        }
+        // Weather lives only on the floating bubble — never in this capsule.
 
         pages += CalendarGlanceMapper.toPages(calendarItems, nowEpochMs, weatherTemp)
 

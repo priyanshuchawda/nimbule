@@ -9,17 +9,23 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -34,17 +40,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import app.nimbule.R
 import app.nimbule.data.AudioDeviceReader
-import app.nimbule.data.LocationResolver
 import app.nimbule.data.CalendarReader
+import app.nimbule.data.LocationResolver
+import app.nimbule.data.WallpaperScheduleStore
+import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.workers.CalendarRefreshWorker
 import app.nimbule.workers.WeatherRefreshWorker
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +100,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SettingsHome() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var hasLocation by remember {
         mutableStateOf(LocationResolver.hasLocationPermission(context))
     }
@@ -259,22 +278,37 @@ private fun SettingsHome() {
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) {
+            MusicWidgetsSection()
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            DynamicWallpaperSection()
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Real Pixel wallpapers curated for widgets — floral, garden, dunes, motif. Colors adapt automatically.",
+                    text = "Manual wallpapers — picking one pauses auto day/night until you turn it back on.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                NimbuleWallpaper.pack.forEach { option ->
+                NimbuleWallpaper.pack.filter { it.dayPart == null }.forEach { option ->
                     Button(
                         onClick = {
-                            val ok = NimbuleWallpaper.apply(context, option)
-                            if (ok) WidgetRefresh.all(context)
-                            Toast.makeText(
-                                context,
-                                if (ok) "${option.title} set — widgets will recolor"
-                                else "Couldn't set wallpaper",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            scope.launch {
+                                WallpaperScheduleStore(context).setManualOverride()
+                                val ok = NimbuleWallpaper.apply(context, option)
+                                if (ok) WidgetRefresh.all(context)
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "${option.title} set (auto paused)"
+                                    else "Couldn't set wallpaper",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -292,6 +326,273 @@ private fun SettingsHome() {
             }
         }
         Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun MusicWidgetsSection() {
+  Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Text(
+      text = "Music widgets",
+      fontWeight = FontWeight.Medium,
+      color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+      text = stringResource(R.string.music_widgets_pick_hint),
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      fontSize = 13.sp,
+    )
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+    ) {
+      Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Music Capsule", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+          stringResource(R.string.widget_music_capsule_description),
+          fontSize = 12.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+    ) {
+      Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Music Vinyl", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+          stringResource(R.string.widget_music_hero_description),
+          fontSize = 12.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+    ) {
+      Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Music Poster", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+          stringResource(R.string.widget_music_poster_description),
+          fontSize = 12.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun DynamicWallpaperSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember { WallpaperScheduleStore(context) }
+    var autoOn by remember { mutableStateOf(true) }
+    var family by remember { mutableStateOf(WallpaperFamily.HYBRID) }
+    val part = remember { DayPartResolver.fromEpoch() }
+    val slotTitle = remember(family, part) {
+        NimbuleWallpaper.byId(family.wallpaperIdFor(part))?.title ?: "—"
+    }
+    val nextChange = remember { DayPartResolver.nextChangeLabel() }
+
+    LaunchedEffect(Unit) {
+        autoOn = store.autoEnabled()
+        family = store.family()
+    }
+
+    fun previewSlot(p: DayPart) {
+        scope.launch {
+            val ok = WallpaperDayPartEngine.applyPartNow(context, p)
+            Toast.makeText(
+                context,
+                if (ok) "${p.label} · ${family.wallpaperIdFor(p)}" else "Couldn't apply",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Auto day/night wallpapers (IST)",
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = "Four curated slots — wallpaper morphs at IST boundaries; widget glass picks up mint · sage · amber · ice.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Auto switch", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Switch(
+                checked = autoOn,
+                onCheckedChange = { on ->
+                    autoOn = on
+                    scope.launch {
+                        store.setAutoEnabled(on)
+                        if (on) {
+                            WallpaperDayPartScheduler.runNow(context, force = true)
+                        } else {
+                            WallpaperDayPartScheduler.cancel(context)
+                        }
+                    }
+                },
+            )
+        }
+        DayPartTimeline(
+            family = family,
+            current = part,
+            onPreview = ::previewSlot,
+        )
+        Text(
+            text = "Now: ${part.label} · $slotTitle · ${part.glassHint}",
+            color = Color(part.accentColor),
+            fontSize = 14.sp,
+        )
+        Text(
+            text = "Next: $nextChange",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+        )
+        Text(
+            text = "Theme family",
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+        )
+        WallpaperFamily.entries.forEach { f ->
+            val selected = f == family
+            Surface(
+                onClick = {
+                    family = f
+                    scope.launch {
+                        store.setFamily(f)
+                        if (autoOn) {
+                            WallpaperDayPartScheduler.runNow(context, force = true)
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
+                } else {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+                },
+                border = if (selected) {
+                    BorderStroke(1.5.dp, Color(part.accentColor))
+                } else {
+                    null
+                },
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = if (selected) "✓ ${f.label}" else f.label,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = f.blurb,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DayPart.entries.forEach { p ->
+                            val accent = Color(p.accentColor)
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(accent),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = {
+                scope.launch {
+                    val result = WallpaperDayPartEngine.applyCurrentIfNeeded(context, force = true)
+                    val msg = when (result) {
+                        is WallpaperDayPartEngine.ApplyResult.Applied ->
+                            "Set ${result.title} for ${result.part.label}"
+                        is WallpaperDayPartEngine.ApplyResult.Unchanged ->
+                            "Already on ${result.title}"
+                        is WallpaperDayPartEngine.ApplyResult.Failed ->
+                            "Couldn't apply ${result.title}"
+                        is WallpaperDayPartEngine.ApplyResult.Skipped ->
+                            result.reason
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Apply current slot now")
+        }
+    }
+}
+
+@Composable
+private fun DayPartTimeline(
+    family: WallpaperFamily,
+    current: DayPart,
+    onPreview: (DayPart) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        DayPart.entries.forEach { p ->
+            val accent = Color(p.accentColor)
+            val selected = p == current
+            val wpTitle = NimbuleWallpaper.byId(family.wallpaperIdFor(p))?.title ?: "—"
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(p.stripColor))
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) accent else Color(0x33FFFFFF),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .clickable { onPreview(p) }
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                )
+                Text(
+                    text = p.label,
+                    fontSize = 9.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) accent else Color(0xCCF8FAFC),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = wpTitle,
+                    fontSize = 8.sp,
+                    color = Color(0x99E5E7EB),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

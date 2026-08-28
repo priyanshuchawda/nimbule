@@ -30,7 +30,7 @@ object CalendarGlanceMapper {
         return Triple(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH))
     }
 
-    fun localCivilDate(nowEpochMs: Long, tz: TimeZone = TimeZone.getDefault()): Triple<Int, Int, Int> {
+    fun localCivilDate(nowEpochMs: Long, tz: TimeZone = NimbuleTime.IST): Triple<Int, Int, Int> {
         val c = Calendar.getInstance(tz).apply { timeInMillis = nowEpochMs }
         return Triple(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH))
     }

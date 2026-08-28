@@ -1,0 +1,46 @@
+package app.nimbule.data
+
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * All widget clocks / calendar labels use India Standard Time (UTC+05:30).
+ */
+object NimbuleTime {
+    val IST: TimeZone = TimeZone.getTimeZone("Asia/Kolkata")
+    val locale: Locale = Locale.forLanguageTag("en-IN")
+
+    fun calendar(epochMs: Long = System.currentTimeMillis()): Calendar =
+        Calendar.getInstance(IST).apply { timeInMillis = epochMs }
+
+    fun hour24(epochMs: Long = System.currentTimeMillis()): Int =
+        calendar(epochMs).get(Calendar.HOUR_OF_DAY)
+
+    fun format(pattern: String, epochMs: Long): String =
+        SimpleDateFormat(pattern, locale).apply { timeZone = IST }.format(Date(epochMs))
+
+    fun time12h(epochMs: Long): String = format("h:mm a", epochMs)
+
+    fun weekday(epochMs: Long): String = format("EEEE", epochMs)
+
+    fun dayMonth(epochMs: Long): String = format("d MMM", epochMs)
+
+    fun clockDateLabel(epochMs: Long = System.currentTimeMillis()): String {
+        val day = format("EEE", epochMs).uppercase(Locale.US)
+        val date = format("d", epochMs)
+        return day.toCharArray().joinToString("\u200A") + " · " + date
+    }
+
+    /** Bare home-clock time, e.g. "19:31". */
+    fun clockTime(epochMs: Long = System.currentTimeMillis()): String = format("HH:mm", epochMs)
+
+    /** Bare home-clock date, e.g. "THU · 27 AUG". */
+    fun clockDayLine(epochMs: Long = System.currentTimeMillis()): String {
+        val day = format("EEE", epochMs).uppercase(Locale.US)
+        val date = format("d MMM", epochMs).uppercase(Locale.US)
+        return "$day · $date"
+    }
+}

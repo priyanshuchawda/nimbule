@@ -81,7 +81,7 @@ object ClockTicker {
 
     fun schedule(context: Context) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val cal = Calendar.getInstance().apply {
+        val cal = app.nimbule.data.NimbuleTime.calendar().apply {
             add(Calendar.MINUTE, 1)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)

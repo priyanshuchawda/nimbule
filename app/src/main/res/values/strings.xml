@@ -8,8 +8,13 @@
     <string name="add_widget_hint">Long-press home → Widgets → Android widgets → Nimbule Glance</string>
     <string name="notification_listener_label">Nimbule glance + music</string>
     <string name="notification_access_hint">Enable notification access so WhatsApp previews can appear in the capsule.</string>
-    <string name="widget_music_name">Nimbule Music</string>
-    <string name="widget_music_description">Now playing card — title, artist, play state.</string>
+    <string name="widget_music_capsule_name">Music Capsule</string>
+    <string name="widget_music_capsule_description">Slim pill — large upright cover, art-tinted frost, play/pause. Clock when idle.</string>
+    <string name="widget_music_hero_name">Music Vinyl</string>
+    <string name="widget_music_hero_description">Vinyl stage — still album photo, glowing disc, living waveform.</string>
+    <string name="widget_music_poster_name">Music Poster</string>
+    <string name="widget_music_poster_description">Full-bleed cover — title on the art, pause on the photo. Clock when idle.</string>
+    <string name="music_widgets_pick_hint">Long-press home → Widgets → pick Capsule, Vinyl, or Poster. One music widget + Context looks best.</string>
     <string name="widget_clock_name">Nimbule Scallop Clock</string>
     <string name="widget_clock_description">Material You scallop clock face.</string>
     <string name="widget_now_name">Nimbule Context</string>

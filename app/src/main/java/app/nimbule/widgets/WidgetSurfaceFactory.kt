@@ -1,9 +1,11 @@
 package app.nimbule.widgets
 
+import app.nimbule.data.AlbumArtPalette
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import kotlin.random.Random
@@ -108,6 +110,212 @@ object WidgetSurfaceFactory {
         return bmp
     }
 
+    /**
+     * Art-tinted frosted capsule — horizontal bloom from album colors (reference-style).
+     */
+    fun musicGlassCard(
+        glassStart: Int,
+        glassEnd: Int,
+        borderArgb: Int,
+        width: Int,
+        height: Int,
+        cornerPx: Float,
+        vibrantArgb: Int,
+    ): Bitmap {
+        val w = width.coerceIn(320, 1080)
+        val h = height.coerceIn(120, 400)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+
+        val base = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, w.toFloat(), 0f,
+                intArrayOf(
+                    ((vibrantArgb and 0xFFFFFF) or (0x99 shl 24)),
+                    glassStart,
+                    glassEnd,
+                ),
+                floatArrayOf(0f, 0.35f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(rect, cornerPx, cornerPx, base)
+
+        val frost = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(0x38FFFFFF, 0x14FFFFFF, 0x30000000),
+                floatArrayOf(0f, 0.38f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRoundRect(rect, cornerPx, cornerPx, frost)
+
+        val noise = Paint().apply { isAntiAlias = false }
+        val rng = Random(w * 47L + h + vibrantArgb)
+        val samples = (w * h * 0.008f).toInt().coerceIn(48, 2_800)
+        repeat(samples) {
+            noise.color = if (rng.nextBoolean()) 0x14FFFFFF else 0x10000000
+            canvas.drawPoint(rng.nextInt(w).toFloat(), rng.nextInt(h).toFloat(), noise)
+        }
+
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = borderArgb
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        }
+        canvas.drawRoundRect(
+            RectF(0.75f, 0.75f, w - 0.75f, h - 0.75f),
+            cornerPx,
+            cornerPx,
+            border,
+        )
+        return bmp
+    }
+
+    /** Full-bleed hero card — album art + bottom title scrim (reference square). */
+    fun musicHeroCard(
+        art: Bitmap?,
+        palette: AlbumArtPalette.Colors,
+        width: Int,
+        height: Int,
+        cornerPx: Float,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        val clip = Path().apply { addRoundRect(rect, cornerPx, cornerPx, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clip)
+
+        if (art != null) {
+            drawBitmapCover(canvas, art, width, height)
+        } else {
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, width.toFloat(), height.toFloat(),
+                    intArrayOf(palette.glassStart, palette.glassEnd),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(rect, fill)
+        }
+
+        val topScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, height * 0.28f,
+                intArrayOf(0x55000000.toInt(), 0x00000000),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(rect, topScrim)
+
+        val bottomScrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, height * 0.52f, 0f, height.toFloat(),
+                intArrayOf(0x00000000, 0x66000000.toInt(), 0xB3000000.toInt()),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(rect, bottomScrim)
+
+        canvas.restore()
+
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.border
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        }
+        canvas.drawRoundRect(
+            RectF(0.75f, 0.75f, width - 0.75f, height - 0.75f),
+            cornerPx,
+            cornerPx,
+            border,
+        )
+        return bmp
+    }
+
+    /**
+     * Editorial poster — full-bleed upright cover, light bottom fade, room for title on the image.
+     */
+    fun musicPosterCard(
+        art: Bitmap?,
+        palette: AlbumArtPalette.Colors,
+        width: Int,
+        height: Int,
+        cornerPx: Float,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        val clip = Path().apply { addRoundRect(rect, cornerPx, cornerPx, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clip)
+
+        if (art != null) {
+            drawBitmapCover(canvas, art, width, height)
+        } else {
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, width.toFloat(), height.toFloat(),
+                    intArrayOf(palette.glassStart, palette.glassEnd),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(rect, fill)
+        }
+
+        val topFrost = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, height * 0.22f,
+                intArrayOf(0x28FFFFFF, 0x00000000),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(rect, topFrost)
+
+        // Light fade — art stays visible; title sits on the photo, not a black bar.
+        val bottomFade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, height * 0.42f, 0f, height.toFloat(),
+                intArrayOf(0x00000000, 0x33000000.toInt(), 0x8C000000.toInt()),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(rect, bottomFade)
+
+        canvas.restore()
+
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.border
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        }
+        canvas.drawRoundRect(
+            RectF(0.75f, 0.75f, width - 0.75f, height - 0.75f),
+            cornerPx,
+            cornerPx,
+            border,
+        )
+        return bmp
+    }
+
+    private fun drawBitmapCover(canvas: Canvas, src: Bitmap, width: Int, height: Int) {
+        val scale = maxOf(width.toFloat() / src.width, height.toFloat() / src.height)
+        val dw = src.width * scale
+        val dh = src.height * scale
+        val left = (width - dw) / 2f
+        val top = (height - dh) / 2f
+        canvas.drawBitmap(src, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+
     /** Small weather glass disc — not a loud scallop. */
     fun weatherGlassDisc(
         size: Int,
@@ -152,6 +360,44 @@ object WidgetSurfaceFactory {
             false,
             tick,
         )
+        return bmp
+    }
+
+    /** Soft accent disc for type glyphs (WhatsApp / buds / calendar). */
+    fun accentDisc(
+        size: Int,
+        fillArgb: Int,
+        accentArgb: Int,
+        borderArgb: Int = 0x33FFFFFF,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val cx = size / 2f
+        val cy = size / 2f
+        val r = size / 2f - 1f
+
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillArgb
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, r, fill)
+
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (accentArgb and 0x00FFFFFF) or (0x88 shl 24)
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f
+        }
+        canvas.drawCircle(cx, cy, r - 1.5f, ring)
+
+        val gloss = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x28FFFFFF.toInt() }
+        canvas.drawCircle(cx - r * 0.2f, cy - r * 0.25f, r * 0.42f, gloss)
+
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = borderArgb
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+        }
+        canvas.drawCircle(cx, cy, r - 0.5f, border)
         return bmp
     }
 

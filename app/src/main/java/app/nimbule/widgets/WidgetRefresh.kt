@@ -2,6 +2,7 @@ package app.nimbule.widgets
 
 import android.content.Context
 import androidx.glance.appwidget.updateAll
+import app.nimbule.data.MusicPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,7 +15,7 @@ object WidgetRefresh {
         val app = context.applicationContext
         scope.launch {
             GlanceCapsuleWidget().updateAll(app)
-            MusicCardWidget().updateAll(app)
+            MusicPublisher.pushNow(app, force = true)
             ScallopClockWidget().updateAll(app)
             NowWidget().updateAll(app)
             WeatherBubbleWidget().updateAll(app)

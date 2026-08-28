@@ -1,0 +1,63 @@
+package app.nimbule.ui
+
+import android.content.Context
+import app.nimbule.data.WallpaperScheduleStore
+import app.nimbule.widgets.WallpaperDayPartScheduler
+import app.nimbule.widgets.WidgetRefresh
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Applies the curated wallpaper for the current IST day part, if auto mode allows.
+ */
+object WallpaperDayPartEngine {
+    suspend fun applyCurrentIfNeeded(
+        context: Context,
+        force: Boolean = false,
+    ): ApplyResult = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val store = WallpaperScheduleStore(app)
+        val part = DayPartResolver.fromEpoch()
+        val family = store.family()
+        val wallpaperId = family.wallpaperIdFor(part)
+        val option = NimbuleWallpaper.byId(wallpaperId)
+            ?: return@withContext ApplyResult.Skipped("Wallpaper $wallpaperId missing")
+
+        if (!force && !store.shouldApply(part)) {
+            WallpaperDayPartScheduler.schedule(app)
+            return@withContext ApplyResult.Unchanged(part, option.title)
+        }
+
+        val ok = NimbuleWallpaper.apply(app, option)
+        if (ok) {
+            store.markApplied(part)
+            withContext(Dispatchers.Main) {
+                WidgetRefresh.all(app)
+            }
+            WallpaperDayPartScheduler.schedule(app)
+            ApplyResult.Applied(part, option.title, family)
+        } else {
+            ApplyResult.Failed(part, option.title)
+        }
+    }
+
+    suspend fun applyPartNow(context: Context, part: DayPart): Boolean {
+        val app = context.applicationContext
+        val family = WallpaperScheduleStore(app).family()
+        val option = NimbuleWallpaper.byId(family.wallpaperIdFor(part)) ?: return false
+        val ok = NimbuleWallpaper.apply(app, option)
+        if (ok) {
+            WallpaperScheduleStore(app).markApplied(part)
+            WidgetRefresh.all(app)
+            WallpaperDayPartScheduler.schedule(app)
+        }
+        return ok
+    }
+
+    sealed class ApplyResult {
+        data class Applied(val part: DayPart, val title: String, val family: WallpaperFamily) : ApplyResult()
+        data class Unchanged(val part: DayPart, val title: String) : ApplyResult()
+        data class Failed(val part: DayPart, val title: String) : ApplyResult()
+        data class Skipped(val reason: String) : ApplyResult()
+    }
+}

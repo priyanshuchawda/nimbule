@@ -13,6 +13,12 @@ import app.nimbule.data.GlancePageRanker
 import app.nimbule.data.GreetingFormatter
 import app.nimbule.data.MusicFormatter
 import app.nimbule.data.MusicNowPlaying
+import app.nimbule.data.MusicSessionReader
+import app.nimbule.data.NimbuleTime
+import app.nimbule.ui.DayPart
+import app.nimbule.ui.DayPartResolver
+import app.nimbule.ui.NimbuleWallpaper
+import app.nimbule.ui.WallpaperFamily
 import app.nimbule.data.OpenMeteoParser
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherSnapshot
@@ -20,7 +26,9 @@ import app.nimbule.data.WhatsAppPreview
 import app.nimbule.data.WhatsAppPreviewParser
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import android.media.session.PlaybackState
 import java.util.Calendar
+import java.util.TimeZone
 
 class GreetingFormatterTest {
     @Test
@@ -38,15 +46,25 @@ class GreetingFormatterTest {
     }
 
     @Test
+    fun momentGreetingDropsName() {
+        assertThat(GreetingFormatter.momentGreeting(19)).isEqualTo("Good evening")
+    }
+
+    @Test
     fun emptyNameFallsBack() {
         assertThat(GreetingFormatter.greeting("  ", 9)).isEqualTo("Good morning, there")
     }
 
     @Test
     fun subtitleForEvents() {
-        assertThat(GreetingFormatter.defaultSubtitle(0)).contains("clear")
-        assertThat(GreetingFormatter.defaultSubtitle(1)).contains("1 thing")
-        assertThat(GreetingFormatter.defaultSubtitle(3)).contains("3 things")
+        assertThat(GreetingFormatter.momentSubtitle(0, 19)).isEqualTo("You're all caught up")
+        assertThat(GreetingFormatter.momentSubtitle(1, 8)).isEqualTo("1 thing today")
+        assertThat(GreetingFormatter.momentSubtitle(1, 19)).isEqualTo("1 thing left today")
+        assertThat(GreetingFormatter.momentSubtitle(3, 8)).isEqualTo("3 things today")
+        val next = CalendarItem("Networks", 1_700_000_000_000L, false, false)
+        assertThat(
+            GreetingFormatter.momentSubtitle(2, 14, nextTimed = next, nowEpochMs = 1_699_999_000_000L),
+        ).startsWith("Next: Networks ·")
     }
 }
 
@@ -326,6 +344,13 @@ class CalendarGlanceMapperTest {
     }
 
     @Test
+    fun skipMusicWhenDedicatedWidgetOnHome() {
+        val track = MusicNowPlaying("Song", "Artist", "Spotube", true, 1L)
+        val moment = NowMomentPicker.pick(track, null, emptyList(), 1L, hour24 = 14, skipMusic = true)
+        assertThat(moment).isInstanceOf(NowMoment.Idle::class.java)
+    }
+
+    @Test
     fun pausedMusicDoesNotStealIdle() {
         val track = MusicNowPlaying("Song", "Artist", "Spotube", false, 1L)
         val moment = NowMomentPicker.pick(track, null, emptyList(), 1L, hour24 = 14)
@@ -370,10 +395,55 @@ class MusicFormatterTest {
     }
 }
 
+class MusicSessionPlayingTest {
+    @Test
+    fun bufferingCountsAsPlaying() {
+        assertThat(
+            MusicSessionReader.isActivelyPlaying(PlaybackState.STATE_BUFFERING, 0f),
+        ).isTrue()
+    }
+
+    @Test
+    fun pausedIsNotPlayingUnlessSpeedPositive() {
+        assertThat(
+            MusicSessionReader.isActivelyPlaying(PlaybackState.STATE_PAUSED, 0f),
+        ).isFalse()
+        assertThat(
+            MusicSessionReader.isActivelyPlaying(PlaybackState.STATE_PAUSED, 1f),
+        ).isTrue()
+    }
+
+    @Test
+    fun playingStateWins() {
+        assertThat(
+            MusicSessionReader.isActivelyPlaying(PlaybackState.STATE_PLAYING, 1f),
+        ).isTrue()
+    }
+}
+
+class DayPartResolverTest {
+    @Test
+    fun morningAfternoonEveningNight() {
+        assertThat(DayPartResolver.fromHour(8)).isEqualTo(DayPart.MORNING)
+        assertThat(DayPartResolver.fromHour(14)).isEqualTo(DayPart.AFTERNOON)
+        assertThat(DayPartResolver.fromHour(19)).isEqualTo(DayPart.EVENING)
+        assertThat(DayPartResolver.fromHour(23)).isEqualTo(DayPart.NIGHT)
+        assertThat(DayPartResolver.fromHour(3)).isEqualTo(DayPart.NIGHT)
+    }
+
+    @Test
+    fun hybridSlotIdsExist() {
+        DayPart.entries.forEach { part ->
+            val id = WallpaperFamily.HYBRID.wallpaperIdFor(part)
+            assertThat(NimbuleWallpaper.byId(id)).isNotNull()
+        }
+    }
+}
+
 class ClockFormatterTest {
     @Test
     fun formats12Hour() {
-        val cal = Calendar.getInstance().apply {
+        val cal = NimbuleTime.calendar().apply {
             set(Calendar.HOUR_OF_DAY, 15)
             set(Calendar.MINUTE, 5)
         }
@@ -383,10 +453,24 @@ class ClockFormatterTest {
 
     @Test
     fun formats24Hour() {
-        val cal = Calendar.getInstance().apply {
+        val cal = NimbuleTime.calendar().apply {
             set(Calendar.HOUR_OF_DAY, 9)
             set(Calendar.MINUTE, 30)
         }
         assertThat(ClockFormatter.timeLabel(cal, use24Hour = true)).isEqualTo("09:30")
+    }
+}
+
+class NimbuleTimeTest {
+    @Test
+    fun formatsKnownEpochInIst() {
+        // 2024-01-15 12:00:00 UTC → 17:30 IST
+        val epoch = 1_705_320_000_000L
+        assertThat(NimbuleTime.IST).isEqualTo(TimeZone.getTimeZone("Asia/Kolkata"))
+        assertThat(NimbuleTime.hour24(epoch)).isEqualTo(17)
+        assertThat(NimbuleTime.time12h(epoch)).isEqualTo("5:30 pm")
+        assertThat(NimbuleTime.dayMonth(epoch)).isEqualTo("15 Jan")
+        assertThat(NimbuleTime.clockTime(epoch)).isEqualTo("17:30")
+        assertThat(NimbuleTime.clockDayLine(epoch)).isEqualTo("MON · 15 JAN")
     }
 }

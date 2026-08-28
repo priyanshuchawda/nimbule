@@ -46,13 +46,45 @@
         <receiver
             android:name=".widgets.MusicCardReceiver"
             android:exported="true"
-            android:label="@string/widget_music_name">
+            android:label="@string/widget_music_capsule_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/music_card_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.MusicHeroReceiver"
+            android:exported="true"
+            android:label="@string/widget_music_hero_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/music_hero_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.MusicPosterReceiver"
+            android:exported="true"
+            android:label="@string/widget_music_poster_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/music_poster_info" />
+        </receiver>
+
+        <receiver
+            android:name=".receivers.MusicTickReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.nimbule.action.MUSIC_TICK" />
+            </intent-filter>
         </receiver>
 
         <receiver
@@ -103,6 +135,15 @@
                 <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
                 <action android:name="android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED" />
                 <action android:name="android.intent.action.HEADSET_PLUG" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".receivers.WallpaperDayPartReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="app.nimbule.action.WALLPAPER_DAY_PART" />
             </intent-filter>
         </receiver>
 

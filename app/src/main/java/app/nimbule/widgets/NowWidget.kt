@@ -35,30 +35,25 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
-
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.R
+import app.nimbule.data.AlbumArtPalette
 import app.nimbule.data.AudioDeviceReader
 import app.nimbule.data.CalendarRepository
 import app.nimbule.data.ContextualCopy
 import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicFormatter
 import app.nimbule.data.MusicRepository
-import app.nimbule.data.MusicTransport
 import app.nimbule.data.NowMoment
 import app.nimbule.data.NowMomentPicker
-import app.nimbule.data.WeatherFormatter
-import app.nimbule.data.WeatherRepository
 import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.ui.WallpaperTone
-import java.util.Calendar
 
 /**
- * Nimbule Context — one morphing card: idle / music / message / next / device / briefing.
- * Left-aligned Pixel At-a-Glance energy + glass when content needs a surface.
+ * Nimbule Context — one morphing editorial surface (not a fat notification).
  */
 class NowWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -71,9 +66,9 @@ class NowWidget : GlanceAppWidget() {
             WhatsAppPreviewParser.isOwnMessage(it.sender, it.body)
         }
         val calendar = CalendarRepository(context).latestItems()
-        val weather = WeatherRepository(context).latest()
         val device = AudioDeviceReader.connectedHeadset(context)
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val hour = app.nimbule.data.NimbuleTime.hour24()
+        val skipMusic = WidgetPlacements.hasDedicatedMusicWidget(context)
         val moment = NowMomentPicker.pick(
             track = track,
             whatsapp = whatsapp,
@@ -81,40 +76,62 @@ class NowWidget : GlanceAppWidget() {
             nowEpochMs = System.currentTimeMillis(),
             hour24 = hour,
             device = device,
+            skipMusic = skipMusic,
         )
         val tones = WallpaperTone.resolve(context)
         val density = context.resources.displayMetrics.density
-        val weatherTemp = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) }
-        val weatherGlyph = when (val code = weather?.weatherCode) {
-            null -> "·"
-            in 0..1 -> "☀"
-            in 2..3 -> "☁"
-            else -> if (code in 51..67 || code in 80..82) "🌧" else "🌤"
-        }
         val art = MusicArtStore.load(context)
 
-        // Taller for music / briefing; compact for idle / message / next
-        val tall = moment is NowMoment.Music || moment is NowMoment.Briefing
-        val w = (320 * density).toInt().coerceIn(340, 1000)
-        val h = ((if (tall) 110 else 78) * density).toInt().coerceIn(150, 420)
-        val corner = 28 * density
-        val bg = WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
-        val weatherDisc = WidgetSurfaceFactory.weatherGlassDisc(
-            size = (48 * density).toInt(),
-            fillArgb = tones.weatherGlass,
+        val widthKind = when (moment) {
+            is NowMoment.Idle, is NowMoment.Briefing -> ContextWidth.Greeting
+            is NowMoment.Message -> ContextWidth.Message
+            is NowMoment.Next -> ContextWidth.Now
+            is NowMoment.Device -> ContextWidth.Device
+            is NowMoment.Music -> ContextWidth.Music
+        }
+        val tall = moment is NowMoment.Briefing
+        val w = ((if (moment is NowMoment.Music) 300 else if (tall) 300 else 280) * density).toInt().coerceIn(300, 1000)
+        val h = when (moment) {
+            is NowMoment.Music -> (80 * density).toInt().coerceIn(140, 320)
+            else -> ((if (tall) 96 else 68) * density).toInt().coerceIn(140, 400)
+        }
+        val corner = 24 * density
+        val musicPalette = if (moment is NowMoment.Music) AlbumArtPalette.from(art) else null
+        val bg = when (moment) {
+            is NowMoment.Music -> WidgetSurfaceFactory.musicGlassCard(
+                glassStart = musicPalette!!.glassStart,
+                glassEnd = musicPalette.glassEnd,
+                borderArgb = musicPalette.border,
+                width = w,
+                height = h,
+                cornerPx = corner,
+                vibrantArgb = musicPalette.vibrant,
+            )
+            else -> WidgetSurfaceFactory.glassCard(tones.glass, tones.glassBorder, w, h, corner)
+        }
+        val accentArgb = when (moment) {
+            is NowMoment.Message -> ContextLayout.WHATSAPP_ACCENT
+            is NowMoment.Next -> ContextLayout.CALENDAR_ACCENT
+            is NowMoment.Device -> ContextLayout.DEVICE_ACCENT
+            is NowMoment.Music -> ContextLayout.MUSIC_ACCENT
+            else -> tones.accentSoft
+        }
+        val glyphDisc = WidgetSurfaceFactory.accentDisc(
+            size = (40 * density).toInt(),
+            fillArgb = tones.glass,
+            accentArgb = accentArgb,
             borderArgb = tones.glassBorder,
-            accentArgb = tones.accent,
         )
 
         provideContent {
             GlanceTheme {
                 when (moment) {
-                    is NowMoment.Music -> ContextMusic(moment, bg, tones, art)
-                    is NowMoment.Message -> ContextMessage(moment, bg, tones)
-                    is NowMoment.Next -> ContextNext(moment, bg, tones, weatherDisc, weatherTemp, weatherGlyph)
-                    is NowMoment.Device -> ContextDevice(moment, bg, tones)
-                    is NowMoment.Briefing -> ContextBriefing(moment, bg, tones)
-                    is NowMoment.Idle -> ContextIdle(moment, bg, tones, weatherDisc, weatherTemp, weatherGlyph)
+                    is NowMoment.Music -> ContextMusic(moment, bg, musicPalette!!, art, widthKind, density, context)
+                    is NowMoment.Message -> ContextMessage(moment, bg, tones, glyphDisc, widthKind)
+                    is NowMoment.Next -> ContextNext(moment, bg, tones, glyphDisc, widthKind)
+                    is NowMoment.Device -> ContextDevice(moment, bg, tones, glyphDisc, widthKind)
+                    is NowMoment.Briefing -> ContextBriefing(moment, bg, tones, widthKind)
+                    is NowMoment.Idle -> ContextIdle(moment, bg, tones, widthKind)
                 }
             }
         }
@@ -126,18 +143,13 @@ private fun ContextIdle(
     moment: NowMoment.Idle,
     background: Bitmap,
     tones: WallpaperTone.Tones,
-    weatherDisc: Bitmap,
-    weatherTemp: String?,
-    weatherGlyph: String,
+    widthKind: ContextWidth,
 ) {
-    GlanceRowCard(background, height = 76.dp) {
-        Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                Title(moment.title, tones)
-                Spacer(GlanceModifier.height(4.dp))
-                Sub(moment.subtitle, tones)
-            }
-            WeatherChip(weatherDisc, weatherTemp, weatherGlyph, tones)
+    GlanceRowCard(background, height = 68.dp, widthKind = widthKind) {
+        Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Title(moment.title, tones)
+            Spacer(GlanceModifier.height(3.dp))
+            Sub(moment.subtitle, tones)
         }
     }
 }
@@ -147,54 +159,74 @@ private fun ContextNext(
     moment: NowMoment.Next,
     background: Bitmap,
     tones: WallpaperTone.Tones,
-    weatherDisc: Bitmap,
-    weatherTemp: String?,
-    weatherGlyph: String,
+    glyphDisc: Bitmap,
+    widthKind: ContextWidth,
 ) {
     val now = System.currentTimeMillis()
-    GlanceRowCard(background, height = 76.dp) {
+    GlanceRowCard(background, height = 68.dp, widthKind = widthKind) {
         Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            AccentGlyph(glyphDisc, "📅", tones)
+            Spacer(GlanceModifier.width(10.dp))
             Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                 Meta(moment.urgencyLabel, tones)
-                Spacer(GlanceModifier.height(3.dp))
+                Spacer(GlanceModifier.height(2.dp))
                 Title(moment.item.title, tones)
-                Spacer(GlanceModifier.height(3.dp))
+                Spacer(GlanceModifier.height(2.dp))
                 Sub(ContextualCopy.nextSubtitle(moment.item, now), tones)
             }
-            WeatherChip(weatherDisc, weatherTemp, weatherGlyph, tones)
         }
     }
 }
 
 @Composable
-private fun ContextMessage(moment: NowMoment.Message, background: Bitmap, tones: WallpaperTone.Tones) {
+private fun ContextMessage(
+    moment: NowMoment.Message,
+    background: Bitmap,
+    tones: WallpaperTone.Tones,
+    glyphDisc: Bitmap,
+    widthKind: ContextWidth,
+) {
     val p = moment.preview
     val now = System.currentTimeMillis()
-    GlanceRowCard(background, height = 78.dp) {
-        Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Title(p.sender, tones)
-            Spacer(GlanceModifier.height(4.dp))
-            Sub("💬 ${p.body}", tones)
-            Spacer(GlanceModifier.height(3.dp))
-            Meta("WhatsApp · ${ContextualCopy.relativeAgo(p.postedAtEpochMs, now)}", tones)
+    GlanceRowCard(background, height = 70.dp, widthKind = widthKind) {
+        Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            AccentGlyph(glyphDisc, "💬", tones)
+            Spacer(GlanceModifier.width(10.dp))
+            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                Title(p.sender, tones)
+                Spacer(GlanceModifier.height(3.dp))
+                Sub(p.body, tones)
+                Spacer(GlanceModifier.height(2.dp))
+                Meta("WhatsApp · ${ContextualCopy.relativeAgo(p.postedAtEpochMs, now)}", tones)
+            }
         }
     }
 }
 
 @Composable
-private fun ContextDevice(moment: NowMoment.Device, background: Bitmap, tones: WallpaperTone.Tones) {
-    GlanceRowCard(background, height = 72.dp) {
-        Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Title(moment.device.headline(), tones)
-            Spacer(GlanceModifier.height(4.dp))
-            Sub(moment.device.detailLine(), tones)
+private fun ContextDevice(
+    moment: NowMoment.Device,
+    background: Bitmap,
+    tones: WallpaperTone.Tones,
+    glyphDisc: Bitmap,
+    widthKind: ContextWidth,
+) {
+    GlanceRowCard(background, height = 64.dp, widthKind = widthKind) {
+        Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            AccentGlyph(glyphDisc, "🎧", tones)
+            Spacer(GlanceModifier.width(10.dp))
+            Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                Title(moment.device.headline(), tones)
+                Spacer(GlanceModifier.height(3.dp))
+                Sub(moment.device.detailLine(), tones)
+            }
         }
     }
 }
 
 @Composable
-private fun ContextBriefing(moment: NowMoment.Briefing, background: Bitmap, tones: WallpaperTone.Tones) {
-    GlanceRowCard(background, height = 108.dp) {
+private fun ContextBriefing(moment: NowMoment.Briefing, background: Bitmap, tones: WallpaperTone.Tones, widthKind: ContextWidth) {
+    GlanceRowCard(background, height = 96.dp, widthKind = widthKind) {
         Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Title(moment.title, tones)
             Spacer(GlanceModifier.height(3.dp))
@@ -211,86 +243,131 @@ private fun ContextBriefing(moment: NowMoment.Briefing, background: Bitmap, tone
 private fun ContextMusic(
     moment: NowMoment.Music,
     background: Bitmap,
-    tones: WallpaperTone.Tones,
+    palette: AlbumArtPalette.Colors,
     art: Bitmap?,
+    widthKind: ContextWidth,
+    density: Float,
+    context: Context,
 ) {
     val track = moment.track
     val playIcon = if (track.isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play
+    val artThumb = art?.let {
+        val size = (52 * density).toInt()
+        roundArt(it, size, 14 * density)
+    }
+    val maxLabel = (280 * density * 0.62f).toInt()
+    val titleBmp = WidgetType.label(
+        context,
+        MusicFormatter.line1(track),
+        16.5f * density,
+        palette.ink,
+        mediumWeight = true,
+        maxWidthPx = maxLabel,
+    )
+    val subBmp = WidgetType.label(
+        context,
+        track.artist.ifBlank { MusicFormatter.friendlyAppLabel(track.appLabel) },
+        12.5f * density,
+        palette.inkMuted,
+        mediumWeight = false,
+        maxWidthPx = maxLabel,
+    )
+    val controlBmp = WidgetIcons.tinted(context, playIcon, palette.control, (34 * density).toInt())
+
     Box(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .height(112.dp)
-            .padding(start = 8.dp, end = 20.dp)
-            .cornerRadius(28.dp)
+            .height(80.dp)
+            .padding(
+                start = ContextLayout.startPad(widthKind),
+                end = ContextLayout.endPad(widthKind),
+            )
+            .cornerRadius(ContextLayout.corner())
             .background(ImageProvider(background))
-            .padding(12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            if (art != null) {
+            if (artThumb != null) {
                 Image(
-                    provider = ImageProvider(art),
+                    provider = ImageProvider(artThumb),
                     contentDescription = "Art",
-                    modifier = GlanceModifier.size(72.dp).cornerRadius(16.dp),
+                    modifier = GlanceModifier
+                        .size(52.dp)
+                        .cornerRadius(14.dp)
+                        .clickable(actionRunCallback<MusicPrevAction>()),
                     contentScale = ContentScale.Crop,
                 )
             } else {
                 Box(
-                    modifier = GlanceModifier.size(72.dp).cornerRadius(16.dp)
+                    modifier = GlanceModifier.size(52.dp).cornerRadius(14.dp)
                         .background(ImageProvider(R.drawable.bg_art_rounded)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("♪", style = TextStyle(fontSize = 28.sp, color = ColorProvider(Color(tones.accent), Color(tones.accent))))
+                    Text(
+                        "♪",
+                        style = TextStyle(
+                            fontSize = 22.sp,
+                            color = ColorProvider(Color(palette.vibrant), Color(palette.vibrant)),
+                        ),
+                    )
                 }
             }
             Spacer(GlanceModifier.width(12.dp))
             Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                Title(MusicFormatter.line1(track), tones)
+                Image(provider = ImageProvider(titleBmp), contentDescription = "Title", modifier = GlanceModifier.fillMaxWidth())
                 Spacer(GlanceModifier.height(3.dp))
-                Sub(
-                    track.artist.ifBlank { MusicFormatter.friendlyAppLabel(track.appLabel) },
-                    tones,
-                )
-                Spacer(GlanceModifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_media_prev),
-                        contentDescription = "Prev",
-                        modifier = GlanceModifier.size(32.dp).clickable(actionRunCallback<MusicPrevAction>()),
-                    )
-                    Spacer(GlanceModifier.width(8.dp))
-                    Image(
-                        provider = ImageProvider(playIcon),
-                        contentDescription = "Play",
-                        modifier = GlanceModifier.size(36.dp).clickable(actionRunCallback<MusicPlayPauseAction>()),
-                    )
-                    Spacer(GlanceModifier.width(8.dp))
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_media_next),
-                        contentDescription = "Next",
-                        modifier = GlanceModifier.size(32.dp).clickable(actionRunCallback<MusicNextAction>()),
-                    )
-                }
+                Image(provider = ImageProvider(subBmp), contentDescription = "Artist", modifier = GlanceModifier.fillMaxWidth())
             }
+            Spacer(GlanceModifier.width(8.dp))
+            Image(
+                provider = ImageProvider(controlBmp),
+                contentDescription = "Play",
+                modifier = GlanceModifier
+                    .size(36.dp)
+                    .clickable(actionRunCallback<MusicPlayPauseAction>()),
+            )
         }
     }
 }
+
+private fun roundArt(src: Bitmap, size: Int, radius: Float): Bitmap =
+    MusicArtThumb.square(src, size, radius)
 
 @Composable
 private fun GlanceRowCard(
     background: Bitmap,
     height: androidx.compose.ui.unit.Dp,
+    widthKind: ContextWidth,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = GlanceModifier
             .fillMaxWidth()
             .height(height)
-            .padding(start = 6.dp, end = 14.dp)
-            .cornerRadius(28.dp)
+            .padding(
+                start = ContextLayout.startPad(widthKind),
+                end = ContextLayout.endPad(widthKind),
+            )
+            .cornerRadius(ContextLayout.corner())
             .background(ImageProvider(background))
-            .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
     ) {
         content()
+    }
+}
+
+@Composable
+private fun AccentGlyph(disc: Bitmap, glyph: String, tones: WallpaperTone.Tones) {
+    Box(modifier = GlanceModifier.size(40.dp), contentAlignment = Alignment.Center) {
+        Image(provider = ImageProvider(disc), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+        Text(
+            text = glyph,
+            style = TextStyle(
+                color = ColorProvider(Color(tones.ink), Color(tones.ink)),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
     }
 }
 
@@ -301,7 +378,7 @@ private fun Title(text: String, tones: WallpaperTone.Tones) {
         maxLines = 1,
         style = TextStyle(
             color = ColorProvider(Color(tones.ink), Color(tones.ink)),
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
         ),
     )
@@ -330,29 +407,6 @@ private fun Meta(text: String, tones: WallpaperTone.Tones) {
             fontWeight = FontWeight.Medium,
         ),
     )
-}
-
-@Composable
-private fun WeatherChip(
-    weatherDisc: Bitmap,
-    weatherTemp: String?,
-    weatherGlyph: String,
-    tones: WallpaperTone.Tones,
-) {
-    Box(modifier = GlanceModifier.size(48.dp), contentAlignment = Alignment.Center) {
-        Image(provider = ImageProvider(weatherDisc), contentDescription = "Weather", modifier = GlanceModifier.fillMaxSize())
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(weatherGlyph, style = TextStyle(fontSize = 9.sp, color = ColorProvider(Color(tones.ink), Color(tones.ink))))
-            Text(
-                weatherTemp ?: "—°",
-                style = TextStyle(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ColorProvider(Color(tones.ink), Color(tones.ink)),
-                ),
-            )
-        }
-    }
 }
 
 class NowWidgetReceiver : GlanceAppWidgetReceiver() {

@@ -18,6 +18,7 @@ class MusicRepository(private val context: Context) {
     private val appKey = stringPreferencesKey("app")
     private val playingKey = booleanPreferencesKey("playing")
     private val updatedKey = longPreferencesKey("updated")
+    private val packageKey = stringPreferencesKey("package")
 
     suspend fun latest(): MusicNowPlaying? {
         val prefs = context.musicDataStore.data.first()
@@ -28,6 +29,7 @@ class MusicRepository(private val context: Context) {
             appLabel = prefs[appKey].orEmpty(),
             isPlaying = prefs[playingKey] ?: false,
             updatedAtEpochMs = prefs[updatedKey] ?: 0L,
+            packageName = prefs[packageKey].orEmpty(),
         )
     }
 
@@ -38,6 +40,7 @@ class MusicRepository(private val context: Context) {
             prefs[appKey] = track.appLabel
             prefs[playingKey] = track.isPlaying
             prefs[updatedKey] = track.updatedAtEpochMs
+            prefs[packageKey] = track.packageName
         }
     }
 

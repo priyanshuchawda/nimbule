@@ -6,6 +6,9 @@ data class MusicNowPlaying(
     val appLabel: String,
     val isPlaying: Boolean,
     val updatedAtEpochMs: Long,
+    val packageName: String = "",
+    val artUri: String = "",
+    val artHash: String = "",
 )
 
 object MusicFormatter {
@@ -49,6 +52,8 @@ object MusicFormatter {
         isPlaying: Boolean,
         updatedAtEpochMs: Long,
         packageName: String? = null,
+        artUri: String = "",
+        artHash: String = "",
     ): MusicNowPlaying? {
         val t = title?.toString()?.trim().orEmpty()
         val a = artist?.toString()?.trim().orEmpty()
@@ -60,6 +65,9 @@ object MusicFormatter {
             appLabel = friendlyAppLabel(appLabel, packageName),
             isPlaying = isPlaying,
             updatedAtEpochMs = updatedAtEpochMs,
+            packageName = packageName.orEmpty(),
+            artUri = artUri,
+            artHash = artHash,
         )
     }
 }

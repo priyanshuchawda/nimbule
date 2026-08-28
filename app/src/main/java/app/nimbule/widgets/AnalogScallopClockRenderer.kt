@@ -11,7 +11,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import java.util.Calendar
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -45,7 +44,7 @@ object AnalogScallopClockRenderer {
     fun render(
         context: Context,
         sizePx: Int = 512,
-        cal: Calendar = Calendar.getInstance(),
+        cal: Calendar = app.nimbule.data.NimbuleTime.calendar(),
     ): Bitmap {
         val colors = resolveColors(context)
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -191,10 +190,7 @@ object AnalogScallopClockRenderer {
         color: Int,
         sizePx: Int,
     ) {
-        val day = android.text.format.DateFormat.format("EEE", cal).toString()
-            .uppercase(Locale.US)
-        val date = android.text.format.DateFormat.format("d", cal).toString()
-        val label = day.toCharArray().joinToString("\u200A") + " · " + date
+        val label = app.nimbule.data.NimbuleTime.clockDateLabel(cal.timeInMillis)
 
         // Arc in upper-left (roughly 10–12 o'clock region)
         val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)

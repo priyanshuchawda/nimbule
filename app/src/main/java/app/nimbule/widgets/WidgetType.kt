@@ -31,6 +31,8 @@ object WidgetType {
         colorArgb: Int,
         mediumWeight: Boolean,
         maxWidthPx: Int,
+        shadowArgb: Int? = null,
+        shadowDyPx: Float = 2f,
     ): Bitmap {
         ensureLoaded(context)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -47,10 +49,17 @@ object WidgetType {
         ).toString()
         val w = paint.measureText(ellipsized).toInt().coerceAtLeast(1).coerceAtMost(maxWidthPx)
         val fm = paint.fontMetrics
-        val h = (fm.descent - fm.ascent + 2).toInt().coerceAtLeast(1)
+        val shadowPad = if (shadowArgb != null) (shadowDyPx + 2f).toInt() else 0
+        val h = (fm.descent - fm.ascent + 2 + shadowPad).toInt().coerceAtLeast(1)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        canvas.drawText(ellipsized, 0f, -fm.ascent, paint)
+        val baseline = -fm.ascent
+        if (shadowArgb != null) {
+            paint.color = shadowArgb
+            canvas.drawText(ellipsized, 0f, baseline + shadowDyPx, paint)
+            paint.color = colorArgb
+        }
+        canvas.drawText(ellipsized, 0f, baseline, paint)
         return bmp
     }
 }
