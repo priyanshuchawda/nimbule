@@ -612,6 +612,10 @@ class DayPartResolverTest {
             val id = WallpaperFamily.HYBRID.wallpaperIdFor(part)
             assertThat(NimbuleWallpaper.byId(id)).isNotNull()
         }
+        assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.AFTERNOON))
+            .isEqualTo("pixel_la_mer")
+        assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.EVENING))
+            .isEqualTo("pixel_soft")
     }
 }
 

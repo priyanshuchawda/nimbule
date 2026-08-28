@@ -420,7 +420,7 @@ private fun DynamicWallpaperSection() {
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = "Four curated slots — wallpaper morphs at IST boundaries; widget glass picks up mint · sage · amber · ice.",
+            text = "Four curated slots — wallpaper morphs at IST boundaries; widget glass picks up mint · teal · slate · ice.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
         )

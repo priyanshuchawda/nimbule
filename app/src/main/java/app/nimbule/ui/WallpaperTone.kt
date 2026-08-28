@@ -121,9 +121,9 @@ object WallpaperTone {
                 NimbuleMood.NIGHT -> 0.84f
             }
             val glassTint = when (mood) {
-                NimbuleMood.EVENING -> 0xFF18120C.toInt()
+                NimbuleMood.EVENING -> 0xFF0C1218.toInt()
                 NimbuleMood.NIGHT -> 0xFF080A14.toInt()
-                else -> 0xFF100C18.toInt()
+                else -> 0xFF0C1018.toInt()
             }
             Tones(
                 mood = mood,
@@ -156,9 +156,9 @@ object WallpaperTone {
     /** At a Glance — theme glass pill + wallpaper-colored weather chip. */
     private fun glanceTokens(primary: Int, secondary: Int, pill: Int, border: Int): GlanceTokens {
         val chipBase = mixToward(secondary, primary, 0.4f)
-        var chip = mixToward(chipBase, 0xFF2A1412.toInt(), 0.42f)
+        var chip = mixToward(chipBase, 0xFF121820.toInt(), 0.42f)
         if (luminance(chip) > 0.40f) {
-            chip = mixToward(chip, 0xFF1A0C0C.toInt(), 0.45f)
+            chip = mixToward(chip, 0xFF0A1018.toInt(), 0.45f)
         }
         return GlanceTokens(
             pill = pill,
