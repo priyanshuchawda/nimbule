@@ -20,6 +20,9 @@ object NimbuleTime {
     fun calendar(epochMs: Long = System.currentTimeMillis()): Calendar =
         Calendar.getInstance(IST).apply { timeInMillis = epochMs }
 
+    /** Reinterprets the same instant in IST, regardless of the source calendar's time zone. */
+    fun istCalendar(calendar: Calendar): Calendar = calendar(calendar.timeInMillis)
+
     fun hour24(epochMs: Long = System.currentTimeMillis()): Int =
         demoHour24 ?: calendar(epochMs).get(Calendar.HOUR_OF_DAY)
 

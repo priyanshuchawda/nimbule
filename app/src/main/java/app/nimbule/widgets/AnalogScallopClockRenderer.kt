@@ -43,6 +43,8 @@ object AnalogScallopClockRenderer {
         sizePx: Int = 512,
         cal: Calendar = app.nimbule.data.NimbuleTime.calendar(),
     ): Bitmap {
+        // Callers may provide a device-zone calendar; the widget is always an IST clock.
+        val istCal = app.nimbule.data.NimbuleTime.istCalendar(cal)
         val colors = resolveColors(context)
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -74,7 +76,7 @@ object AnalogScallopClockRenderer {
         }
         canvas.drawCircle(cx, cy, outer * 0.72f, ringPaint)
 
-        drawCurvedDate(context, canvas, cx, cy, outer * 0.78f, cal, colors.date, sizePx)
+        drawCurvedDate(context, canvas, cx, cy, outer * 0.78f, istCal, colors.date, sizePx)
 
         // Accent pip near 4–5 o'clock
         val pipAngle = Math.toRadians(35.0) // from 12, clockwise-ish in screen coords below
@@ -93,9 +95,9 @@ object AnalogScallopClockRenderer {
             pipPaint,
         )
 
-        val hour = cal.get(Calendar.HOUR_OF_DAY) % 12
-        val minute = cal.get(Calendar.MINUTE)
-        val second = cal.get(Calendar.SECOND)
+        val hour = istCal.get(Calendar.HOUR_OF_DAY) % 12
+        val minute = istCal.get(Calendar.MINUTE)
+        val second = istCal.get(Calendar.SECOND)
         val minuteFrac = minute + second / 60f
         val hourFrac = hour + minuteFrac / 60f
 

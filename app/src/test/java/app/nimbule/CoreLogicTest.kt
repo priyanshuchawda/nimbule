@@ -728,6 +728,18 @@ class ClockFormatterTest {
         }
         assertThat(ClockFormatter.timeLabel(cal, use24Hour = true)).isEqualTo("09:30")
     }
+
+    @Test
+    fun normalizesDeviceZoneCalendarToIst() {
+        val epoch = 1_705_320_000_000L // 2024-01-15 17:30 IST
+        val deviceZone = Calendar.getInstance(TimeZone.getTimeZone("America/Los_Angeles")).apply {
+            timeInMillis = epoch
+        }
+
+        assertThat(ClockFormatter.timeLabel(deviceZone, use24Hour = true)).isEqualTo("17:30")
+        assertThat(ClockFormatter.periodLabel(deviceZone)).isEqualTo("PM")
+        assertThat(ClockFormatter.dateLine(deviceZone)).isEqualTo("Mon · Jan 15")
+    }
 }
 
 class NimbuleTimeTest {
