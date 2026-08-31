@@ -1,12 +1,12 @@
 package app.nimbule.ui
 
 /**
- * Curated day-part wallpaper sets — each pairing tested for dark-glass + white ink contrast.
+ * Curated day-part sets. Hybrid is the living color sequence.
  */
 enum class WallpaperFamily(val label: String, val blurb: String) {
     HYBRID(
         "Hybrid",
-        "Orchid morning → sea afternoon → cool dusk → dark orchid night.",
+        "Orchid → sea → jade → violet → sunset → navy night.",
     ),
     BOTANICAL(
         "Botanical",
@@ -14,28 +14,34 @@ enum class WallpaperFamily(val label: String, val blurb: String) {
     ),
     LANDSCAPE(
         "Landscape",
-        "Pixel 6 horizons — sun → sea → rose → night sky.",
+        "Pixel 6 horizons — sun → sea → rose → dusk → night sky.",
     ),
     ;
 
     fun wallpaperIdFor(part: DayPart): String = when (this) {
         HYBRID -> when (part) {
             DayPart.MORNING -> "pixel_moth_orchid"
-            DayPart.AFTERNOON -> "pixel_la_mer"
-            DayPart.EVENING -> "pixel_soft"
-            DayPart.NIGHT -> "pixel_moth_orchid_dark"
+            DayPart.DAY -> "pixel_la_mer"
+            DayPart.AFTERNOON -> "exp_jade"
+            DayPart.EVENING -> "pixel_moth_orchid_dark"
+            DayPart.SUNSET -> "exp_sunset"
+            DayPart.NIGHT -> "pixel_navy_night"
         }
         BOTANICAL -> when (part) {
             DayPart.MORNING -> "pixel_hellebores"
-            DayPart.AFTERNOON -> "pixel_cattleya"
+            DayPart.DAY -> "pixel_cattleya"
+            DayPart.AFTERNOON -> "pixel_echeveria"
             DayPart.EVENING -> "pixel_protea"
+            DayPart.SUNSET -> "pixel_protea_dark"
             DayPart.NIGHT -> "pixel_hellebores_dark"
         }
         LANDSCAPE -> when (part) {
             DayPart.MORNING -> "pixel_landscape_sun"
-            DayPart.AFTERNOON -> "pixel_la_mer"
-            DayPart.EVENING -> "pixel_rose"
-            DayPart.NIGHT -> "pixel_landscape_night"
+            DayPart.DAY -> "pixel_la_mer"
+            DayPart.AFTERNOON -> "pixel_rose"
+            DayPart.EVENING -> "pixel_dim"
+            DayPart.SUNSET -> "pixel_dunes"
+            DayPart.NIGHT -> "pixel_shadows"
         }
     }
 }

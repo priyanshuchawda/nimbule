@@ -62,9 +62,15 @@ import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.workers.CalendarRefreshWorker
 import app.nimbule.workers.WeatherRefreshWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyWallpaperExtra(intent)
@@ -84,16 +90,39 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyWallpaperExtra(intent: Intent?) {
-        val id = intent?.getStringExtra(EXTRA_APPLY_WALLPAPER) ?: return
-        val option = NimbuleWallpaper.pack.firstOrNull { it.id == id } ?: return
-        if (NimbuleWallpaper.apply(this, option)) {
-            WidgetRefresh.all(this)
-            Toast.makeText(this, "${option.title} set", Toast.LENGTH_SHORT).show()
+        if (intent == null) return
+        if (intent.hasExtra(EXTRA_DEMO_HOUR)) {
+            val hour = intent.getIntExtra(EXTRA_DEMO_HOUR, -1)
+            app.nimbule.data.NimbuleTime.demoHour24 = hour.takeIf { it in 0..23 }
+        }
+        val id = intent.getStringExtra(EXTRA_APPLY_WALLPAPER)
+        val file = intent.getStringExtra(EXTRA_APPLY_FILE)
+        if (id == null && file == null && !intent.hasExtra(EXTRA_DEMO_HOUR)) return
+        ioScope.launch {
+            var title: String? = null
+            if (id != null) {
+                val option = NimbuleWallpaper.pack.firstOrNull { it.id == id }
+                if (option != null && NimbuleWallpaper.apply(this@MainActivity, option)) {
+                    title = option.title
+                }
+            }
+            if (file != null && NimbuleWallpaper.applyFile(this@MainActivity, file)) {
+                title = title ?: "Wallpaper"
+            }
+            WidgetRefresh.all(this@MainActivity)
+            val shown = title
+            if (shown != null) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "$shown set", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 
     companion object {
         const val EXTRA_APPLY_WALLPAPER = "apply_wallpaper"
+        const val EXTRA_DEMO_HOUR = "demo_hour"
+        const val EXTRA_APPLY_FILE = "apply_wallpaper_file"
     }
 }
 
@@ -298,16 +327,18 @@ private fun SettingsHome() {
                 NimbuleWallpaper.pack.filter { it.dayPart == null }.forEach { option ->
                     Button(
                         onClick = {
-                            scope.launch {
+                            scope.launch(Dispatchers.IO) {
                                 WallpaperScheduleStore(context).setManualOverride()
                                 val ok = NimbuleWallpaper.apply(context, option)
                                 if (ok) WidgetRefresh.all(context)
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "${option.title} set (auto paused)"
-                                    else "Couldn't set wallpaper",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) "${option.title} set (auto paused)"
+                                        else "Couldn't set wallpaper",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -403,13 +434,15 @@ private fun DynamicWallpaperSection() {
     }
 
     fun previewSlot(p: DayPart) {
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             val ok = WallpaperDayPartEngine.applyPartNow(context, p)
-            Toast.makeText(
-                context,
-                if (ok) "${p.label} · ${family.wallpaperIdFor(p)}" else "Couldn't apply",
-                Toast.LENGTH_SHORT,
-            ).show()
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    if (ok) "${p.label} · ${family.wallpaperIdFor(p)}" else "Couldn't apply",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
 

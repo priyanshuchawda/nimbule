@@ -1,25 +1,27 @@
 package app.nimbule.ui
 
-import android.app.WallpaperManager
-import android.app.WallpaperColors
 import android.content.Context
-import android.graphics.Color as AndroidColor
-import android.os.Build
 import androidx.compose.ui.graphics.Color
 
 enum class NimbuleMood { DAY, EVENING, NIGHT }
 
 /**
- * Mini Material You — wallpaper colors + time-of-day mood drive every widget surface.
+ * Two widget families. Wallpaper brightness picks light vs dark glass;
+ * wallpaper hue only tints the fill. Time of day never chooses the family.
+ *
+ * Light glass — pale leftover recipes (snow, peony-light):
+ *   tinted fill, 70–82% opacity, dark ink
+ * Dark glass — Hybrid day + all night slots (Pixel-style on light walls):
+ *   same-hue forest/teal/mauve, 80–90% opacity, light ink + bright hands
  */
 object WallpaperTone {
     data class GlanceTokens(
-        val pill: Int = 0xC61C1410.toInt(),
-        val pillBorder: Int = 0x2EFFFFFF.toInt(),
-        val chip: Int = 0xFF6B2E2A.toInt(),
-        val ink: Int = 0xFFF8FAFC.toInt(),
-        val inkMuted: Int = 0xB3E5E7EB.toInt(),
-        val onChip: Int = 0xFFF8F4F0.toInt(),
+        val pill: Int,
+        val pillBorder: Int,
+        val chip: Int,
+        val ink: Int,
+        val inkMuted: Int,
+        val onChip: Int,
     )
 
     data class Tones(
@@ -29,7 +31,6 @@ object WallpaperTone {
         val weatherGlass: Int,
         val ink: Int,
         val inkMuted: Int,
-        /** Bare home clock — dark on light wallpaper, light on dark. */
         val bareInk: Int,
         val bareInkMuted: Int,
         val lightWallpaper: Boolean,
@@ -37,12 +38,177 @@ object WallpaperTone {
         val onAccent: Int,
         val accentSoft: Int,
         val clockFace: Int,
+        val clockRing: Int,
         val clockHand: Int,
         val clockHandAlt: Int,
         val onClock: Int,
         val darkText: Boolean,
-        val glance: GlanceTokens = GlanceTokens(),
+        val glance: GlanceTokens,
     )
+
+    private const val LIGHT_BASE = 0xFFF2F3F3.toInt()
+    private const val DARK_BASE = 0xFF1B1E25.toInt()
+    private const val LIGHT_INK = 0xFF202329.toInt()
+
+    /** Pale / cream / snow / bright sky — not a time-of-day switch. */
+    fun isLightFamily(luminance: Float, saturation: Float = 0f): Boolean {
+        if (luminance >= 0.50f) return true
+        if (luminance <= 0.40f) return false
+        // Mid band: muted pale (sage, jade, fog) stays light; busy color goes dark.
+        return saturation < 0.22f && luminance >= 0.45f
+    }
+
+    fun resolve(context: Context, hour24: Int = app.nimbule.data.NimbuleTime.hour24()): Tones {
+        val mood = DayPartResolver.fromHour(hour24).toMood()
+        WallpaperRecipe.forId(WallpaperProbe.wallpaperId(context))?.let { return fromRecipe(it, mood) }
+        val sample = WallpaperProbe.current(context)
+        return fromSample(sample.luminance, sample.tint, sample.saturation, mood)
+    }
+
+    fun fromRecipe(recipe: WallpaperRecipe, mood: NimbuleMood = NimbuleMood.DAY): Tones {
+        val fill = recipe.face
+        val alpha = recipe.faceAlpha
+        val glass = withAlpha(fill, alpha)
+        val border = withAlpha(recipe.ring, if (recipe.light) 0x5A else 0x70)
+        val chipFill = mixToward(fill, 0xFFFFFFFF.toInt(), if (recipe.light) 0.08f else 0.11f)
+        val ink = if (recipe.light) recipe.hands else recipe.date
+        val muted = if (recipe.light) recipe.date else recipe.hands
+        val glanceAlpha = (alpha - 22).coerceIn(160, 220)
+        val clockAlpha = if (recipe.light) alpha else (alpha - 10).coerceIn(168, 220)
+        return Tones(
+            mood = mood,
+            glass = glass,
+            glassBorder = border,
+            weatherGlass = withAlpha(chipFill, (alpha + 8).coerceAtMost(232)),
+            ink = ink,
+            inkMuted = withAlpha(muted, 0xE6),
+            bareInk = ink,
+            bareInkMuted = withAlpha(muted, 0xCC),
+            lightWallpaper = recipe.light,
+            accent = recipe.accent,
+            onAccent = ink,
+            accentSoft = recipe.ring,
+            clockFace = withAlpha(fill, clockAlpha),
+            clockRing = recipe.ring,
+            clockHand = recipe.accent,
+            clockHandAlt = recipe.accent,
+            onClock = recipe.date,
+            darkText = recipe.light,
+            glance = GlanceTokens(
+                pill = withAlpha(fill, glanceAlpha),
+                pillBorder = border,
+                chip = withAlpha(chipFill, 0xEC),
+                ink = ink,
+                inkMuted = withAlpha(muted, 0xE6),
+                onChip = ink,
+            ),
+        )
+    }
+
+    /**
+     * Fallback when nothing has been sampled yet (tests, first boot).
+     * Still not a design source — wallpaper probe wins as soon as it exists.
+     */
+    fun forPart(part: DayPart): Tones {
+        val (lum, tint, sat) = when (part) {
+            DayPart.MORNING -> Triple(0.80f, 0xFFD0C8CE.toInt(), 0.08f)
+            DayPart.DAY -> Triple(0.57f, 0xFF79979A.toInt(), 0.18f)
+            DayPart.AFTERNOON -> Triple(0.49f, 0xFF6F8078.toInt(), 0.14f)
+            DayPart.EVENING -> Triple(0.36f, 0xFF5D5D5F.toInt(), 0.04f)
+            DayPart.SUNSET -> Triple(0.31f, 0xFF554A67.toInt(), 0.22f)
+            DayPart.NIGHT -> Triple(0.22f, 0xFF2A3348.toInt(), 0.16f)
+        }
+        return fromSample(lum, tint, sat, part.toMood())
+    }
+
+    fun fromSample(
+        luminance: Float,
+        tintArgb: Int,
+        saturation: Float = 0.12f,
+        mood: NimbuleMood = NimbuleMood.DAY,
+    ): Tones {
+        val light = isLightFamily(luminance, saturation)
+        val wash = desaturate(tintArgb, 0.48f)
+        if (light) {
+            val fill = mixToward(LIGHT_BASE, wash, 0.16f)
+            // Brighter wallpaper → slightly more of it showing through (70–82%).
+            val t = ((luminance - 0.45f) / 0.45f).coerceIn(0f, 1f)
+            val alpha = lerp(209, 179, t) // 82% → 70%
+            val glass = withAlpha(fill, alpha)
+            val chipFill = mixToward(fill, 0xFFFFFFFF.toInt(), 0.10f)
+            val border = withAlpha(mixToward(wash, LIGHT_INK, 0.22f), 0x3A)
+            val muted = mixToward(LIGHT_INK, wash, 0.28f)
+            val accent = mixToward(wash, LIGHT_INK, 0.18f)
+            val glanceAlpha = (alpha - 22).coerceIn(160, 210)
+            return Tones(
+                mood = mood,
+                glass = glass,
+                glassBorder = border,
+                weatherGlass = withAlpha(chipFill, (alpha + 10).coerceAtMost(230)),
+                ink = LIGHT_INK,
+                inkMuted = withAlpha(muted, 0xE6),
+                bareInk = LIGHT_INK,
+                bareInkMuted = withAlpha(muted, 0xCC),
+                lightWallpaper = true,
+                accent = accent,
+                onAccent = LIGHT_INK,
+                accentSoft = mixToward(fill, wash, 0.20f),
+                clockFace = withAlpha(fill, (alpha + 14).coerceAtMost(232)),
+                clockRing = mixToward(fill, wash, 0.22f),
+                clockHand = mixToward(LIGHT_INK, wash, 0.12f),
+                clockHandAlt = mixToward(LIGHT_INK, 0xFF4A5560.toInt(), 0.35f),
+                onClock = LIGHT_INK,
+                darkText = true,
+                glance = GlanceTokens(
+                    pill = withAlpha(fill, glanceAlpha),
+                    pillBorder = border,
+                    chip = withAlpha(chipFill, 0xE8),
+                    ink = LIGHT_INK,
+                    inkMuted = withAlpha(muted, 0xE6),
+                    onChip = LIGHT_INK,
+                ),
+            )
+        }
+
+        val fill = mixToward(DARK_BASE, wash, 0.18f)
+        val t = ((0.48f - luminance) / 0.48f).coerceIn(0f, 1f)
+        val alpha = lerp(204, 230, t) // 80% → 90%
+        val glass = withAlpha(fill, alpha)
+        val chipFill = mixToward(fill, 0xFFFFFFFF.toInt(), 0.10f)
+        val highlight = mixToward(fill, 0xFFB8C0C8.toInt(), 0.42f)
+        val ink = 0xFFF7F7F5.toInt()
+        val muted = mixToward(0xFFC8CDD2.toInt(), wash, 0.22f)
+        val border = withAlpha(highlight, 0x66)
+        val glanceAlpha = (alpha - 18).coerceIn(168, 220)
+        return Tones(
+            mood = mood,
+            glass = glass,
+            glassBorder = border,
+            weatherGlass = withAlpha(chipFill, 0xEE),
+            ink = ink,
+            inkMuted = withAlpha(muted, 0xE6),
+            bareInk = ink,
+            bareInkMuted = withAlpha(muted, 0xCC),
+            lightWallpaper = false,
+            accent = mixToward(highlight, wash, 0.25f),
+            onAccent = ink,
+            accentSoft = highlight,
+            clockFace = withAlpha(fill, (alpha + 12).coerceAtMost(242)),
+            clockRing = highlight,
+            clockHand = highlight,
+            clockHandAlt = mixToward(highlight, wash, 0.20f),
+            onClock = ink,
+            darkText = false,
+            glance = GlanceTokens(
+                pill = withAlpha(fill, glanceAlpha),
+                pillBorder = border,
+                chip = withAlpha(chipFill, 0xF0),
+                ink = ink,
+                inkMuted = withAlpha(muted, 0xE6),
+                onChip = ink,
+            ),
+        )
+    }
 
     fun moodForHour(hour24: Int = app.nimbule.data.NimbuleTime.hour24()): NimbuleMood =
         DayPartResolver.fromHour(hour24).toMood()
@@ -50,198 +216,50 @@ object WallpaperTone {
     fun moodForDayPart(part: DayPart = DayPartResolver.fromEpoch()): NimbuleMood =
         part.toMood()
 
-    fun resolve(context: Context, hour24: Int = app.nimbule.data.NimbuleTime.hour24()): Tones {
-        val part = DayPartResolver.fromHour(hour24)
-        val mood = part.toMood()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                @Suppress("DEPRECATION")
-                val colors = WallpaperManager.getInstance(context)
-                    .getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-                if (colors != null) {
-                    return fromWallpaperColors(colors, mood, part)
-                }
-            } catch (_: Exception) {
-                // fall through
-            }
-        }
-        return defaults(mood, part)
-    }
-
-    private fun fromWallpaperColors(colors: WallpaperColors, mood: NimbuleMood, part: DayPart): Tones {
-        val primary = colors.primaryColor.toArgb()
-        val secondary = colors.secondaryColor?.toArgb() ?: primary
-        val tertiary = colors.tertiaryColor?.toArgb() ?: secondary
-        val darkText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0
-        } else {
-            luminance(primary) > 0.55f
-        }
-
-        val accent = brighten(secondary)
-        val accentAlt = brighten(tertiary)
-
-        return if (darkText) {
-            // Light wallpaper → dark frosted glass + white ink on glass; dark ink bare on wallpaper.
-            val glassBase = when (mood) {
-                NimbuleMood.DAY -> mixToward(primary, 0xFF12141A.toInt(), 0.76f)
-                NimbuleMood.EVENING -> mixToward(primary, 0xFF141018.toInt(), 0.80f)
-                NimbuleMood.NIGHT -> mixToward(primary, 0xFF0A0C12.toInt(), 0.86f)
-            }
-            Tones(
-                mood = mood,
-                glass = withAlpha(glassBase, moodAlpha(mood, light = false)),
-                glassBorder = 0x2EFFFFFF,
-                weatherGlass = withAlpha(mixToward(secondary, 0xFF1A2420.toInt(), 0.55f), 0xE6),
-                ink = 0xFFF8FAFC.toInt(),
-                inkMuted = 0xB3E5E7EB.toInt(),
-                bareInk = 0xFF15202B.toInt(),
-                bareInkMuted = 0xCC3D4F63.toInt(),
-                lightWallpaper = true,
-                accent = accentForPart(part, secondary),
-                onAccent = 0xFF0B1F14.toInt(),
-                accentSoft = softAccentPill(tertiary),
-                clockFace = withAlpha(mixToward(primary, 0xFF1A2E22.toInt(), 0.55f), 0xF5),
-                clockHand = accentForPart(part, secondary),
-                clockHandAlt = accentForPart(part, tertiary),
-                onClock = 0xFFF4FBF6.toInt(),
-                darkText = true,
-                glance = glanceTokens(
-                    primary,
-                    secondary,
-                    withAlpha(glassBase, moodAlpha(mood, light = false)),
-                    0x2EFFFFFF,
-                ),
-            )
-        } else {
-            // Dark wallpaper → denser glass at night, cool accents
-            val glassMix = when (mood) {
-                NimbuleMood.DAY -> 0.58f
-                NimbuleMood.EVENING -> 0.70f
-                NimbuleMood.NIGHT -> 0.84f
-            }
-            val glassTint = when (mood) {
-                NimbuleMood.EVENING -> 0xFF0C1218.toInt()
-                NimbuleMood.NIGHT -> 0xFF080A14.toInt()
-                else -> 0xFF0C1018.toInt()
-            }
-            Tones(
-                mood = mood,
-                glass = withAlpha(mixToward(primary, glassTint, glassMix), moodAlpha(mood, light = false)),
-                glassBorder = 0x2EFFFFFF,
-                weatherGlass = withAlpha(mixToward(primary, glassTint, 0.72f), 0xD0),
-                ink = 0xFFF8FAFC.toInt(),
-                inkMuted = 0xB3E5E7EB.toInt(),
-                bareInk = 0xFFF8FAFC.toInt(),
-                bareInkMuted = 0xCCE5E7EB.toInt(),
-                lightWallpaper = false,
-                accent = accentForPart(part, accent),
-                onAccent = 0xFFF8FAFC.toInt(),
-                accentSoft = softAccentPill(tertiary),
-                clockFace = withAlpha(mixToward(primary, 0xFF0C1210.toInt(), 0.45f), 0xE8),
-                clockHand = withAlpha(accentForPart(part, accent), 0xCC),
-                clockHandAlt = withAlpha(accentForPart(part, accentAlt), 0xBB),
-                onClock = 0xE6F8FAFC.toInt(),
-                darkText = false,
-                glance = glanceTokens(
-                    primary,
-                    secondary,
-                    withAlpha(mixToward(primary, glassTint, glassMix), moodAlpha(mood, light = false)),
-                    0x2EFFFFFF,
-                ),
-            )
-        }
-    }
-
-    /** At a Glance — theme glass pill + wallpaper-colored weather chip. */
-    private fun glanceTokens(primary: Int, secondary: Int, pill: Int, border: Int): GlanceTokens {
-        val chipBase = mixToward(secondary, primary, 0.4f)
-        var chip = mixToward(chipBase, 0xFF121820.toInt(), 0.42f)
-        if (luminance(chip) > 0.40f) {
-            chip = mixToward(chip, 0xFF0A1018.toInt(), 0.45f)
-        }
-        return GlanceTokens(
-            pill = pill,
-            pillBorder = border,
-            chip = chip,
-            ink = 0xFFF8FAFC.toInt(),
-            inkMuted = 0xB3E5E7EB.toInt(),
-            onChip = 0xFFF8F4F0.toInt(),
-        )
-    }
-    private fun accentForPart(part: DayPart, baseAccent: Int): Int = when (part) {
-        DayPart.MORNING -> mixToward(baseAccent, 0xFFA7F3D0.toInt(), 0.35f)
-        DayPart.AFTERNOON -> mixToward(baseAccent, 0xFF93C5FD.toInt(), 0.30f)
-        DayPart.EVENING -> mixToward(baseAccent, 0xFFFCD34D.toInt(), 0.28f)
-        DayPart.NIGHT -> mixToward(baseAccent, 0xFFC4B5FD.toInt(), 0.32f)
-    }
-
-    private fun defaults(mood: NimbuleMood, part: DayPart): Tones {
-        val light = mood == NimbuleMood.DAY
-        return Tones(
-        mood = mood,
-        glass = 0xC616101F.toInt(),
-        glassBorder = 0x2EFFFFFF,
-        weatherGlass = 0xD01A1428.toInt(),
-        ink = 0xFFF8FAFC.toInt(),
-        inkMuted = 0xB3E5E7EB.toInt(),
-        bareInk = if (light) 0xFF15202B.toInt() else 0xFFF8FAFC.toInt(),
-        bareInkMuted = if (light) 0xCC3D4F63.toInt() else 0xCCE5E7EB.toInt(),
-        lightWallpaper = light,
-        accent = accentForPart(part, 0xFFA7F3D0.toInt()),
-        onAccent = 0xFFF8FAFC.toInt(),
-        accentSoft = 0xFFB8F06E.toInt(),
-        clockFace = 0xE814241C.toInt(),
-        clockHand = 0xCCBBF7D0.toInt(),
-        clockHandAlt = 0xBBE9D5FF.toInt(),
-        onClock = 0xE6F8FAFC.toInt(),
-        darkText = light,
-        glance = glanceTokens(0xFF7A3B32.toInt(), 0xFFC4785A.toInt(), 0xC61C1410.toInt(), 0x2EFFFFFF.toInt()),
-    )
-    }
-
-    private fun moodAlpha(mood: NimbuleMood, light: Boolean): Int = when {
-        light && mood == NimbuleMood.DAY -> 0xD0
-        light -> 0xC4
-        mood == NimbuleMood.NIGHT -> 0xD0
-        mood == NimbuleMood.EVENING -> 0xC6
-        else -> 0xB8
-    }
-
     fun composeAccent(tones: Tones) = Color(tones.accent)
 
-    private fun luminance(argb: Int): Float {
-        val r = AndroidColor.red(argb) / 255f
-        val g = AndroidColor.green(argb) / 255f
-        val b = AndroidColor.blue(argb) / 255f
+    fun luminance(argb: Int): Float {
+        val r = ((argb shr 16) and 0xFF) / 255f
+        val g = ((argb shr 8) and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
         return 0.2126f * r + 0.7152f * g + 0.0722f * b
     }
 
-    private fun withAlpha(argb: Int, alpha: Int): Int =
-        (argb and 0x00FFFFFF) or ((alpha and 0xFF) shl 24)
+    internal fun contrastRatio(fg: Int, bg: Int): Float {
+        val l1 = luminance(fg) + 0.05f
+        val l2 = luminance(bg) + 0.05f
+        return if (l1 > l2) l1 / l2 else l2 / l1
+    }
+
+    private fun desaturate(argb: Int, amount: Float): Int {
+        val r = (argb shr 16) and 0xFF
+        val g = (argb shr 8) and 0xFF
+        val b = argb and 0xFF
+        val gray = (0.2126f * r + 0.7152f * g + 0.0722f * b).toInt()
+        return mixRgb(r, g, b, gray, gray, gray, amount)
+    }
 
     private fun mixToward(from: Int, toward: Int, towardWeight: Float): Int {
         fun ch(c: Int, shift: Int) = (c shr shift) and 0xFF
-        fun mix(a: Int, b: Int) = (a * (1f - towardWeight) + b * towardWeight).toInt().coerceIn(0, 255)
-        return AndroidColor.rgb(
-            mix(ch(from, 16), ch(toward, 16)),
-            mix(ch(from, 8), ch(toward, 8)),
-            mix(ch(from, 0), ch(toward, 0)),
+        return mixRgb(
+            ch(from, 16), ch(from, 8), ch(from, 0),
+            ch(toward, 16), ch(toward, 8), ch(toward, 0),
+            towardWeight,
         )
     }
 
-    private fun brighten(argb: Int): Int {
-        val r = AndroidColor.red(argb)
-        val g = AndroidColor.green(argb)
-        val b = AndroidColor.blue(argb)
-        fun up(c: Int) = (c + (255 - c) * 0.55f).toInt().coerceIn(0, 255)
-        return AndroidColor.rgb(up(r), up(g), up(b))
+    private fun mixRgb(
+        r1: Int, g1: Int, b1: Int,
+        r2: Int, g2: Int, b2: Int,
+        t: Float,
+    ): Int {
+        fun mix(a: Int, b: Int) = (a * (1f - t) + b * t).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (mix(r1, r2) shl 16) or (mix(g1, g2) shl 8) or mix(b1, b2)
     }
 
-    private fun softAccentPill(argb: Int): Int {
-        val g = AndroidColor.green(argb).coerceAtLeast(160)
-        val r = (AndroidColor.red(argb) * 0.4f + 140).toInt().coerceIn(0, 255)
-        val b = (AndroidColor.blue(argb) * 0.25f + 40).toInt().coerceIn(0, 255)
-        return AndroidColor.rgb(r, g.coerceIn(180, 255), b)
-    }
+    private fun lerp(a: Int, b: Int, t: Float): Int =
+        (a + (b - a) * t).toInt().coerceIn(0, 255)
+
+    private fun withAlpha(argb: Int, alpha: Int): Int =
+        (argb and 0x00FFFFFF) or ((alpha and 0xFF) shl 24)
 }

@@ -33,11 +33,17 @@ object WidgetSurfaceFactory {
         }
         canvas.drawRoundRect(rect, cornerPx, cornerPx, base)
 
-        // Soft vertical frost (brighter top → denser bottom)
+        val lightFill = app.nimbule.ui.WallpaperTone.luminance(fillArgb) > 0.50f
+
+        // Soft vertical frost — light glass stays airy, dark glass densifies at the bottom
         val frost = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, height.toFloat(),
-                intArrayOf(0x33FFFFFF, 0x12FFFFFF, 0x22000000),
+                if (lightFill) {
+                    intArrayOf(0x28FFFFFF, 0x14FFFFFF, 0x0A000000)
+                } else {
+                    intArrayOf(0x33FFFFFF, 0x12FFFFFF, 0x22000000)
+                },
                 floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP,
             )
@@ -46,11 +52,16 @@ object WidgetSurfaceFactory {
 
         // Extra opacity behind title/body so wallpaper can't wash out glyphs
         if (textScrim) {
+            val fillRgb = fillArgb and 0x00FFFFFF
             val scrimW = width * 0.72f
             val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     0f, 0f, scrimW, 0f,
-                    intArrayOf(0x660A0614, 0x330A0614, 0x00000000),
+                    if (lightFill) {
+                        intArrayOf((0x4D shl 24) or fillRgb, (0x1A shl 24) or fillRgb, 0x00000000)
+                    } else {
+                        intArrayOf(0x66081018, 0x33081018, 0x00000000)
+                    },
                     floatArrayOf(0f, 0.55f, 1f),
                     Shader.TileMode.CLAMP,
                 )

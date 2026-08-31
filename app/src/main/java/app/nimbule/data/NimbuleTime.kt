@@ -13,11 +13,15 @@ object NimbuleTime {
     val IST: TimeZone = TimeZone.getTimeZone("Asia/Kolkata")
     val locale: Locale = Locale.forLanguageTag("en-IN")
 
+    /** Preview-only hour for theme demos. Null = real IST clock. */
+    @Volatile
+    var demoHour24: Int? = null
+
     fun calendar(epochMs: Long = System.currentTimeMillis()): Calendar =
         Calendar.getInstance(IST).apply { timeInMillis = epochMs }
 
     fun hour24(epochMs: Long = System.currentTimeMillis()): Int =
-        calendar(epochMs).get(Calendar.HOUR_OF_DAY)
+        demoHour24 ?: calendar(epochMs).get(Calendar.HOUR_OF_DAY)
 
     fun format(pattern: String, epochMs: Long): String =
         SimpleDateFormat(pattern, locale).apply { timeZone = IST }.format(Date(epochMs))

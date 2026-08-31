@@ -1,8 +1,12 @@
 package app.nimbule
 
 import android.app.Application
+import android.app.WallpaperManager
+import android.os.Handler
+import android.os.Looper
 import app.nimbule.data.MusicPublisher
 import app.nimbule.widgets.WallpaperDayPartScheduler
+import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.workers.CalendarRefreshWorker
 import app.nimbule.workers.WeatherRefreshWorker
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +19,10 @@ class NimbuleApp : Application() {
         super.onCreate()
         WeatherRefreshWorker.enqueue(this)
         CalendarRefreshWorker.enqueue(this)
+        WallpaperManager.getInstance(this).addOnColorsChangedListener(
+            { _, _ -> WidgetRefresh.all(this@NimbuleApp) },
+            Handler(Looper.getMainLooper()),
+        )
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             MusicPublisher.pushNow(this@NimbuleApp, force = true)
             WallpaperDayPartScheduler.runNow(this@NimbuleApp, force = true)

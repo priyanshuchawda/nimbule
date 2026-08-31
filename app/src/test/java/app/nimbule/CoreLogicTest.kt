@@ -20,8 +20,11 @@ import app.nimbule.data.MusicSessionReader
 import app.nimbule.data.NimbuleTime
 import app.nimbule.ui.DayPart
 import app.nimbule.ui.DayPartResolver
+import app.nimbule.ui.NimbuleMood
 import app.nimbule.ui.NimbuleWallpaper
 import app.nimbule.ui.WallpaperFamily
+import app.nimbule.ui.WallpaperRecipe
+import app.nimbule.ui.WallpaperTone
 import app.nimbule.data.OpenMeteoParser
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherSnapshot
@@ -600,10 +603,44 @@ class DayPartResolverTest {
     @Test
     fun morningAfternoonEveningNight() {
         assertThat(DayPartResolver.fromHour(8)).isEqualTo(DayPart.MORNING)
-        assertThat(DayPartResolver.fromHour(14)).isEqualTo(DayPart.AFTERNOON)
-        assertThat(DayPartResolver.fromHour(19)).isEqualTo(DayPart.EVENING)
+        assertThat(DayPartResolver.fromHour(11)).isEqualTo(DayPart.DAY)
+        assertThat(DayPartResolver.fromHour(14)).isEqualTo(DayPart.DAY)
+        assertThat(DayPartResolver.fromHour(15)).isEqualTo(DayPart.AFTERNOON)
+        assertThat(DayPartResolver.fromHour(17)).isEqualTo(DayPart.EVENING)
+        assertThat(DayPartResolver.fromHour(19)).isEqualTo(DayPart.SUNSET)
         assertThat(DayPartResolver.fromHour(23)).isEqualTo(DayPart.NIGHT)
+        assertThat(DayPartResolver.fromHour(0)).isEqualTo(DayPart.NIGHT)
         assertThat(DayPartResolver.fromHour(3)).isEqualTo(DayPart.NIGHT)
+    }
+
+    @Test
+    fun paleWallpaperGetsLightGlassAndDarkInk() {
+        val snow = WallpaperTone.fromSample(0.81f, 0xFFCDCED3.toInt(), 0.04f)
+        assertThat(snow.darkText).isTrue()
+        assertThat(snow.ink).isEqualTo(0xFF202329.toInt())
+        assertThat(WallpaperTone.luminance(snow.glass)).isGreaterThan(0.70f)
+        assertThat(WallpaperTone.contrastRatio(snow.ink, snow.glass or 0xFF000000.toInt()))
+            .isGreaterThan(4.5f)
+    }
+
+    @Test
+    fun darkWallpaperGetsDarkGlassAndLightInk() {
+        val night = WallpaperTone.fromSample(0.36f, 0xFF5D5D5F.toInt(), 0.04f)
+        assertThat(night.darkText).isFalse()
+        assertThat(WallpaperTone.luminance(night.glass)).isLessThan(0.25f)
+    }
+
+    @Test
+    fun familyIgnoresTimeOfDay() {
+        val eveningSnow = WallpaperTone.fromSample(
+            0.81f, 0xFFCDCED3.toInt(), 0.04f, NimbuleMood.EVENING,
+        )
+        val morningSnow = WallpaperTone.fromSample(
+            0.81f, 0xFFCDCED3.toInt(), 0.04f, NimbuleMood.DAY,
+        )
+        assertThat(eveningSnow.darkText).isTrue()
+        assertThat(morningSnow.darkText).isTrue()
+        assertThat(eveningSnow.ink).isEqualTo(morningSnow.ink)
     }
 
     @Test
@@ -612,10 +649,63 @@ class DayPartResolverTest {
             val id = WallpaperFamily.HYBRID.wallpaperIdFor(part)
             assertThat(NimbuleWallpaper.byId(id)).isNotNull()
         }
-        assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.AFTERNOON))
+        assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.DAY))
             .isEqualTo("pixel_la_mer")
+        assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.AFTERNOON))
+            .isEqualTo("exp_jade")
         assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.EVENING))
-            .isEqualTo("pixel_soft")
+            .isEqualTo("pixel_moth_orchid_dark")
+        assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.SUNSET))
+            .isEqualTo("exp_sunset")
+        assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.NIGHT))
+            .isEqualTo("pixel_navy_night")
+    }
+
+    @Test
+    fun hybridRecipesMatchJudgedPalettes() {
+        val orchid = WallpaperTone.fromRecipe(WallpaperRecipe.orchid)
+        assertThat(orchid.darkText).isFalse()
+        assertThat(orchid.clockFace and 0x00FFFFFF).isEqualTo(0x003D2E38)
+        assertThat(orchid.clockHand).isEqualTo(0xFFE8B7D4.toInt())
+        assertThat(orchid.onClock).isEqualTo(0xFFF3E8EE.toInt())
+
+        val sea = WallpaperTone.fromRecipe(WallpaperRecipe.laMer)
+        assertThat(sea.darkText).isFalse()
+        assertThat(sea.clockFace and 0x00FFFFFF).isEqualTo(0x0017343C)
+        assertThat(sea.clockHand).isEqualTo(0xFF6FDBD0.toInt())
+
+        val night = WallpaperTone.fromRecipe(WallpaperRecipe.orchidDark)
+        assertThat(night.darkText).isFalse()
+        assertThat((night.clockFace ushr 24) and 0xFF).isLessThan(220)
+
+        val navy = WallpaperTone.fromRecipe(WallpaperRecipe.navyNight)
+        assertThat(navy.clockFace and 0x00FFFFFF).isEqualTo(0x001C2232)
+        val jade = WallpaperTone.fromRecipe(WallpaperRecipe.jade)
+        assertThat(jade.darkText).isFalse()
+        assertThat(jade.clockHand).isEqualTo(0xFFC5E84D.toInt())
+    }
+
+    @Test
+    fun peonyLightStaysLightEvenIfWallpaperIsBusy() {
+        val tones = WallpaperTone.fromRecipe(WallpaperRecipe.peonyLight)
+        assertThat(tones.darkText).isTrue()
+        assertThat(tones.clockFace and 0x00FFFFFF).isEqualTo(0x00EEE9EC)
+    }
+
+    @Test
+    fun hybridCycleIsTheLivingSequence() {
+        val hybrid = DayPart.entries.map { WallpaperFamily.HYBRID.wallpaperIdFor(it) }.toSet()
+        assertThat(hybrid).doesNotContain("pixel_soft")
+        assertThat(hybrid).doesNotContain("pixel_landscape_night")
+        assertThat(hybrid).doesNotContain("exp_peony")
+        assertThat(hybrid).containsExactly(
+            "pixel_moth_orchid",
+            "pixel_la_mer",
+            "exp_jade",
+            "pixel_moth_orchid_dark",
+            "exp_sunset",
+            "pixel_navy_night",
+        )
     }
 }
 

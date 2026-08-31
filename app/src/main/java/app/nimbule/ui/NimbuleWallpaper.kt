@@ -20,7 +20,7 @@ object NimbuleWallpaper {
     val pack: List<WallpaperOption> = listOf(
         // —— Morning / light botanical ——
         WallpaperOption(
-            "pixel_moth_orchid", "Moth Orchid", "Morning · pale bloom · mint glass",
+            "pixel_moth_orchid", "Moth Orchid", "Morning · pale bloom · mauve glass",
             "wallpapers/pixel_moth_orchid.jpg", DayPart.MORNING,
         ),
         WallpaperOption(
@@ -41,8 +41,8 @@ object NimbuleWallpaper {
             "wallpapers/pixel_cattleya.jpg", DayPart.AFTERNOON,
         ),
         WallpaperOption(
-            "pixel_la_mer", "La Mer", "Afternoon · sea air · slate glass",
-            "wallpapers/pixel_la_mer.jpg", DayPart.AFTERNOON,
+            "pixel_la_mer", "La Mer", "Day · sea air · teal glass",
+            "wallpapers/pixel_la_mer.jpg", DayPart.DAY,
         ),
         WallpaperOption("pixel_soft", "Soft", "Landscape · cinematic calm", "wallpapers/pixel_soft.jpg"),
         // —— Evening ——
@@ -60,8 +60,8 @@ object NimbuleWallpaper {
         ),
         // —— Night / dark ——
         WallpaperOption(
-            "pixel_moth_orchid_dark", "Moth Orchid (Night)", "Night · same flower · ink cool",
-            "wallpapers/pixel_moth_orchid_dark.jpg", DayPart.NIGHT, isDark = true,
+            "pixel_moth_orchid_dark", "Moth Orchid (Night)", "Evening · violet bloom",
+            "wallpapers/pixel_moth_orchid_dark.jpg", DayPart.EVENING, isDark = true,
         ),
         WallpaperOption(
             "pixel_hellebores_dark", "Hellebores (Night)", "Night botanical · deep shadow",
@@ -103,20 +103,49 @@ object NimbuleWallpaper {
         WallpaperOption("pixel_dunes", "Indigo Dunes", "Purple sky · warm dunes", "wallpapers/pixel_dunes.jpg"),
         WallpaperOption("pixel_motif", "Pieces of G", "Motif · empty sides", "wallpapers/pixel_motif.jpg"),
         WallpaperOption("pixel_chlorophyll", "Chlorophyll", "Deep botanical green", "wallpapers/pixel_chlorophyll.jpg"),
+        WallpaperOption(
+            "exp_jade", "Jade", "Afternoon · forest glass · lime hands",
+            "wallpapers/exp_jade.jpg", DayPart.AFTERNOON,
+        ),
+        WallpaperOption(
+            "exp_sunset", "Molokai Sunset", "Golden hour · warm charcoal glass",
+            "wallpapers/exp_sunset.jpg", DayPart.SUNSET, isDark = true,
+        ),
+        WallpaperOption(
+            "pixel_navy_night", "Navy Night", "Night · navy + muted violet",
+            "wallpapers/pixel_navy_night.jpg", DayPart.NIGHT, isDark = true,
+        ),
+        // —— Off-cycle extras ——
+        WallpaperOption("exp_sage", "Sage", "Experiment · muted green-gray", "wallpapers/exp_sage.jpg"),
+        WallpaperOption("exp_peony", "Peony", "Occasional colorful state", "wallpapers/exp_peony.jpg"),
+        WallpaperOption("exp_peony_light", "Peony Light", "Experiment · pale pink-gray", "wallpapers/exp_peony_light.jpg"),
+        WallpaperOption("exp_night", "Night Dunes", "Off-cycle grey landscape", "wallpapers/exp_night.jpg"),
     )
 
     fun byId(id: String): WallpaperOption? = pack.firstOrNull { it.id == id }
 
     fun apply(context: Context, option: WallpaperOption): Boolean =
-        applyAsset(context, option.assetPath)
+        applyAsset(context, option.assetPath, option.id)
 
-    fun applyAsset(context: Context, assetPath: String): Boolean {
+    fun applyAsset(context: Context, assetPath: String, wallpaperId: String? = null): Boolean {
         return try {
             context.assets.open(assetPath).use { stream ->
                 val bmp = BitmapFactory.decodeStream(stream) ?: return false
+                WallpaperProbe.remember(bmp, context, wallpaperId)
                 android.app.WallpaperManager.getInstance(context).setBitmap(bmp)
                 true
             }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun applyFile(context: Context, path: String): Boolean {
+        return try {
+            val bmp = BitmapFactory.decodeFile(path) ?: return false
+            WallpaperProbe.remember(bmp, context)
+            android.app.WallpaperManager.getInstance(context).setBitmap(bmp)
+            true
         } catch (_: Exception) {
             false
         }

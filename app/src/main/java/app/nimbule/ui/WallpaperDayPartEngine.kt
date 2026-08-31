@@ -41,17 +41,17 @@ object WallpaperDayPartEngine {
         }
     }
 
-    suspend fun applyPartNow(context: Context, part: DayPart): Boolean {
+    suspend fun applyPartNow(context: Context, part: DayPart): Boolean = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val family = WallpaperScheduleStore(app).family()
-        val option = NimbuleWallpaper.byId(family.wallpaperIdFor(part)) ?: return false
+        val option = NimbuleWallpaper.byId(family.wallpaperIdFor(part)) ?: return@withContext false
         val ok = NimbuleWallpaper.apply(app, option)
         if (ok) {
             WallpaperScheduleStore(app).markApplied(part)
             WidgetRefresh.all(app)
             WallpaperDayPartScheduler.schedule(app)
         }
-        return ok
+        ok
     }
 
     sealed class ApplyResult {

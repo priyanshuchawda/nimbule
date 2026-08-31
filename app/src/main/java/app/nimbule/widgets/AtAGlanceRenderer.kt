@@ -95,10 +95,15 @@ object AtAGlanceRenderer {
         canvas.drawRoundRect(stadium, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = glance.pill
         })
+        val lightPill = WallpaperTone.luminance(glance.pill) > 0.50f
         canvas.drawRoundRect(stadium, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                intArrayOf(0x33FFFFFF, 0x12FFFFFF, 0x22000000),
+                if (lightPill) {
+                    intArrayOf(0x28FFFFFF, 0x14FFFFFF, 0x0A000000)
+                } else {
+                    intArrayOf(0x33FFFFFF, 0x12FFFFFF, 0x22000000)
+                },
                 floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP,
             )

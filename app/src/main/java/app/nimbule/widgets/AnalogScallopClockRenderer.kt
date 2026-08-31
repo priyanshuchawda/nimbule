@@ -19,6 +19,7 @@ object AnalogScallopClockRenderer {
 
     data class ClockColors(
         val face: Int,
+        val ring: Int,
         val hourHand: Int,
         val minuteHand: Int,
         val accent: Int,
@@ -27,13 +28,12 @@ object AnalogScallopClockRenderer {
 
     fun resolveColors(context: Context): ClockColors {
         val tones = app.nimbule.ui.WallpaperTone.resolve(context)
-        fun solid(c: Int) = (c and 0x00FFFFFF) or 0xFF000000.toInt()
-        // Keep hand alpha so they blend into wallpaper a bit
         return ClockColors(
-            face = solid(tones.clockFace),
+            face = tones.clockFace,
+            ring = tones.clockRing,
             hourHand = tones.clockHandAlt,
             minuteHand = tones.clockHand,
-            accent = solid(tones.accent),
+            accent = tones.accent,
             date = tones.onClock,
         )
     }
@@ -52,17 +52,25 @@ object AnalogScallopClockRenderer {
         val cy = sizePx / 2f
         val outer = sizePx * 0.48f
 
+        val scallop = scallopPath(cx, cy, outer, petals = 12, depth = 0.11f)
         val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = colors.face
         }
-        canvas.drawPath(scallopPath(cx, cy, outer, petals = 12, depth = 0.11f), facePaint)
+        canvas.drawPath(scallop, facePaint)
+
+        val ringStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.010f
+            color = colors.ring
+        }
+        canvas.drawPath(scallop, ringStroke)
 
         // Subtle inner shade ring
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = sizePx * 0.012f
-            color = withAlpha(colors.hourHand, 28)
+            color = withAlpha(colors.ring, 70)
         }
         canvas.drawCircle(cx, cy, outer * 0.72f, ringPaint)
 
