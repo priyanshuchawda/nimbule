@@ -93,10 +93,9 @@ internal fun glanceTapIntent(context: Context, kind: GlancePageKind): Intent {
             return wa
         }
     }
-    return Intent(Intent.ACTION_VIEW).apply {
-        data = CalendarContract.CONTENT_URI
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-    }
+    val calendar = context.packageManager.getLaunchIntentForPackage("com.google.android.calendar")
+        ?: Intent(Intent.ACTION_VIEW).apply { data = CalendarContract.CONTENT_URI }
+    return calendar.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
 }
 
 class NowWidgetReceiver : GlanceAppWidgetReceiver() {

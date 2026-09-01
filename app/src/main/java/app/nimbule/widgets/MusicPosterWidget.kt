@@ -15,6 +15,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -139,6 +140,7 @@ class MusicPosterWidget : GlanceAppWidget() {
                     outputChip = outputChip,
                     showControl = musicMode,
                     idle = isIdle,
+                    tapIntent = if (isIdle) auxioIntent(context) else null,
                 )
             }
         }
@@ -154,6 +156,7 @@ private fun MusicPosterSurface(
     outputChip: android.graphics.Bitmap?,
     showControl: Boolean,
     idle: Boolean,
+    tapIntent: Intent?,
 ) {
     Box(
         modifier = GlanceModifier
@@ -165,7 +168,10 @@ private fun MusicPosterSurface(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .cornerRadius(26.dp)
-                .background(ImageProvider(background)),
+                .background(ImageProvider(background))
+                .let { modifier ->
+                    tapIntent?.let { modifier.clickable(actionStartActivity(it)) } ?: modifier
+                },
         ) {
             Box(
                 modifier = GlanceModifier
@@ -251,6 +257,11 @@ private fun MusicPosterSurface(
             }
         }
     }
+}
+
+private fun auxioIntent(context: Context): Intent = Intent(Intent.ACTION_MAIN).apply {
+    setClassName("org.oxycblt.auxio", "org.oxycblt.auxio.MainActivity")
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }
 
 class MusicPosterReceiver : GlanceAppWidgetReceiver() {

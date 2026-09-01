@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -13,10 +14,14 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
+import androidx.glance.action.clickable
+import androidx.glance.LocalContext
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.size
+import androidx.glance.layout.Box
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,11 +43,39 @@ class ScallopClockWidget : GlanceAppWidget() {
 
 @Composable
 private fun ScallopClockContent(bitmap: android.graphics.Bitmap) {
-    Image(
-        provider = ImageProvider(bitmap),
-        contentDescription = "Scallop analog clock",
-        modifier = GlanceModifier.size(140.dp).fillMaxSize(),
+    val clockIntent = clockAppIntent(LocalContext.current)
+    val imageModifier = GlanceModifier
+        .size(140.dp)
+        .fillMaxSize()
+        .clickable(actionStartActivity(clockIntent))
+
+    Box(modifier = imageModifier) {
+        Image(
+            provider = ImageProvider(bitmap),
+            contentDescription = "Scallop analog clock",
+            modifier = GlanceModifier.fillMaxSize(),
+        )
+    }
+}
+
+private fun clockAppIntent(context: Context): Intent {
+    val packageManager = context.packageManager
+    val knownClockPackages = listOf(
+        "com.google.android.deskclock",
+        "com.android.deskclock",
     )
+
+    val launchIntent = knownClockPackages
+        .asSequence()
+        .mapNotNull(packageManager::getLaunchIntentForPackage)
+        .firstOrNull()
+
+    return (launchIntent ?: Intent(Intent.ACTION_MAIN).setClassName(
+        "com.android.deskclock",
+        "com.android.deskclock.DeskClockTabActivity",
+    )).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
 }
 
 class ScallopClockReceiver : GlanceAppWidgetReceiver() {
@@ -61,6 +94,13 @@ class ScallopClockReceiver : GlanceAppWidgetReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
+            Intent.ACTION_SCREEN_OFF -> ClockTicker.cancel(context)
+            Intent.ACTION_SCREEN_ON -> {
+                ClockTicker.scope.launch {
+                    ScallopClockWidget().updateAll(context.applicationContext)
+                }
+                ClockTicker.schedule(context)
+            }
             ClockTicker.ACTION_TICK,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
@@ -80,9 +120,10 @@ object ClockTicker {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     fun schedule(context: Context) {
+        if (!isScreenInteractive(context)) return
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val cal = app.nimbule.data.NimbuleTime.calendar().apply {
-            add(Calendar.MINUTE, 1)
+            add(Calendar.MINUTE, 5)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
@@ -102,4 +143,7 @@ object ClockTicker {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
+
+    private fun isScreenInteractive(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java)?.isInteractive == true
 }

@@ -19,6 +19,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -173,7 +174,12 @@ class MusicCardWidget : GlanceAppWidget() {
                         widthKind = widthKind,
                         palette = palette,
                     )
-                    else -> AsymmetricGlass(bg, height = 72.dp, widthKind = widthKind) {
+                    else -> AsymmetricGlass(
+                        background = bg,
+                        height = 72.dp,
+                        widthKind = widthKind,
+                        tapIntent = auxioIntent(context),
+                    ) {
                         Column(
                             modifier = GlanceModifier.fillMaxSize(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -301,6 +307,7 @@ private fun AsymmetricGlass(
     background: Bitmap,
     height: androidx.compose.ui.unit.Dp,
     widthKind: ContextWidth,
+    tapIntent: Intent? = null,
     horizontalPad: androidx.compose.ui.unit.Dp = 12.dp,
     corner: androidx.compose.ui.unit.Dp = ContextLayout.corner(),
     content: @Composable () -> Unit,
@@ -314,7 +321,10 @@ private fun AsymmetricGlass(
                 end = ContextLayout.endPad(widthKind),
                 top = 2.dp,
                 bottom = 2.dp,
-            ),
+            )
+            .let { modifier ->
+                tapIntent?.let { modifier.clickable(actionStartActivity(it)) } ?: modifier
+            },
     ) {
         Box(
             modifier = GlanceModifier
@@ -326,6 +336,11 @@ private fun AsymmetricGlass(
             content()
         }
     }
+}
+
+private fun auxioIntent(context: Context): Intent = Intent(Intent.ACTION_MAIN).apply {
+    setClassName("org.oxycblt.auxio", "org.oxycblt.auxio.MainActivity")
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }
 
 class MusicCardReceiver : GlanceAppWidgetReceiver() {
