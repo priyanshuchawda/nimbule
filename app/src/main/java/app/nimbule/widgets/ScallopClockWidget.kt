@@ -26,7 +26,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
 class ScallopClockWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -122,12 +121,8 @@ object ClockTicker {
     fun schedule(context: Context) {
         if (!isScreenInteractive(context)) return
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val cal = app.nimbule.data.NimbuleTime.calendar().apply {
-            add(Calendar.MINUTE, 5)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pending(context))
+        // RTC (not WAKEUP): fire at the next minute only while the phone is already awake.
+        am.set(AlarmManager.RTC, app.nimbule.data.NimbuleTime.nextMinuteEpochMs(), pending(context))
     }
 
     fun cancel(context: Context) {

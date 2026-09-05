@@ -755,6 +755,31 @@ class NimbuleTimeTest {
         assertThat(NimbuleTime.clockDateLabel(epoch)).isEqualTo("Mon 15")
         assertThat(NimbuleTime.clockDayLine(epoch)).isEqualTo("MON · 15 JAN")
     }
+
+    @Test
+    fun nextMinuteSnapsToFollowingBoundary() {
+        val midMinute = NimbuleTime.calendar().apply {
+            set(2024, Calendar.JANUARY, 15, 17, 30, 40)
+            set(Calendar.MILLISECOND, 250)
+        }.timeInMillis
+        val next = NimbuleTime.calendar(NimbuleTime.nextMinuteEpochMs(midMinute))
+        assertThat(next.get(Calendar.HOUR_OF_DAY)).isEqualTo(17)
+        assertThat(next.get(Calendar.MINUTE)).isEqualTo(31)
+        assertThat(next.get(Calendar.SECOND)).isEqualTo(0)
+        assertThat(next.get(Calendar.MILLISECOND)).isEqualTo(0)
+    }
+
+    @Test
+    fun nextMinuteRollsOverMidnight() {
+        val late = NimbuleTime.calendar().apply {
+            set(2024, Calendar.JANUARY, 15, 23, 59, 30)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val next = NimbuleTime.calendar(NimbuleTime.nextMinuteEpochMs(late))
+        assertThat(next.get(Calendar.DAY_OF_MONTH)).isEqualTo(16)
+        assertThat(next.get(Calendar.HOUR_OF_DAY)).isEqualTo(0)
+        assertThat(next.get(Calendar.MINUTE)).isEqualTo(0)
+    }
 }
 
 class AlbumArtPaletteTest {

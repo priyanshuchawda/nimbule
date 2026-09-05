@@ -20,6 +20,14 @@ object NimbuleTime {
     fun calendar(epochMs: Long = System.currentTimeMillis()): Calendar =
         Calendar.getInstance(IST).apply { timeInMillis = epochMs }
 
+    /** Next IST minute boundary — used to redraw the analog face without waking the device. */
+    fun nextMinuteEpochMs(epochMs: Long = System.currentTimeMillis()): Long =
+        calendar(epochMs).apply {
+            add(Calendar.MINUTE, 1)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
     /** Reinterprets the same instant in IST, regardless of the source calendar's time zone. */
     fun istCalendar(calendar: Calendar): Calendar = calendar(calendar.timeInMillis)
 
