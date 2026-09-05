@@ -6,7 +6,7 @@ package app.nimbule.ui
 enum class WallpaperFamily(val label: String, val blurb: String) {
     HYBRID(
         "Hybrid",
-        "Orchid → sea → jade → violet → sunset → navy night.",
+        "Orchid → sea → jade → violet → sunset → navy → silent ink.",
     ),
     BOTANICAL(
         "Botanical",
@@ -26,6 +26,7 @@ enum class WallpaperFamily(val label: String, val blurb: String) {
             DayPart.EVENING -> "pixel_moth_orchid_dark"
             DayPart.SUNSET -> "exp_sunset"
             DayPart.NIGHT -> "pixel_navy_night"
+            DayPart.SILENT -> "pixel_ink"
         }
         BOTANICAL -> when (part) {
             DayPart.MORNING -> "pixel_hellebores"
@@ -34,6 +35,7 @@ enum class WallpaperFamily(val label: String, val blurb: String) {
             DayPart.EVENING -> "pixel_protea"
             DayPart.SUNSET -> "pixel_protea_dark"
             DayPart.NIGHT -> "pixel_hellebores_dark"
+            DayPart.SILENT -> "pixel_ink"
         }
         LANDSCAPE -> when (part) {
             DayPart.MORNING -> "pixel_landscape_sun"
@@ -42,6 +44,7 @@ enum class WallpaperFamily(val label: String, val blurb: String) {
             DayPart.EVENING -> "pixel_dim"
             DayPart.SUNSET -> "pixel_dunes"
             DayPart.NIGHT -> "pixel_shadows"
+            DayPart.SILENT -> "pixel_ink"
         }
     }
 }

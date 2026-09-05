@@ -139,6 +139,9 @@ private fun SettingsHome() {
     var hasBluetooth by remember {
         mutableStateOf(AudioDeviceReader.hasBtConnect(context))
     }
+    var hasPhotos by remember {
+        mutableStateOf(app.nimbule.data.LatestPhotoReader.hasPermission(context))
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
@@ -156,6 +159,12 @@ private fun SettingsHome() {
     ) { granted ->
         hasBluetooth = granted || AudioDeviceReader.hasBtConnect(context)
         if (granted) WidgetRefresh.all(context)
+    }
+    val photosPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasPhotos = granted || app.nimbule.data.LatestPhotoReader.hasPermission(context)
+        if (hasPhotos) WidgetRefresh.all(context)
     }
 
     Column(
@@ -301,6 +310,60 @@ private fun SettingsHome() {
                         Text("Refresh calendar now")
                     }
                 }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (hasPhotos) "Photos allowed — Polaroid shows the last Camera shot."
+                    else "Allow photos so Polaroid can show your last Camera shot.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!hasPhotos) {
+                    Button(
+                        onClick = {
+                            photosPermissionLauncher.launch(
+                                app.nimbule.data.LatestPhotoReader.permissionToRequest(),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Allow photos for Polaroid")
+                    }
+                } else {
+                    Button(
+                        onClick = { WidgetRefresh.all(context) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Refresh Polaroid")
+                    }
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.new_widgets_hint),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = { app.nimbule.widgets.WidgetPin.request(context, app.nimbule.widgets.PolaroidReceiver::class.java) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Pin Polaroid") }
+                Button(
+                    onClick = { app.nimbule.widgets.WidgetPin.request(context, app.nimbule.widgets.ChargingFlowerReceiver::class.java) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Pin Charging Flower") }
+                Button(
+                    onClick = { app.nimbule.widgets.WidgetPin.request(context, app.nimbule.widgets.LockLineReceiver::class.java) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Pin Lock Line") }
             }
         }
         Surface(

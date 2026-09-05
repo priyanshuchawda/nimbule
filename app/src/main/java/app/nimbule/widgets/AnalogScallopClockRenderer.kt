@@ -78,22 +78,23 @@ object AnalogScallopClockRenderer {
 
         drawCurvedDate(context, canvas, cx, cy, outer * 0.78f, istCal, colors.date, sizePx)
 
-        // Accent pip near 4–5 o'clock
-        val pipAngle = Math.toRadians(35.0) // from 12, clockwise-ish in screen coords below
-        // Screen: 0° at 3 o'clock, clockwise. Clock 5 o'clock ≈ 150° from 3? 
-        // 12 = -90°, 5 = -90 + 150 = 60° in standard math from positive x
-        val fiveOClock = Math.toRadians(60.0)
-        val pipR = outer * 0.58f
-        val pipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = colors.accent
-        }
-        canvas.drawCircle(
-            cx + pipR * cos(fiveOClock).toFloat(),
-            cy + pipR * sin(fiveOClock).toFloat(),
-            sizePx * 0.028f,
-            pipPaint,
+        val silent = app.nimbule.ui.DayPartResolver.isSilentHour(
+            istCal.get(java.util.Calendar.HOUR_OF_DAY),
         )
+        if (!silent) {
+            val fiveOClock = Math.toRadians(60.0)
+            val pipR = outer * 0.58f
+            val pipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = colors.accent
+            }
+            canvas.drawCircle(
+                cx + pipR * cos(fiveOClock).toFloat(),
+                cy + pipR * sin(fiveOClock).toFloat(),
+                sizePx * 0.028f,
+                pipPaint,
+            )
+        }
 
         val hour = istCal.get(Calendar.HOUR_OF_DAY) % 12
         val minute = istCal.get(Calendar.MINUTE)

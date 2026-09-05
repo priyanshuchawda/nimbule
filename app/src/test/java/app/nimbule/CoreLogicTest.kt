@@ -608,9 +608,13 @@ class DayPartResolverTest {
         assertThat(DayPartResolver.fromHour(15)).isEqualTo(DayPart.AFTERNOON)
         assertThat(DayPartResolver.fromHour(17)).isEqualTo(DayPart.EVENING)
         assertThat(DayPartResolver.fromHour(19)).isEqualTo(DayPart.SUNSET)
-        assertThat(DayPartResolver.fromHour(23)).isEqualTo(DayPart.NIGHT)
-        assertThat(DayPartResolver.fromHour(0)).isEqualTo(DayPart.NIGHT)
-        assertThat(DayPartResolver.fromHour(3)).isEqualTo(DayPart.NIGHT)
+        assertThat(DayPartResolver.fromHour(21)).isEqualTo(DayPart.NIGHT)
+        assertThat(DayPartResolver.fromHour(22)).isEqualTo(DayPart.NIGHT)
+        assertThat(DayPartResolver.fromHour(23)).isEqualTo(DayPart.SILENT)
+        assertThat(DayPartResolver.fromHour(0)).isEqualTo(DayPart.SILENT)
+        assertThat(DayPartResolver.fromHour(3)).isEqualTo(DayPart.SILENT)
+        assertThat(DayPartResolver.isSilentHour(23)).isTrue()
+        assertThat(DayPartResolver.isSilentHour(21)).isFalse()
     }
 
     @Test
@@ -705,7 +709,59 @@ class DayPartResolverTest {
             "pixel_moth_orchid_dark",
             "exp_sunset",
             "pixel_navy_night",
+            "pixel_ink",
         )
+        assertThat(WallpaperFamily.HYBRID.wallpaperIdFor(DayPart.SILENT))
+            .isEqualTo("pixel_ink")
+    }
+}
+
+class BatteryFlowerTest {
+    @Test
+    fun petalsScaleWithPercent() {
+        assertThat(app.nimbule.data.BatteryFlower.petalsFilled(0)).isEqualTo(0)
+        assertThat(app.nimbule.data.BatteryFlower.petalsFilled(100)).isEqualTo(12)
+        assertThat(app.nimbule.data.BatteryFlower.petalsFilled(50)).isEqualTo(6)
+        assertThat(app.nimbule.data.BatteryFlower.petalsFilled(8)).isEqualTo(1)
+    }
+
+    @Test
+    fun statusMentionsChargingAndBuds() {
+        val model = app.nimbule.data.BatteryFlowerModel(34, 86, true)
+        assertThat(app.nimbule.data.BatteryFlower.phoneLabel(model)).isEqualTo("34%")
+        assertThat(app.nimbule.data.BatteryFlower.statusLine(model)).isEqualTo("charging · buds 86%")
+    }
+}
+
+class LockLineCopyTest {
+    @Test
+    fun leaveByBeatsSong() {
+        assertThat(
+            app.nimbule.data.LockLineCopy.line("Drizzle", "6:40 pm", "Night Drive", "Sat 5"),
+        ).isEqualTo("drizzle · leave by 6:40 pm")
+    }
+
+    @Test
+    fun playingSongWhenNoLeaveBy() {
+        assertThat(
+            app.nimbule.data.LockLineCopy.line("Clear", null, "Night Drive", "Sat 5"),
+        ).isEqualTo("Night Drive")
+    }
+
+    @Test
+    fun weatherAndDateFallback() {
+        assertThat(
+            app.nimbule.data.LockLineCopy.line("Drizzle", null, null, "Sat 5"),
+        ).isEqualTo("drizzle · Sat 5")
+    }
+}
+
+class LatestPhotoCopyTest {
+    @Test
+    fun dateStampIsUppercaseDayMonth() {
+        val epoch = 1_705_320_000_000L // 15 Jan 2024 IST
+        assertThat(app.nimbule.data.LatestPhotoCopy.dateStamp(epoch)).isEqualTo("15 JAN")
+        assertThat(app.nimbule.data.LatestPhotoCopy.emptyLabel()).isEqualTo("snap something")
     }
 }
 

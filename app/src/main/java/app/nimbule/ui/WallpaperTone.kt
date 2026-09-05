@@ -59,10 +59,14 @@ object WallpaperTone {
     }
 
     fun resolve(context: Context, hour24: Int = app.nimbule.data.NimbuleTime.hour24()): Tones {
-        val mood = DayPartResolver.fromHour(hour24).toMood()
-        WallpaperRecipe.forId(WallpaperProbe.wallpaperId(context))?.let { return fromRecipe(it, mood) }
-        val sample = WallpaperProbe.current(context)
-        return fromSample(sample.luminance, sample.tint, sample.saturation, mood)
+        val part = DayPartResolver.fromHour(hour24)
+        val mood = part.toMood()
+        val tones = WallpaperRecipe.forId(WallpaperProbe.wallpaperId(context))?.let { fromRecipe(it, mood) }
+            ?: run {
+                val sample = WallpaperProbe.current(context)
+                fromSample(sample.luminance, sample.tint, sample.saturation, mood)
+            }
+        return dimIfSilent(tones, part)
     }
 
     fun fromRecipe(recipe: WallpaperRecipe, mood: NimbuleMood = NimbuleMood.DAY): Tones {
@@ -117,8 +121,9 @@ object WallpaperTone {
             DayPart.EVENING -> Triple(0.36f, 0xFF5D5D5F.toInt(), 0.04f)
             DayPart.SUNSET -> Triple(0.31f, 0xFF554A67.toInt(), 0.22f)
             DayPart.NIGHT -> Triple(0.22f, 0xFF2A3348.toInt(), 0.16f)
+            DayPart.SILENT -> Triple(0.08f, 0xFF12141A.toInt(), 0.04f)
         }
-        return fromSample(lum, tint, sat, part.toMood())
+        return dimIfSilent(fromSample(lum, tint, sat, part.toMood()), part)
     }
 
     fun fromSample(
@@ -262,4 +267,17 @@ object WallpaperTone {
 
     private fun withAlpha(argb: Int, alpha: Int): Int =
         (argb and 0x00FFFFFF) or ((alpha and 0xFF) shl 24)
+
+    private fun dimIfSilent(tones: Tones, part: DayPart): Tones {
+        if (part != DayPart.SILENT) return tones
+        return tones.copy(
+            glass = withAlpha(tones.glass, 0x6E),
+            weatherGlass = withAlpha(tones.weatherGlass, 0x66),
+            clockFace = withAlpha(tones.clockFace, 0x5A),
+            glance = tones.glance.copy(
+                pill = withAlpha(tones.glance.pill, 0x6A),
+                chip = withAlpha(tones.glance.chip, 0x60),
+            ),
+        )
+    }
 }

@@ -25,6 +25,9 @@ object WidgetRefresh {
             ScallopClockWidget().updateAll(app)
             NowWidget().updateAll(app)
             WeatherBubbleWidget().updateAll(app)
+            PolaroidWidget().updateAll(app)
+            ChargingFlowerWidget().updateAll(app)
+            LockLineWidget().updateAll(app)
         }
     }
 }

@@ -21,4 +21,11 @@
     <string name="widget_now_description">At a Glance — next calendar event and weather, wallpaper colors.</string>
     <string name="widget_weather_bubble_name">Nimbule Weather</string>
     <string name="widget_weather_bubble_description">Tiny floating weather bubble.</string>
+    <string name="widget_polaroid_name">Nimbule Polaroid</string>
+    <string name="widget_polaroid_description">Last Camera photo, tilted like a print.</string>
+    <string name="widget_charging_flower_name">Nimbule Charging Flower</string>
+    <string name="widget_charging_flower_description">Scallop petals fill with phone (and bud) battery.</string>
+    <string name="widget_lock_line_name">Nimbule Lock Line</string>
+    <string name="widget_lock_line_description">One line — drizzle, leave-by, or the song. Home or lock.</string>
+    <string name="new_widgets_hint">Add Polaroid, Charging Flower, or Lock Line. Best on a spare home page while testing.</string>
 </resources>
