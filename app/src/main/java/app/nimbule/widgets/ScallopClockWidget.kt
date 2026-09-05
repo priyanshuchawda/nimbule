@@ -97,6 +97,7 @@ class ScallopClockReceiver : GlanceAppWidgetReceiver() {
             Intent.ACTION_SCREEN_ON -> {
                 ClockTicker.scope.launch {
                     ScallopClockWidget().updateAll(context.applicationContext)
+                    BusLineWidget().updateAll(context.applicationContext)
                 }
                 ClockTicker.schedule(context)
             }
@@ -107,6 +108,7 @@ class ScallopClockReceiver : GlanceAppWidgetReceiver() {
             -> {
                 ClockTicker.scope.launch {
                     ScallopClockWidget().updateAll(context.applicationContext)
+                    BusLineWidget().updateAll(context.applicationContext)
                 }
                 ClockTicker.schedule(context)
             }

@@ -10,6 +10,7 @@ Built for personal use on Redmi 13 5G (Android 16 / HyperOS). Keeps stock MIUI H
 2. **Music Capsule / Vinyl / Poster** — picker widgets; same session, upright album art
 3. **Nimbule Scallop Clock** — flower clock face
 4. **Nimbule Context** — what’s happening now (skips music if a music widget is placed)
+5. **Bus** — next PMPML and Aqua metro from Home, Ramwadi, or Ma.Na.Pa. Tap › to cycle stops; tap times for the list (Bus and Metro stay on separate tabs).
 
 ## Weather location
 

@@ -25,6 +25,7 @@ object WidgetRefresh {
             ScallopClockWidget().updateAll(app)
             NowWidget().updateAll(app)
             WeatherBubbleWidget().updateAll(app)
+            BusLineWidget().updateAll(app)
         }
     }
 }

@@ -17,6 +17,11 @@ import app.nimbule.data.MusicFormatter
 import app.nimbule.data.MusicIdleCopy
 import app.nimbule.data.MusicNowPlaying
 import app.nimbule.data.MusicSessionReader
+import app.nimbule.data.Bus165Schedule
+import app.nimbule.data.BusPlace
+import app.nimbule.data.BusPlaces
+import app.nimbule.data.MetroAqua
+import app.nimbule.data.MoovitLine
 import app.nimbule.data.NimbuleTime
 import app.nimbule.ui.DayPart
 import app.nimbule.ui.DayPartResolver
@@ -802,5 +807,146 @@ class ContextualCopyTest {
             endEpochMs = epoch + 30L * 60_000L,
         )
         assertThat(ContextualCopy.eventRangeLabel(item, epoch)).isEqualTo("5:30 PM – 6:00 PM")
+    }
+}
+
+class MoovitLineTest {
+    @Test
+    fun scheduleUriStaysInMoovit() {
+        assertThat(MoovitLine.SCHEDULE_URI)
+            .isEqualTo("moovit://line_schedule?lineId=41821328&metroId=5884")
+        assertThat(MoovitLine.SCHEDULE_URI).startsWith("moovit://")
+        assertThat(MoovitLine.LINE_NUMBER).isEqualTo("165")
+    }
+}
+
+class Bus165ScheduleTest {
+    @Test
+    fun nextAfterElevenIsElevenOhFive() {
+        val glance = Bus165Schedule.glance(nowMinutes = 11 * 60)
+        assertThat(glance.doneToday).isFalse()
+        assertThat(glance.nextLabel).isEqualTo("11:05")
+        assertThat(glance.thenLabel).isEqualTo("11:25")
+    }
+
+    @Test
+    fun afterLastBusPointsAtFirstTomorrow() {
+        val glance = Bus165Schedule.glance(nowMinutes = 23 * 60 + 30)
+        assertThat(glance.doneToday).isTrue()
+        assertThat(glance.nextLabel).isEqualTo("6:10")
+    }
+
+    @Test
+    fun formatsMoovitStyleTimes() {
+        assertThat(Bus165Schedule.formatHm(10 * 60 + 40)).isEqualTo("10:40")
+        assertThat(Bus165Schedule.upcoming(10 * 60 + 35, 3))
+            .containsExactly(10 * 60 + 40, 10 * 60 + 50, 11 * 60 + 5)
+            .inOrder()
+    }
+}
+
+class BusPlacesTest {
+    @Test
+    fun homeShows165AndMetroTowardVanaz() {
+        val glance = BusPlaces.glance(BusPlace.HOME, nowMinutes = 11 * 60)
+        assertThat(glance.lines).hasSize(2)
+        assertThat(glance.lines[0].line).isEqualTo("165")
+        assertThat(glance.lines[0].nextLabel).isEqualTo("11:05")
+        assertThat(glance.lines[0].shortTo).isEqualTo("Ma.Na.Pa")
+        assertThat(glance.lines[1].line).isEqualTo("metro")
+        assertThat(glance.lines[1].nextLabel).isEqualTo("11:00")
+        assertThat(glance.lines[1].shortTo).isEqualTo("Vanaz")
+    }
+
+    @Test
+    fun ramwadiShowsBothLines() {
+        val glance = BusPlaces.glance(BusPlace.RAMWADI, nowMinutes = 11 * 60)
+        assertThat(glance.lines).hasSize(3)
+        assertThat(glance.lines[0].line).isEqualTo("165")
+        assertThat(glance.lines[0].nextLabel).isEqualTo("11:06")
+        assertThat(glance.lines[0].shortTo).isEqualTo("Vadgaon")
+        assertThat(glance.lines[1].line).isEqualTo("133A")
+        assertThat(glance.lines[1].nextLabel).isEqualTo("11:22")
+        assertThat(glance.lines[1].shortTo).isEqualTo("Columbia")
+        assertThat(glance.lines[2].line).isEqualTo("149")
+        assertThat(glance.lines[2].nextLabel).isEqualTo("11:01")
+        assertThat(glance.lines[2].shortTo).isEqualTo("Hadapsar")
+    }
+
+    @Test
+    fun ramwadiAlternatePicksSoonestOfPool() {
+        val glance = BusPlaces.glance(BusPlace.RAMWADI, nowMinutes = 12 * 60 + 50)
+        assertThat(glance.lines[2].line).isEqualTo("149")
+        assertThat(glance.lines[2].nextLabel).isEqualTo("12:51")
+        val later = BusPlaces.glance(BusPlace.RAMWADI, nowMinutes = 13 * 60 + 1)
+        assertThat(later.lines[2].line).isEqualTo("149")
+        assertThat(later.lines[2].nextLabel).isEqualTo("13:06")
+        val evening = BusPlaces.glance(BusPlace.RAMWADI, nowMinutes = 22 * 60 + 40)
+        assertThat(evening.lines[2].line).isEqualTo("200")
+        assertThat(evening.lines[2].nextLabel).isEqualTo("22:42")
+    }
+
+    @Test
+    fun manapaShowsBothLines() {
+        val glance = BusPlaces.glance(BusPlace.MANAPA, nowMinutes = 11 * 60)
+        assertThat(glance.lines).hasSize(3)
+        assertThat(glance.lines[0].line).isEqualTo("165")
+        assertThat(glance.lines[0].nextLabel).isEqualTo("11:00")
+        assertThat(glance.lines[1].line).isEqualTo("133A")
+        assertThat(glance.lines[1].nextLabel).isEqualTo("11:00")
+        assertThat(glance.lines[2].line).isEqualTo("metro")
+        assertThat(glance.lines[2].nextLabel).isEqualTo("11:05")
+        assertThat(glance.lines[2].shortTo).isEqualTo("Ramwadi")
+    }
+
+    @Test
+    fun afterLastRamwadi165PointsAtFirstTomorrow() {
+        val glance = BusPlaces.glance(BusPlace.RAMWADI, nowMinutes = 22 * 60 + 40)
+        assertThat(glance.lines[0].doneToday).isTrue()
+        assertThat(glance.lines[0].nextLabel).isEqualTo("5:36")
+        assertThat(glance.lines[1].doneToday).isTrue()
+        assertThat(glance.lines[1].nextLabel).isEqualTo("5:37")
+    }
+
+    @Test
+    fun cyclesHomeRamwadiManapa() {
+        assertThat(BusPlace.HOME.next()).isEqualTo(BusPlace.RAMWADI)
+        assertThat(BusPlace.RAMWADI.next()).isEqualTo(BusPlace.MANAPA)
+        assertThat(BusPlace.MANAPA.next()).isEqualTo(BusPlace.HOME)
+    }
+
+    @Test
+    fun savedTimetableCounts() {
+        assertThat(BusPlaces.home165.departures).hasSize(Bus165Schedule.departures.size)
+        assertThat(BusPlaces.ramwadi165.departures).hasSize(57)
+        assertThat(BusPlaces.manapa165.departures).hasSize(57)
+        assertThat(BusPlaces.ramwadi133a.departures).hasSize(41)
+        assertThat(BusPlaces.manapa133a.departures).hasSize(41)
+        assertThat(BusPlaces.ramwadi149.departures).hasSize(87)
+        assertThat(BusPlaces.ramwadi200.departures).hasSize(31)
+        assertThat(BusPlaces.ramwadi376a.departures).hasSize(6)
+        assertThat(BusPlaces.ramwadiMs20a.departures).hasSize(4)
+        assertThat(BusPlaces.homeMetro.departures).hasSize(131)
+        assertThat(BusPlaces.manapaMetro.departures).hasSize(131)
+        assertThat(BusPlaces.homeMetro.departures.first()).isEqualTo(6 * 60)
+        assertThat(BusPlaces.manapaMetro.departures.first()).isEqualTo(6 * 60 + 17)
+        assertThat(BusPlaces.busRoutes(BusPlace.HOME).map { it.line }).containsExactly("165")
+        assertThat(BusPlaces.metroRoutes(BusPlace.HOME).map { it.line }).containsExactly("metro")
+        assertThat(BusPlaces.metroRoutes(BusPlace.RAMWADI)).isEmpty()
+        assertThat(BusPlaces.metroRoutes(BusPlace.MANAPA).map { it.to }).containsExactly("Ramwadi")
+    }
+}
+
+class MetroAquaTest {
+    @Test
+    fun sambhajiOffsetMatchesVerifiedPeakSwitch() {
+        val sambhaji = MetroAqua.shifted(MetroAqua.SAMBHAJI_FROM_VANAZ)
+        assertThat(Bus165Schedule.formatHm(sambhaji.first())).isEqualTo("6:13")
+        assertThat(sambhaji).containsAtLeast(
+            7 * 60 + 53,
+            8 * 60 + 3,
+            8 * 60 + 13,
+            8 * 60 + 19,
+        ).inOrder()
     }
 }

@@ -356,6 +356,27 @@ private fun SettingsHome() {
                 }
             }
         }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.new_widgets_hint),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = { app.nimbule.widgets.WidgetPin.request(context, app.nimbule.widgets.BusLineReceiver::class.java) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Pin bus") }
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(context, Bus165Activity::class.java))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Open bus list") }
+            }
+        }
         Spacer(modifier = Modifier.height(32.dp))
     }
 }
