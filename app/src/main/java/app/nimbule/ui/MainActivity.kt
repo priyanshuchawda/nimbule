@@ -356,6 +356,27 @@ private fun SettingsHome() {
                 }
             }
         }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.new_widgets_hint),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = { app.nimbule.widgets.WidgetPin.request(context, app.nimbule.widgets.BusLineReceiver::class.java) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Pin bus") }
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(context, Bus165Activity::class.java))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Open bus list") }
+            }
+        }
         Spacer(modifier = Modifier.height(32.dp))
     }
 }
@@ -420,9 +441,11 @@ private fun DynamicWallpaperSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { WallpaperScheduleStore(context) }
-    var autoOn by remember { mutableStateOf(true) }
+    var autoOn by remember { mutableStateOf(false) }
     var family by remember { mutableStateOf(WallpaperFamily.HYBRID) }
-    val part = remember { DayPartResolver.fromEpoch() }
+    var pinnedPart by remember { mutableStateOf(DayPart.SUNSET) }
+    val clockPart = remember { DayPartResolver.fromEpoch() }
+    val part = if (autoOn) clockPart else pinnedPart
     val slotTitle = remember(family, part) {
         NimbuleWallpaper.byId(family.wallpaperIdFor(part))?.title ?: "—"
     }
@@ -431,12 +454,17 @@ private fun DynamicWallpaperSection() {
     LaunchedEffect(Unit) {
         autoOn = store.autoEnabled()
         family = store.family()
+        pinnedPart = store.lastAppliedPart() ?: DayPart.SUNSET
     }
 
     fun previewSlot(p: DayPart) {
         scope.launch(Dispatchers.IO) {
             val ok = WallpaperDayPartEngine.applyPartNow(context, p)
             withContext(Dispatchers.Main) {
+                if (ok) {
+                    pinnedPart = p
+                    autoOn = false
+                }
                 Toast.makeText(
                     context,
                     if (ok) "${p.label} · ${family.wallpaperIdFor(p)}" else "Couldn't apply",
@@ -448,12 +476,16 @@ private fun DynamicWallpaperSection() {
 
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "Auto day/night wallpapers (IST)",
+            text = "Wallpaper theme",
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = "Four curated slots — wallpaper morphs at IST boundaries; widget glass picks up mint · teal · slate · ice.",
+            text = if (autoOn) {
+                "Auto slideshow is on — wallpaper changes at IST day-part boundaries."
+            } else {
+                "Slideshow is off. Sunset stays put until you turn Auto switch back on."
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
         )
@@ -489,7 +521,7 @@ private fun DynamicWallpaperSection() {
             fontSize = 14.sp,
         )
         Text(
-            text = "Next: $nextChange",
+            text = if (autoOn) "Next: $nextChange" else "Pinned · no automatic change",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
         )

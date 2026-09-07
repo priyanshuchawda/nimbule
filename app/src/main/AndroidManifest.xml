@@ -6,6 +6,7 @@
         <package android:name="com.android.deskclock" />
         <package android:name="org.oxycblt.auxio" />
         <package android:name="com.google.android.calendar" />
+        <package android:name="com.tranzmate" />
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -38,6 +39,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.Bus165Activity"
+            android:exported="true"
+            android:theme="@style/Theme.Nimbule" />
 
         <receiver
             android:name=".widgets.GlanceCapsuleReceiver"
@@ -135,6 +141,24 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/weather_bubble_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.BusLineReceiver"
+            android:exported="true"
+            android:label="@string/widget_bus_line_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="app.nimbule.action.CLOCK_TICK" />
+                <action android:name="app.nimbule.action.BUS_CYCLE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bus_line_info" />
         </receiver>
 
         <receiver

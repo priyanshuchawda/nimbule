@@ -84,7 +84,7 @@ object AtAGlanceRenderer {
         kind: GlancePageKind = GlancePageKind.GREETING,
     ): Bitmap {
         val w = width.coerceAtLeast(200)
-        val h = height.coerceAtLeast(80)
+        val h = height.coerceAtLeast(56)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val stadium = RectF(0.75f, 0.75f, w - 0.75f, h - 0.75f)

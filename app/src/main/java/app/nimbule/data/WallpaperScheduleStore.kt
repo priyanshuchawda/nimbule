@@ -21,9 +21,10 @@ class WallpaperScheduleStore(private val context: Context) {
     private val familyKey = stringPreferencesKey("family")
     private val lastPartKey = stringPreferencesKey("last_part")
     private val manualOverrideKey = booleanPreferencesKey("manual_override")
+    private val pinnedSunsetKey = booleanPreferencesKey("pinned_sunset_default")
 
     suspend fun autoEnabled(): Boolean =
-        context.wallpaperScheduleStore.data.first()[autoKey] ?: true
+        context.wallpaperScheduleStore.data.first()[autoKey] ?: false
 
     suspend fun setAutoEnabled(enabled: Boolean) {
         context.wallpaperScheduleStore.edit { prefs ->
@@ -72,7 +73,23 @@ class WallpaperScheduleStore(private val context: Context) {
         return lastAppliedPart() != part
     }
 
-    fun autoEnabledFlow() = context.wallpaperScheduleStore.data.map { it[autoKey] ?: true }
+    /**
+     * One-shot: turn off the day-part slideshow and pin Sunset.
+     * Returns true when the wallpaper still needs to be applied.
+     */
+    suspend fun pinSunsetDefault(): Boolean {
+        val prefs = context.wallpaperScheduleStore.data.first()
+        if (prefs[pinnedSunsetKey] == true) return false
+        context.wallpaperScheduleStore.edit { next ->
+            next[autoKey] = false
+            next[manualOverrideKey] = true
+            next[lastPartKey] = DayPart.SUNSET.name
+            next[pinnedSunsetKey] = true
+        }
+        return true
+    }
+
+    fun autoEnabledFlow() = context.wallpaperScheduleStore.data.map { it[autoKey] ?: false }
 
     fun familyFlow() = context.wallpaperScheduleStore.data.map { prefs ->
         WallpaperFamily.entries.firstOrNull { it.name == prefs[familyKey] } ?: WallpaperFamily.HYBRID

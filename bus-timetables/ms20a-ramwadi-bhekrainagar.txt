@@ -1,0 +1,6 @@
+# PMPML MS20A · Ramwadi Metro Station → Bhekrainagar Depot
+# Extracted from Moovit LineSchedule 2026-09-05 (slow overlapping scroll, 4 times)
+13:00
+13:30
+21:00
+21:30
