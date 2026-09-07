@@ -139,6 +139,9 @@ private fun SettingsHome() {
     var hasBluetooth by remember {
         mutableStateOf(AudioDeviceReader.hasBtConnect(context))
     }
+    var hasPhotos by remember {
+        mutableStateOf(app.nimbule.data.LatestPhotoReader.hasPermission(context))
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
@@ -156,6 +159,12 @@ private fun SettingsHome() {
     ) { granted ->
         hasBluetooth = granted || AudioDeviceReader.hasBtConnect(context)
         if (granted) WidgetRefresh.all(context)
+    }
+    val photosPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasPhotos = granted || app.nimbule.data.LatestPhotoReader.hasPermission(context)
+        if (hasPhotos) WidgetRefresh.all(context)
     }
 
     Column(
@@ -375,6 +384,49 @@ private fun SettingsHome() {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Open bus list") }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (hasPhotos) {
+                        "Photos allowed — Polaroid shows a random gallery shot (screenshots skipped)."
+                    } else {
+                        "Allow photos so Polaroid can show a random gallery shot."
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!hasPhotos) {
+                    Button(
+                        onClick = {
+                            photosPermissionLauncher.launch(
+                                app.nimbule.data.LatestPhotoReader.permissionToRequest(),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Allow photos") }
+                }
+                Button(
+                    onClick = { app.nimbule.widgets.WidgetPin.request(context, app.nimbule.widgets.PolaroidReceiver::class.java) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Pin Polaroid") }
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(context, PolaroidActivity::class.java))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Open photos") }
+                if (hasPhotos) {
+                    Button(
+                        onClick = {
+                            app.nimbule.widgets.PolaroidFastPush.show(context, shuffle = true)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Shuffle Polaroid") }
+                }
             }
         }
         Spacer(modifier = Modifier.height(32.dp))
@@ -667,7 +719,7 @@ fun NimbuleTheme(content: @Composable () -> Unit) {
     val tones = remember { WallpaperTone.resolve(context) }
     val scheme = darkColorScheme(
         primary = Color(tones.accent),
-        onPrimary = Color(tones.onAccent),
+        onPrimary = Color(app.nimbule.data.AlbumArtPalette.inkOn(tones.accent)),
         secondary = Color(tones.accentSoft),
         background = Color(0xFF0B0614),
         surface = Color(0xFF161022),
