@@ -689,6 +689,11 @@ class DayPartResolverTest {
         val jade = WallpaperTone.fromRecipe(WallpaperRecipe.jade)
         assertThat(jade.darkText).isFalse()
         assertThat(jade.clockHand).isEqualTo(0xFFC5E84D.toInt())
+
+        val sunset = WallpaperTone.fromRecipe(WallpaperRecipe.sunset)
+        assertThat(app.nimbule.data.AlbumArtPalette.inkOn(sunset.accent))
+            .isEqualTo(sunset.onAccent)
+        assertThat(sunset.onAccent).isEqualTo(0xFF15202B.toInt())
     }
 
     @Test
@@ -785,6 +790,21 @@ class NimbuleTimeTest {
         assertThat(next.get(Calendar.DAY_OF_MONTH)).isEqualTo(16)
         assertThat(next.get(Calendar.HOUR_OF_DAY)).isEqualTo(0)
         assertThat(next.get(Calendar.MINUTE)).isEqualTo(0)
+    }
+}
+
+class LatestPhotoCopyTest {
+    @Test
+    fun dateStampIsUppercaseIstDayMonth() {
+        val epoch = 1_705_320_000_000L
+        assertThat(app.nimbule.data.LatestPhotoCopy.dateStamp(epoch)).isEqualTo("15 JAN")
+        assertThat(app.nimbule.data.LatestPhotoCopy.emptyLabel()).isEqualTo("snap something")
+    }
+
+    @Test
+    fun screenshotPathsAreSkipped() {
+        assertThat(app.nimbule.data.LatestPhotoCopy.isScreenshotPath("DCIM/Screenshots/1.png")).isTrue()
+        assertThat(app.nimbule.data.LatestPhotoCopy.isScreenshotPath("DCIM/Camera/IMG_001.jpg")).isFalse()
     }
 }
 

@@ -138,10 +138,16 @@ object ClockTicker {
             val watch = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) {
                     when (intent.action) {
-                        Intent.ACTION_SCREEN_OFF -> cancel(c)
-                        Intent.ACTION_SCREEN_ON -> {
+                        Intent.ACTION_SCREEN_OFF -> {
+                            cancel(c)
+                            PolaroidUnlock.onScreenOff(c)
+                        }
+                        Intent.ACTION_SCREEN_ON,
+                        Intent.ACTION_USER_PRESENT,
+                        -> {
                             showNow(c)
                             schedule(c)
+                            PolaroidUnlock.onUnlocked(c)
                         }
                     }
                 }
@@ -149,6 +155,7 @@ object ClockTicker {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
             }
             if (Build.VERSION.SDK_INT >= 33) {
                 app.registerReceiver(watch, filter, Context.RECEIVER_EXPORTED)

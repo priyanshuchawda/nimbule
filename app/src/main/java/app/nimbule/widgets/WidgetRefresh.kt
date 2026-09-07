@@ -19,6 +19,7 @@ object WidgetRefresh {
         job?.cancel()
         ClockTicker.showNow(app)
         ClockTicker.schedule(app)
+        PolaroidFastPush.show(app, shuffle = false)
         job = scope.launch {
             delay(450)
             GlanceCapsuleWidget().updateAll(app)
