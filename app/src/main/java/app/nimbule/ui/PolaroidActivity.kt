@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,7 +65,11 @@ private fun PolaroidScreen() {
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = "Random photo",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable {
+                        context.startActivity(LatestPhotoReader.viewIntent(frame.uri))
+                    },
             )
         }
         Column(
@@ -116,7 +121,11 @@ private fun PolaroidScreen() {
     }
 }
 
-private data class PhotoFrame(val bitmap: Bitmap?, val stamp: String)
+private data class PhotoFrame(
+    val bitmap: Bitmap?,
+    val stamp: String,
+    val uri: android.net.Uri?,
+)
 
 private fun loadFrame(context: android.content.Context, shuffle: Boolean): PhotoFrame {
     val picked = if (shuffle) {
@@ -127,5 +136,5 @@ private fun loadFrame(context: android.content.Context, shuffle: Boolean): Photo
     val thumb = picked?.second?.let { LatestPhotoReader.thumbnail(context, it, 1080) }
     val stamp = picked?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
     PolaroidFastPush.show(context, shuffle = false)
-    return PhotoFrame(thumb, stamp)
+    return PhotoFrame(thumb, stamp, picked?.second)
 }

@@ -4,12 +4,10 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.widget.RemoteViews
 import app.nimbule.R
 import app.nimbule.data.LatestPhotoCopy
 import app.nimbule.data.LatestPhotoReader
-import app.nimbule.ui.PolaroidActivity
 
 object PolaroidFastPush {
     fun show(context: Context, shuffle: Boolean = false) {
@@ -30,13 +28,12 @@ object PolaroidFastPush {
         val bmp = PolaroidRenderer.render(app, photo, stamp, sizePx)
         val views = RemoteViews(app.packageName, R.layout.polaroid_fast)
         views.setImageViewBitmap(R.id.polaroid_face, bmp)
-        val open = Intent(app, PolaroidActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         views.setOnClickPendingIntent(
             R.id.polaroid_face,
             PendingIntent.getActivity(
                 app,
                 44,
-                open,
+                LatestPhotoReader.viewIntent(picked?.second),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         )
