@@ -57,7 +57,7 @@ object LatestPhotoReader {
     fun current(context: Context): Pair<LatestPhoto, Uri>? {
         val id = lastId(context)
         if (id > 0L) {
-            recent(context).firstOrNull { it.first.id == id }?.let { return it }
+            lookup(context, id)?.let { return it }
         }
         return random(context)
     }
@@ -98,6 +98,26 @@ object LatestPhotoReader {
             }
         }
         return out
+    }
+
+    private fun lookup(context: Context, id: Long): Pair<LatestPhoto, Uri>? {
+        if (!hasPermission(context)) return null
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = ContentUris.withAppendedId(collection, id)
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DATE_TAKEN,
+            MediaStore.Images.Media.DATE_ADDED,
+        )
+        context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
+            val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+            val taken = cursor.getLong(takenCol).takeIf { it > 0L }
+                ?: cursor.getLong(addedCol) * 1000L
+            return LatestPhoto(id, taken) to uri
+        }
+        return null
     }
 
     fun viewIntent(context: Context, uri: Uri?): Intent {

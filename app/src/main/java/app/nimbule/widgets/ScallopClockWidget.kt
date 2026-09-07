@@ -2,7 +2,9 @@ package app.nimbule.widgets
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -28,6 +30,7 @@ import androidx.glance.layout.size
 import androidx.glance.layout.Box
 import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.NimbuleTime
+import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,13 +105,18 @@ class ScallopClockReceiver : GlanceAppWidgetReceiver() {
         super.onReceive(context, intent)
         when (intent.action) {
             Intent.ACTION_SCREEN_OFF -> ClockTicker.cancel(context)
-            Intent.ACTION_SCREEN_ON,
             ClockTicker.ACTION_TICK,
+            Intent.ACTION_SCREEN_ON,
+            -> {
+                ClockTicker.showNow(context)
+                ClockTicker.schedule(context)
+            }
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,
             -> {
-                ClockTicker.showNow(context)
+                AnalogScallopClockRenderer.invalidate()
+                ClockTicker.showNow(context, force = true)
                 ClockTicker.schedule(context)
             }
         }
@@ -122,13 +130,16 @@ object ClockTicker {
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var screenWatch: BroadcastReceiver? = null
     @Volatile private var pulseContext: Context? = null
+    @Volatile private var lastShownMinute: Int = -1
     private val pulse = object : Runnable {
         override fun run() {
             val app = pulseContext ?: return
-            if (!isScreenInteractive(app)) return
+            if (!isScreenInteractive(app) || !hasClock(app)) {
+                cancel(app)
+                return
+            }
             showNow(app)
             schedule(app)
-            handler.postDelayed(this, msUntilNextMinute())
         }
     }
 
@@ -138,17 +149,15 @@ object ClockTicker {
             val watch = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) {
                     when (intent.action) {
-                        Intent.ACTION_SCREEN_OFF -> {
-                            cancel(c)
-                            PolaroidUnlock.onScreenOff(c)
-                        }
-                        Intent.ACTION_SCREEN_ON,
-                        Intent.ACTION_USER_PRESENT,
-                        -> {
+                        Intent.ACTION_SCREEN_OFF -> cancel(c)
+                        Intent.ACTION_SCREEN_ON -> {
                             showNow(c)
                             schedule(c)
-                            PolaroidUnlock.onUnlocked(c)
+                            if (hasBus(c)) {
+                                BusLineFastPush.show(c, BusPlaceStore.get(c))
+                            }
                         }
+                        Intent.ACTION_USER_PRESENT -> PolaroidUnlock.onUnlocked(c)
                     }
                 }
             }
@@ -167,18 +176,32 @@ object ClockTicker {
         }
         showNow(app)
         schedule(app)
+        if (hasBus(app) && isScreenInteractive(app)) {
+            BusLineFastPush.show(app, BusPlaceStore.get(app))
+        }
     }
 
-    fun showNow(context: Context) {
-        ScallopClockFastPush.show(context)
-        BusLineFastPush.show(context, BusPlaceStore.get(context))
+    fun showNow(context: Context, force: Boolean = false) {
+        val app = context.applicationContext
+        if (!hasClock(app)) return
+        val cal = NimbuleTime.calendar()
+        val stamp = cal.get(Calendar.YEAR) * 366 * 24 * 60 +
+            cal.get(Calendar.DAY_OF_YEAR) * 24 * 60 +
+            cal.get(Calendar.HOUR_OF_DAY) * 60 +
+            cal.get(Calendar.MINUTE)
+        if (!force && stamp == lastShownMinute) return
+        lastShownMinute = stamp
+        scope.launch { ScallopClockFastPush.show(app) }
     }
 
     fun schedule(context: Context) {
         val app = context.applicationContext
         pulseContext = app
         handler.removeCallbacks(pulse)
-        if (!isScreenInteractive(app)) return
+        if (!hasClock(app) || !isScreenInteractive(app)) {
+            app.getSystemService(AlarmManager::class.java)?.cancel(pending(app))
+            return
+        }
         val am = app.getSystemService(AlarmManager::class.java)
         val at = NimbuleTime.nextMinuteEpochMs()
         if (am != null) {
@@ -217,4 +240,15 @@ object ClockTicker {
 
     private fun isScreenInteractive(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java)?.isInteractive == true
+
+    private fun hasClock(context: Context): Boolean =
+        hasWidget(context, ScallopClockReceiver::class.java)
+
+    private fun hasBus(context: Context): Boolean =
+        hasWidget(context, BusLineReceiver::class.java)
+
+    private fun hasWidget(context: Context, receiver: Class<out BroadcastReceiver>): Boolean {
+        val mgr = AppWidgetManager.getInstance(context.applicationContext)
+        return mgr.getAppWidgetIds(ComponentName(context.applicationContext, receiver)).isNotEmpty()
+    }
 }

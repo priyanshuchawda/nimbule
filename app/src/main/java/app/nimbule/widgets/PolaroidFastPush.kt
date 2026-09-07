@@ -26,6 +26,7 @@ object PolaroidFastPush {
         val photo = picked?.second?.let { LatestPhotoReader.thumbnail(app, it, sizePx) }
         val stamp = picked?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
         val bmp = PolaroidRenderer.render(app, photo, stamp, sizePx)
+        if (photo != null && photo != bmp && !photo.isRecycled) photo.recycle()
         val views = RemoteViews(app.packageName, R.layout.polaroid_fast)
         views.setImageViewBitmap(R.id.polaroid_face, bmp)
         views.setOnClickPendingIntent(
