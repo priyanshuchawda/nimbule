@@ -85,6 +85,7 @@ object PolaroidRenderer {
             photoRect.bottom + sizePx * 0.025f,
             null,
         )
+        if (!label.isRecycled) label.recycle()
         canvas.restore()
         return out
     }

@@ -18,7 +18,6 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
@@ -32,7 +31,6 @@ import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.BusPlaces
 import app.nimbule.ui.Bus165Activity
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 class BusLineWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
@@ -107,28 +105,21 @@ class BusLineReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        ClockTicker.schedule(context)
+        BusLineFastPush.show(context, BusPlaceStore.get(context))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
+            ACTION_CYCLE -> {
+                val next = BusPlaceStore.cycle(context)
+                BusLineFastPush.show(context, next)
+            }
             Intent.ACTION_SCREEN_ON,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,
-            ACTION_CYCLE,
-            -> {
-                if (intent.action == ACTION_CYCLE) {
-                    val next = BusPlaceStore.cycle(context)
-                    BusLineFastPush.show(context, next)
-                    return
-                }
-                ClockTicker.scope.launch {
-                    BusLineWidget().updateAll(context.applicationContext)
-                }
-                ClockTicker.schedule(context)
-            }
+            -> BusLineFastPush.show(context, BusPlaceStore.get(context))
         }
     }
 }

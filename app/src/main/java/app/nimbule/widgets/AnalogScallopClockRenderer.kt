@@ -50,69 +50,62 @@ object AnalogScallopClockRenderer {
         )
     }
 
+    private data class FaceKey(
+        val sizePx: Int,
+        val face: Int,
+        val ring: Int,
+        val accent: Int,
+        val date: Int,
+        val dateLabel: String,
+    )
+
+    private val faceLock = Any()
+    private var faceCache: Pair<FaceKey, Bitmap>? = null
+
+    fun invalidate() {
+        synchronized(faceLock) {
+            faceCache?.second?.takeIf { !it.isRecycled }?.recycle()
+            faceCache = null
+        }
+    }
+
     fun render(
         context: Context,
         sizePx: Int = 512,
         cal: Calendar = app.nimbule.data.NimbuleTime.calendar(),
     ): Bitmap {
-        // Callers may provide a device-zone calendar; the widget is always an IST clock.
         val istCal = app.nimbule.data.NimbuleTime.istCalendar(cal)
         val colors = resolveColors(context)
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val dateLabel = app.nimbule.data.NimbuleTime.clockDateLabel(istCal.timeInMillis)
+        val key = FaceKey(
+            sizePx = sizePx,
+            face = colors.face,
+            ring = colors.ring,
+            accent = colors.accent,
+            date = colors.date,
+            dateLabel = dateLabel,
+        )
+        val face = synchronized(faceLock) {
+            val hit = faceCache
+            if (hit != null && hit.first == key && !hit.second.isRecycled) {
+                hit.second
+            } else {
+                hit?.second?.takeIf { !it.isRecycled }?.recycle()
+                val built = renderFace(context, sizePx, istCal, colors)
+                faceCache = key to built
+                built
+            }
+        }
+        val bitmap = face.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.TRANSPARENT)
-
         val cx = sizePx / 2f
         val cy = sizePx / 2f
         val outer = sizePx * 0.48f
-
-        val scallop = scallopPath(cx, cy, outer, petals = 12, depth = 0.11f)
-        val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = colors.face
-        }
-        canvas.drawPath(scallop, facePaint)
-
-        val ringStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = sizePx * 0.010f
-            color = colors.ring
-        }
-        canvas.drawPath(scallop, ringStroke)
-
-        // Subtle inner shade ring
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = sizePx * 0.012f
-            color = withAlpha(colors.ring, 70)
-        }
-        canvas.drawCircle(cx, cy, outer * 0.72f, ringPaint)
-
-        drawCurvedDate(context, canvas, cx, cy, outer * 0.78f, istCal, colors.date, sizePx)
-
-        // Accent pip near 4–5 o'clock
-        val pipAngle = Math.toRadians(35.0) // from 12, clockwise-ish in screen coords below
-        // Screen: 0° at 3 o'clock, clockwise. Clock 5 o'clock ≈ 150° from 3? 
-        // 12 = -90°, 5 = -90 + 150 = 60° in standard math from positive x
-        val fiveOClock = Math.toRadians(60.0)
-        val pipR = outer * 0.58f
-        val pipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = colors.accent
-        }
-        canvas.drawCircle(
-            cx + pipR * cos(fiveOClock).toFloat(),
-            cy + pipR * sin(fiveOClock).toFloat(),
-            sizePx * 0.028f,
-            pipPaint,
-        )
-
         val angles = handAngles(
             hour24 = istCal.get(Calendar.HOUR_OF_DAY),
             minute = istCal.get(Calendar.MINUTE),
             second = istCal.get(Calendar.SECOND),
         )
-
         drawHand(
             canvas = canvas,
             cx = cx,
@@ -131,8 +124,6 @@ object AnalogScallopClockRenderer {
             angleDeg = angles.hourDeg,
             color = colors.hourHand,
         )
-
-        // Center pivot (rounded square / soft blob)
         val pivot = sizePx * 0.035f
         val pivotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colors.minuteHand
@@ -144,7 +135,52 @@ object AnalogScallopClockRenderer {
             pivot * 0.45f,
             pivotPaint,
         )
+        return bitmap
+    }
 
+    private fun renderFace(
+        context: Context,
+        sizePx: Int,
+        istCal: Calendar,
+        colors: ClockColors,
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.TRANSPARENT)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val outer = sizePx * 0.48f
+        val scallop = scallopPath(cx, cy, outer, petals = 12, depth = 0.11f)
+        val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = colors.face
+        }
+        canvas.drawPath(scallop, facePaint)
+        val ringStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.010f
+            color = colors.ring
+        }
+        canvas.drawPath(scallop, ringStroke)
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.012f
+            color = withAlpha(colors.ring, 70)
+        }
+        canvas.drawCircle(cx, cy, outer * 0.72f, ringPaint)
+        drawCurvedDate(context, canvas, cx, cy, outer * 0.78f, istCal, colors.date, sizePx)
+        val fiveOClock = Math.toRadians(60.0)
+        val pipR = outer * 0.58f
+        val pipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = colors.accent
+        }
+        canvas.drawCircle(
+            cx + pipR * cos(fiveOClock).toFloat(),
+            cy + pipR * sin(fiveOClock).toFloat(),
+            sizePx * 0.028f,
+            pipPaint,
+        )
         return bitmap
     }
 

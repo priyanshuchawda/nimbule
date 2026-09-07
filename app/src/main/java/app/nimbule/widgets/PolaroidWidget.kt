@@ -28,6 +28,7 @@ class PolaroidWidget : GlanceAppWidget() {
         val photo = picked?.second?.let { LatestPhotoReader.thumbnail(context, it, sizePx) }
         val stamp = picked?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
         val bitmap = PolaroidRenderer.render(context, photo, stamp, sizePx)
+        if (photo != null && photo != bitmap && !photo.isRecycled) photo.recycle()
         val view = LatestPhotoReader.viewIntent(context, picked?.second)
         provideContent {
             GlanceTheme {
@@ -63,12 +64,8 @@ class PolaroidReceiver : GlanceAppWidgetReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        when (intent.action) {
-            Intent.ACTION_SCREEN_OFF -> PolaroidUnlock.onScreenOff(context)
-            Intent.ACTION_SCREEN_ON,
-            Intent.ACTION_USER_PRESENT,
-            PolaroidUnlock.ACTION_SHUFFLE,
-            -> PolaroidUnlock.onUnlocked(context)
+        if (intent.action == Intent.ACTION_USER_PRESENT) {
+            PolaroidUnlock.onUnlocked(context)
         }
     }
 }
