@@ -31,7 +31,6 @@ import androidx.glance.layout.size
 import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.BusPlaces
 import app.nimbule.ui.Bus165Activity
-import app.nimbule.ui.WallpaperTone
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -51,12 +50,10 @@ class BusLineWidget : GlanceAppWidget() {
             val glance = BusPlaces.glance(BusPlaceStore.get(context))
             val face = BusLineCache.face(context, glance, w, h)
             val chipPx = BusLineRenderer.chipPx(h)
-            val chip = BusLineRenderer.nextChip(chipPx, WallpaperTone.resolve(context).glance)
             BusLineCache.prefetchAll(context, w, h)
             GlanceTheme {
                 BusLineContent(
                     face = face,
-                    chip = chip,
                     chipDp = (chipPx / density),
                     insetDp = (BusLineRenderer.chipInset(h) / density),
                     tap = tap,
@@ -70,7 +67,6 @@ class BusLineWidget : GlanceAppWidget() {
 @Composable
 private fun BusLineContent(
     face: android.graphics.Bitmap,
-    chip: android.graphics.Bitmap,
     chipDp: Float,
     insetDp: Float,
     tap: Intent,
@@ -91,14 +87,13 @@ private fun BusLineContent(
                     .background(ghost)
                     .clickable(actionStartActivity(tap)),
             ) {}
-            Image(
-                provider = ImageProvider(chip),
-                contentDescription = "Next stop",
+            Box(
                 modifier = GlanceModifier
-                    .padding(insetDp.dp)
+                    .padding(end = insetDp.dp)
                     .size(chipDp.dp)
+                    .background(ghost)
                     .clickable(actionSendBroadcast(cycle)),
-            )
+            ) {}
         }
     }
 }

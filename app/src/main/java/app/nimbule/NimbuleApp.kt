@@ -5,6 +5,10 @@ import android.app.WallpaperManager
 import android.os.Handler
 import android.os.Looper
 import app.nimbule.data.MusicPublisher
+import app.nimbule.data.WallpaperScheduleStore
+import app.nimbule.ui.DayPart
+import app.nimbule.ui.WallpaperDayPartEngine
+import app.nimbule.widgets.ClockTicker
 import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.workers.CalendarRefreshWorker
@@ -23,10 +27,19 @@ class NimbuleApp : Application() {
             { _, _ -> WidgetRefresh.all(this@NimbuleApp) },
             Handler(Looper.getMainLooper()),
         )
+        ClockTicker.attach(this)
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             MusicPublisher.pushNow(this@NimbuleApp, force = true)
-            WallpaperDayPartScheduler.runNow(this@NimbuleApp, force = true)
-            WallpaperDayPartScheduler.schedule(this@NimbuleApp)
+            val store = WallpaperScheduleStore(this@NimbuleApp)
+            if (store.pinSunsetDefault()) {
+                WallpaperDayPartScheduler.cancel(this@NimbuleApp)
+                WallpaperDayPartEngine.applyPartNow(this@NimbuleApp, DayPart.SUNSET)
+            } else if (!store.autoEnabled()) {
+                WallpaperDayPartScheduler.cancel(this@NimbuleApp)
+            } else {
+                WallpaperDayPartScheduler.runNow(this@NimbuleApp, force = true)
+                WallpaperDayPartScheduler.schedule(this@NimbuleApp)
+            }
         }
     }
 }

@@ -12,10 +12,10 @@ import app.nimbule.data.BusPlaceGlance
 import app.nimbule.ui.WallpaperTone
 
 object BusLineRenderer {
-    fun chipInset(height: Int): Float = height * 0.12f
+    fun chipInset(height: Int): Float = height * 0.10f
 
     fun chipPx(height: Int): Int =
-        (height - chipInset(height) * 2f).toInt().coerceAtLeast((height * 0.62f).toInt())
+        (height * 0.34f).toInt().coerceAtLeast(20)
 
     fun render(
         context: Context,
@@ -36,10 +36,11 @@ object BusLineRenderer {
             textScrim = true,
         )
         val canvas = Canvas(glass)
-        val inset = h * 0.12f
-        val chip = (h - inset * 2f).coerceAtLeast(h * 0.62f)
-        val chipRect = RectF(w - inset - chip, inset, w - inset, h - inset)
-        val textRight = chipRect.left - h * 0.10f
+        val inset = chipInset(h)
+        val chip = chipPx(h).toFloat()
+        val chipTop = (h - chip) / 2f
+        val chipRect = RectF(w - inset - chip, chipTop, w - inset, chipTop + chip)
+        val textRight = chipRect.left - h * 0.08f
         val pad = h * 0.20f
         val maxW = (textRight - pad).toInt().coerceAtLeast(120)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -85,21 +86,21 @@ object BusLineRenderer {
     }
 
     fun nextChip(sizePx: Int, tokens: WallpaperTone.GlanceTokens): Bitmap {
-        val size = sizePx.coerceIn(48, 220)
+        val size = sizePx.coerceAtLeast(16)
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
         canvas.drawRoundRect(
             rect,
-            size * 0.28f,
-            size * 0.28f,
+            size * 0.34f,
+            size * 0.34f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tokens.chip },
         )
         drawChevron(
             canvas = canvas,
             cx = size * 0.54f,
             cy = size * 0.50f,
-            size = size * 0.36f,
+            size = size * 0.52f,
             color = tokens.onChip,
         )
         return bmp
@@ -224,7 +225,7 @@ object BusLineRenderer {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             style = Paint.Style.STROKE
-            strokeWidth = (size * 0.16f).coerceIn(3.4f, 6f)
+            strokeWidth = (size * 0.14f).coerceIn(1.4f, 3.6f)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }

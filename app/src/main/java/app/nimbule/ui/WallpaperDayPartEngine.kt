@@ -23,6 +23,11 @@ object WallpaperDayPartEngine {
         val option = NimbuleWallpaper.byId(wallpaperId)
             ?: return@withContext ApplyResult.Skipped("Wallpaper $wallpaperId missing")
 
+        if (!store.autoEnabled() || store.manualOverride()) {
+            WallpaperDayPartScheduler.cancel(app)
+            return@withContext ApplyResult.Skipped("Auto wallpaper is off")
+        }
+
         if (!force && !store.shouldApply(part)) {
             WallpaperDayPartScheduler.schedule(app)
             return@withContext ApplyResult.Unchanged(part, option.title)
@@ -47,9 +52,15 @@ object WallpaperDayPartEngine {
         val option = NimbuleWallpaper.byId(family.wallpaperIdFor(part)) ?: return@withContext false
         val ok = NimbuleWallpaper.apply(app, option)
         if (ok) {
-            WallpaperScheduleStore(app).markApplied(part)
+            val store = WallpaperScheduleStore(app)
+            store.markApplied(part)
+            store.setManualOverride()
             WidgetRefresh.all(app)
-            WallpaperDayPartScheduler.schedule(app)
+            if (store.autoEnabled()) {
+                WallpaperDayPartScheduler.schedule(app)
+            } else {
+                WallpaperDayPartScheduler.cancel(app)
+            }
         }
         ok
     }

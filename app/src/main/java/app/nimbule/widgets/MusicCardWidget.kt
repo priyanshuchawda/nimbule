@@ -13,10 +13,12 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -47,12 +49,15 @@ import app.nimbule.data.MusicPublisher
 import app.nimbule.data.MusicSessionReader
 import app.nimbule.data.MusicTransport
 import app.nimbule.ui.WallpaperTone
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
  * Morphing home surface: HyperOS controller when music plays, Pixel greeting when idle.
  */
 class MusicCardWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         MusicPublisher.writeStateFor(context, id)
 
@@ -75,12 +80,16 @@ class MusicCardWidget : GlanceAppWidget() {
             @Suppress("UNUSED_VARIABLE")
             val revision = prefs[MusicPublisher.revisionKey] ?: 0
             val palette = AlbumArtPalette.from(art)
-            val thumbPx = (72 * density).toInt()
+            val musicMode = mode == "playing" || mode == "paused"
+            val box = LocalSize.current
+            val w = (box.width.value * density).roundToInt().coerceIn(200, 1200)
+            val h = (box.height.value * density).roundToInt().coerceIn(72, 400)
+            val thumbPx = (h * 0.72f).toInt().coerceIn(36, 96)
             val artThumb = art?.let {
                 MusicArtThumb.squareGlow(
                     src = it,
                     sizePx = thumbPx,
-                    radiusPx = 12 * density,
+                    radiusPx = h * 0.12f,
                     glowArgb = palette.vibrant,
                 )
             }
@@ -89,10 +98,7 @@ class MusicCardWidget : GlanceAppWidget() {
                 "playing", "paused" -> ContextWidth.Music
                 else -> ContextWidth.Greeting
             }
-            val musicMode = mode == "playing" || mode == "paused"
-            val w = (920 * density).toInt().coerceIn(640, 1080)
-            val h = ((if (musicMode) 96 else 72) * density).toInt().coerceIn(130, 360)
-            val corner = if (musicMode) h / 2f else 28 * density
+            val corner = if (musicMode) h / 2f else (h * 0.22f).coerceIn(16f, 32f)
             val bg = when {
                 musicMode -> WidgetSurfaceFactory.musicGlassCard(
                     glassStart = tones.glass,
@@ -117,20 +123,28 @@ class MusicCardWidget : GlanceAppWidget() {
             val inkMuted = tones.inkMuted
             val titleBmp = WidgetType.label(
                 context, titleText,
-                sizePx = if (musicMode) 16.5f * density else 18f * density,
+                sizePx = if (musicMode) {
+                    (h * 0.17f).coerceAtMost(16.5f * density)
+                } else {
+                    (h * 0.25f).coerceAtMost(18f * density)
+                },
                 colorArgb = ink,
                 mediumWeight = true,
                 maxWidthPx = maxLabel,
             )
             val subBmp = WidgetType.label(
                 context, subText,
-                sizePx = if (musicMode) 12.5f * density else 13f * density,
+                sizePx = if (musicMode) {
+                    (h * 0.13f).coerceAtMost(12.5f * density)
+                } else {
+                    (h * 0.18f).coerceAtMost(13f * density)
+                },
                 colorArgb = inkMuted,
                 mediumWeight = false,
                 maxWidthPx = maxLabel,
             )
             val controlColor = tones.ink
-            val glyphPx = (22 * density).toInt()
+            val glyphPx = (h * 0.23f).toInt().coerceIn(16, 28)
             val playIcon = if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play
             val controlBmp = if (musicMode) {
                 WidgetIcons.tinted(context, playIcon, controlColor, glyphPx)
@@ -153,12 +167,15 @@ class MusicCardWidget : GlanceAppWidget() {
                     name = deviceName,
                     batteryPercent = deviceBattery,
                     density = density,
-                    heightDp = 20f,
-                    maxWidthDp = 148f,
+                    heightDp = (box.height.value * 0.21f).coerceIn(14f, 22f),
+                    maxWidthDp = (box.width.value * 0.28f).coerceIn(90f, 148f),
                 )
             } else {
                 null
             }
+            val artDp = (box.height.value * 0.62f).coerceIn(36f, 80f).dp
+            val glyphDp = (box.height.value * 0.25f).coerceIn(18f, 28f).dp
+            val lineGap = (box.height.value * 0.04f).coerceIn(2f, 5f).dp
 
             GlanceTheme {
                 when {
@@ -173,10 +190,12 @@ class MusicCardWidget : GlanceAppWidget() {
                         outputChip = outputChip,
                         widthKind = widthKind,
                         palette = palette,
+                        artDp = artDp,
+                        glyphDp = glyphDp,
+                        lineGap = lineGap,
                     )
                     else -> AsymmetricGlass(
                         background = bg,
-                        height = 72.dp,
                         widthKind = widthKind,
                         tapIntent = auxioIntent(context),
                     ) {
@@ -185,7 +204,7 @@ class MusicCardWidget : GlanceAppWidget() {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Image(provider = ImageProvider(titleBmp), contentDescription = "Greeting")
-                            Spacer(GlanceModifier.height(4.dp))
+                            Spacer(GlanceModifier.height(lineGap))
                             Image(provider = ImageProvider(subBmp), contentDescription = "Idle line")
                         }
                     }
@@ -208,10 +227,12 @@ private fun MusicEditorialCapsule(
     outputChip: Bitmap?,
     widthKind: ContextWidth,
     palette: AlbumArtPalette.Colors,
+    artDp: androidx.compose.ui.unit.Dp,
+    glyphDp: androidx.compose.ui.unit.Dp,
+    lineGap: androidx.compose.ui.unit.Dp,
 ) {
     AsymmetricGlass(
         background,
-        height = 96.dp,
         widthKind = widthKind,
         horizontalPad = 10.dp,
         corner = 32.dp,
@@ -224,12 +245,12 @@ private fun MusicEditorialCapsule(
                 Image(
                     provider = ImageProvider(art),
                     contentDescription = "Album art",
-                    modifier = GlanceModifier.size(68.dp),
+                    modifier = GlanceModifier.size(artDp),
                 )
             } else {
                 Box(
                     modifier = GlanceModifier
-                        .size(56.dp)
+                        .size(artDp)
                         .cornerRadius(16.dp)
                         .background(ImageProvider(R.drawable.bg_art_rounded)),
                     contentAlignment = Alignment.Center,
@@ -252,7 +273,7 @@ private fun MusicEditorialCapsule(
                     provider = ImageProvider(titleBmp),
                     contentDescription = "Title",
                 )
-                Spacer(GlanceModifier.height(3.dp))
+                Spacer(GlanceModifier.height(lineGap))
                 Image(
                     provider = ImageProvider(subtitleBmp),
                     contentDescription = "Artist",
@@ -269,14 +290,14 @@ private fun MusicEditorialCapsule(
                         provider = ImageProvider(outputChip),
                         contentDescription = "Output",
                     )
-                    Spacer(GlanceModifier.height(8.dp))
+                    Spacer(GlanceModifier.height(lineGap))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         provider = ImageProvider(prevBmp),
                         contentDescription = "Previous",
                         modifier = GlanceModifier
-                            .size(24.dp)
+                            .size(glyphDp)
                             .clickable(actionRunCallback<MusicPrevAction>()),
                     )
                     Spacer(GlanceModifier.width(10.dp))
@@ -284,7 +305,7 @@ private fun MusicEditorialCapsule(
                         provider = ImageProvider(controlBmp),
                         contentDescription = "Play pause",
                         modifier = GlanceModifier
-                            .size(24.dp)
+                            .size(glyphDp)
                             .clickable(actionRunCallback<MusicPlayPauseAction>()),
                     )
                     Spacer(GlanceModifier.width(10.dp))
@@ -292,7 +313,7 @@ private fun MusicEditorialCapsule(
                         provider = ImageProvider(nextBmp),
                         contentDescription = "Next",
                         modifier = GlanceModifier
-                            .size(24.dp)
+                            .size(glyphDp)
                             .clickable(actionRunCallback<MusicNextAction>()),
                     )
                 }
@@ -305,7 +326,6 @@ private fun MusicEditorialCapsule(
 @Composable
 private fun AsymmetricGlass(
     background: Bitmap,
-    height: androidx.compose.ui.unit.Dp,
     widthKind: ContextWidth,
     tapIntent: Intent? = null,
     horizontalPad: androidx.compose.ui.unit.Dp = 12.dp,
@@ -314,8 +334,7 @@ private fun AsymmetricGlass(
 ) {
     Box(
         modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(height)
+            .fillMaxSize()
             .padding(
                 start = ContextLayout.startPad(widthKind),
                 end = ContextLayout.endPad(widthKind),
@@ -331,7 +350,7 @@ private fun AsymmetricGlass(
                 .fillMaxSize()
                 .cornerRadius(corner)
                 .background(ImageProvider(background))
-                .padding(horizontal = horizontalPad, vertical = 10.dp),
+                .padding(horizontal = horizontalPad, vertical = 8.dp),
         ) {
             content()
         }

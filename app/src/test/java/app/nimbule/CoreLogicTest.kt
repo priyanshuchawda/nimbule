@@ -30,6 +30,7 @@ import app.nimbule.ui.NimbuleWallpaper
 import app.nimbule.ui.WallpaperFamily
 import app.nimbule.ui.WallpaperRecipe
 import app.nimbule.ui.WallpaperTone
+import app.nimbule.widgets.AnalogScallopClockRenderer
 import app.nimbule.data.OpenMeteoParser
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherSnapshot
@@ -784,6 +785,24 @@ class NimbuleTimeTest {
         assertThat(next.get(Calendar.DAY_OF_MONTH)).isEqualTo(16)
         assertThat(next.get(Calendar.HOUR_OF_DAY)).isEqualTo(0)
         assertThat(next.get(Calendar.MINUTE)).isEqualTo(0)
+    }
+}
+
+class AnalogScallopClockRendererTest {
+    @Test
+    fun noonHandsPointStraightUp() {
+        val hands = AnalogScallopClockRenderer.handAngles(12, 0)
+        assertThat(hands.hourDeg).isEqualTo(0f)
+        assertThat(hands.minuteDeg).isEqualTo(0f)
+    }
+
+    @Test
+    fun tenNineteenIsNotSevenThirty() {
+        val live = AnalogScallopClockRenderer.handAngles(10, 19)
+        val stuck = AnalogScallopClockRenderer.handAngles(7, 30)
+        assertThat(live.minuteDeg).isWithin(0.05f).of(114f)
+        assertThat(stuck.minuteDeg).isEqualTo(180f)
+        assertThat(live.hourDeg).isNotEqualTo(stuck.hourDeg)
     }
 }
 

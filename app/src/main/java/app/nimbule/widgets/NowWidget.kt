@@ -41,7 +41,7 @@ class NowWidget : GlanceAppWidget() {
         provideContent {
             val size = LocalSize.current
             val w = (size.width.value * density).roundToInt().coerceIn(200, 1200)
-            val h = (size.height.value * density).roundToInt().coerceIn(80, 400)
+            val h = (size.height.value * density).roundToInt().coerceIn(56, 400)
             val pill = AtAGlanceRenderer.render(
                 context = context,
                 width = w,

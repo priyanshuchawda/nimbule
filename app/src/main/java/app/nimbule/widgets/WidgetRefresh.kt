@@ -17,15 +17,15 @@ object WidgetRefresh {
     fun all(context: Context) {
         val app = context.applicationContext
         job?.cancel()
+        ClockTicker.showNow(app)
+        ClockTicker.schedule(app)
         job = scope.launch {
             delay(450)
             GlanceCapsuleWidget().updateAll(app)
             MusicPublisher.pushNow(app, force = true)
             MusicPosterWidget().updateAll(app)
-            ScallopClockWidget().updateAll(app)
             NowWidget().updateAll(app)
             WeatherBubbleWidget().updateAll(app)
-            BusLineWidget().updateAll(app)
         }
     }
 }

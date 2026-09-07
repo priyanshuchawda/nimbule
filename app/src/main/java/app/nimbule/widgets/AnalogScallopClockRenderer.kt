@@ -17,6 +17,18 @@ import kotlin.math.sin
  */
 object AnalogScallopClockRenderer {
 
+    data class HandAngles(val hourDeg: Float, val minuteDeg: Float)
+
+    /** 0° at 12 o'clock, clockwise. */
+    fun handAngles(hour24: Int, minute: Int, second: Int = 0): HandAngles {
+        val minuteFrac = minute + second / 60f
+        val hourFrac = (hour24 % 12) + minuteFrac / 60f
+        return HandAngles(
+            hourDeg = (hourFrac / 12f) * 360f,
+            minuteDeg = (minuteFrac / 60f) * 360f,
+        )
+    }
+
     data class ClockColors(
         val face: Int,
         val ring: Int,
@@ -95,15 +107,11 @@ object AnalogScallopClockRenderer {
             pipPaint,
         )
 
-        val hour = istCal.get(Calendar.HOUR_OF_DAY) % 12
-        val minute = istCal.get(Calendar.MINUTE)
-        val second = istCal.get(Calendar.SECOND)
-        val minuteFrac = minute + second / 60f
-        val hourFrac = hour + minuteFrac / 60f
-
-        // Hands: 0° at 12 o'clock, clockwise
-        val minuteAngle = (minuteFrac / 60f) * 360f
-        val hourAngle = (hourFrac / 12f) * 360f
+        val angles = handAngles(
+            hour24 = istCal.get(Calendar.HOUR_OF_DAY),
+            minute = istCal.get(Calendar.MINUTE),
+            second = istCal.get(Calendar.SECOND),
+        )
 
         drawHand(
             canvas = canvas,
@@ -111,7 +119,7 @@ object AnalogScallopClockRenderer {
             cy = cy,
             length = outer * 0.62f,
             width = sizePx * 0.055f,
-            angleDeg = minuteAngle,
+            angleDeg = angles.minuteDeg,
             color = colors.minuteHand,
         )
         drawHand(
@@ -120,7 +128,7 @@ object AnalogScallopClockRenderer {
             cy = cy,
             length = outer * 0.42f,
             width = sizePx * 0.070f,
-            angleDeg = hourAngle,
+            angleDeg = angles.hourDeg,
             color = colors.hourHand,
         )
 
