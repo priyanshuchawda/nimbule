@@ -10,4 +10,24 @@
         android:adjustViewBounds="true"
         android:contentDescription="@string/widget_polaroid_name"
         android:scaleType="fitCenter" />
+
+    <ImageView
+        android:id="@+id/polaroid_photo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginBottom="56dp"
+        android:background="#01FFFFFF"
+        android:clickable="true"
+        android:contentDescription="@string/widget_polaroid_name"
+        android:focusable="true" />
+
+    <ImageView
+        android:id="@+id/polaroid_shuffle"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom"
+        android:background="#01FFFFFF"
+        android:clickable="true"
+        android:contentDescription="@string/widget_polaroid_shuffle"
+        android:focusable="true" />
 </FrameLayout>

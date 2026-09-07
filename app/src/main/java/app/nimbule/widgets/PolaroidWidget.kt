@@ -57,6 +57,10 @@ private fun PolaroidContent(bitmap: android.graphics.Bitmap, intent: Intent) {
 class PolaroidReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = PolaroidWidget()
 
+    companion object {
+        const val ACTION_SHUFFLE = "app.nimbule.action.POLAROID_SHUFFLE"
+    }
+
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         PolaroidFastPush.show(context, shuffle = true)
@@ -64,8 +68,9 @@ class PolaroidReceiver : GlanceAppWidgetReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == Intent.ACTION_USER_PRESENT) {
-            PolaroidUnlock.onUnlocked(context)
+        when (intent.action) {
+            ACTION_SHUFFLE -> PolaroidFastPush.show(context, shuffle = true)
+            Intent.ACTION_USER_PRESENT -> PolaroidUnlock.onUnlocked(context)
         }
     }
 }

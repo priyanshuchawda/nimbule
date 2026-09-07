@@ -4,6 +4,9 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.TypedValue
 import android.widget.RemoteViews
 import app.nimbule.R
 import app.nimbule.data.LatestPhotoCopy
@@ -29,12 +32,31 @@ object PolaroidFastPush {
         if (photo != null && photo != bmp && !photo.isRecycled) photo.recycle()
         val views = RemoteViews(app.packageName, R.layout.polaroid_fast)
         views.setImageViewBitmap(R.id.polaroid_face, bmp)
+        val whiteH = sizePx * 0.23f
+        if (Build.VERSION.SDK_INT >= 31) {
+            views.setViewLayoutHeight(R.id.polaroid_shuffle, whiteH, TypedValue.COMPLEX_UNIT_PX)
+            views.setViewLayoutMargin(
+                R.id.polaroid_photo,
+                RemoteViews.MARGIN_BOTTOM,
+                whiteH,
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+        }
         views.setOnClickPendingIntent(
-            R.id.polaroid_face,
+            R.id.polaroid_photo,
             PendingIntent.getActivity(
                 app,
                 44,
                 LatestPhotoReader.viewIntent(app, picked?.second),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
+        views.setOnClickPendingIntent(
+            R.id.polaroid_shuffle,
+            PendingIntent.getBroadcast(
+                app,
+                46,
+                Intent(app, PolaroidReceiver::class.java).setAction(PolaroidReceiver.ACTION_SHUFFLE),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         )

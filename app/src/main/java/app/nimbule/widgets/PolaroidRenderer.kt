@@ -8,8 +8,42 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import app.nimbule.data.LatestPhotoCopy
+import kotlin.math.cos
+import kotlin.math.sin
 
 object PolaroidRenderer {
+    private const val TILT = -5.5f
+
+    fun whiteHit(sizePx: Int): RectF {
+        val layout = layout(sizePx)
+        val band = RectF(
+            layout.card.left,
+            layout.photo.bottom + sizePx * 0.012f,
+            layout.card.right,
+            layout.card.bottom,
+        )
+        val mid = sizePx / 2f
+        val rad = Math.toRadians(TILT.toDouble())
+        fun rot(x: Float, y: Float): Pair<Float, Float> {
+            val dx = x - mid
+            val dy = y - mid
+            return mid + (dx * cos(rad) - dy * sin(rad)).toFloat() to
+                mid + (dx * sin(rad) + dy * cos(rad)).toFloat()
+        }
+        val pts = listOf(
+            rot(band.left, band.top),
+            rot(band.right, band.top),
+            rot(band.left, band.bottom),
+            rot(band.right, band.bottom),
+        )
+        return RectF(
+            pts.minOf { it.first },
+            pts.minOf { it.second },
+            pts.maxOf { it.first },
+            pts.maxOf { it.second },
+        )
+    }
+
     fun render(
         context: Context,
         photo: Bitmap?,
@@ -20,10 +54,10 @@ object PolaroidRenderer {
         val canvas = Canvas(out)
         canvas.drawColor(Color.TRANSPARENT)
 
-        val pad = sizePx * 0.10f
-        val card = RectF(pad, pad * 0.7f, sizePx - pad, sizePx - pad * 0.55f)
+        val layout = layout(sizePx)
+        val card = layout.card
         canvas.save()
-        canvas.rotate(-5.5f, sizePx / 2f, sizePx / 2f)
+        canvas.rotate(TILT, sizePx / 2f, sizePx / 2f)
 
         val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0x33000000
@@ -42,18 +76,11 @@ object PolaroidRenderer {
         }
         canvas.drawRoundRect(card, 10f, 10f, paper)
 
-        val inset = sizePx * 0.055f
-        val photoRect = RectF(
-            card.left + inset,
-            card.top + inset,
-            card.right - inset,
-            card.bottom - sizePx * 0.16f,
-        )
         val dest = Rect(
-            photoRect.left.toInt(),
-            photoRect.top.toInt(),
-            photoRect.right.toInt(),
-            photoRect.bottom.toInt(),
+            layout.photo.left.toInt(),
+            layout.photo.top.toInt(),
+            layout.photo.right.toInt(),
+            layout.photo.bottom.toInt(),
         )
         if (photo != null) {
             canvas.drawBitmap(
@@ -67,7 +94,7 @@ object PolaroidRenderer {
                 color = 0xFFE4DDD2.toInt()
                 style = Paint.Style.FILL
             }
-            canvas.drawRoundRect(photoRect, 6f, 6f, empty)
+            canvas.drawRoundRect(layout.photo, 6f, 6f, empty)
         }
 
         val stamp = if (photo != null) dateStamp else LatestPhotoCopy.emptyLabel()
@@ -77,17 +104,75 @@ object PolaroidRenderer {
             sizePx = sizePx * 0.055f,
             colorArgb = 0xFF5A534C.toInt(),
             mediumWeight = true,
-            maxWidthPx = dest.width().coerceAtLeast(8),
+            maxWidthPx = (dest.width() - (layout.pipR * 2.8f).toInt()).coerceAtLeast(8),
         )
         canvas.drawBitmap(
             label,
             card.centerX() - label.width / 2f,
-            photoRect.bottom + sizePx * 0.025f,
+            layout.photo.bottom + sizePx * 0.025f,
             null,
         )
         if (!label.isRecycled) label.recycle()
+        drawShufflePip(canvas, layout)
         canvas.restore()
         return out
+    }
+
+    private data class Layout(
+        val card: RectF,
+        val photo: RectF,
+        val pipCx: Float,
+        val pipCy: Float,
+        val pipR: Float,
+    )
+
+    private fun layout(sizePx: Int): Layout {
+        val pad = sizePx * 0.10f
+        val card = RectF(pad, pad * 0.7f, sizePx - pad, sizePx - pad * 0.55f)
+        val inset = sizePx * 0.055f
+        val photo = RectF(
+            card.left + inset,
+            card.top + inset,
+            card.right - inset,
+            card.bottom - sizePx * 0.16f,
+        )
+        val pipR = sizePx * 0.036f
+        val pipCx = card.right - inset * 0.55f - pipR
+        val pipCy = photo.bottom + (card.bottom - photo.bottom) / 2f
+        return Layout(card, photo, pipCx, pipCy, pipR)
+    }
+
+    private fun drawShufflePip(canvas: Canvas, layout: Layout) {
+        val cx = layout.pipCx
+        val cy = layout.pipCy
+        val r = layout.pipR
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFE8E0D4.toInt()
+            style = Paint.Style.FILL
+        }
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF5A534C.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = r * 0.12f
+        }
+        canvas.drawCircle(cx, cy, r, fill)
+        canvas.drawCircle(cx, cy, r, ring)
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF5A534C.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = r * 0.16f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val arc = r * 0.42f
+        canvas.drawArc(cx - arc, cy - arc, cx + arc, cy + arc, -40f, 140f, false, ink)
+        canvas.drawArc(cx - arc, cy - arc, cx + arc, cy + arc, 140f, 140f, false, ink)
+        val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF5A534C.toInt()
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx + arc * 0.72f, cy - arc * 0.55f, r * 0.13f, tick)
+        canvas.drawCircle(cx - arc * 0.72f, cy + arc * 0.55f, r * 0.13f, tick)
     }
 
     private fun squareCrop(photo: Bitmap): Rect {
