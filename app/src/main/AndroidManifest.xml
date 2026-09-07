@@ -7,6 +7,12 @@
         <package android:name="org.oxycblt.auxio" />
         <package android:name="com.google.android.calendar" />
         <package android:name="com.tranzmate" />
+        <package android:name="com.miui.gallery" />
+        <package android:name="com.google.android.apps.photos" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="image/*" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />

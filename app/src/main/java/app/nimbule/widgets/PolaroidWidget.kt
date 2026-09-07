@@ -19,7 +19,6 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.size
 import app.nimbule.data.LatestPhotoCopy
 import app.nimbule.data.LatestPhotoReader
-import app.nimbule.ui.PolaroidActivity
 
 class PolaroidWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -29,7 +28,7 @@ class PolaroidWidget : GlanceAppWidget() {
         val photo = picked?.second?.let { LatestPhotoReader.thumbnail(context, it, sizePx) }
         val stamp = picked?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
         val bitmap = PolaroidRenderer.render(context, photo, stamp, sizePx)
-        val view = Intent(context, PolaroidActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val view = LatestPhotoReader.viewIntent(picked?.second)
         provideContent {
             GlanceTheme {
                 PolaroidContent(bitmap, view)

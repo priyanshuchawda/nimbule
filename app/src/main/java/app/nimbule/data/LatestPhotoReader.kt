@@ -3,6 +3,7 @@ package app.nimbule.data
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
@@ -86,6 +87,18 @@ object LatestPhotoReader {
             }
         }
         return out
+    }
+
+    fun viewIntent(uri: Uri?): Intent {
+        val intent = if (uri != null) {
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "image/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+        }
+        return intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     fun thumbnail(context: Context, uri: Uri, sizePx: Int = 512): Bitmap? = try {

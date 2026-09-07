@@ -24,6 +24,6 @@
     <string name="widget_bus_line_name">Nimbule bus</string>
     <string name="widget_bus_line_description">Next bus or metro from Home, Ramwadi, or Ma.Na.Pa. Tap the arrow to switch stop.</string>
     <string name="widget_polaroid_name">Nimbule Polaroid</string>
-    <string name="widget_polaroid_description">A random gallery photo, tilted like a print. Tap to open. New shot each unlock.</string>
+    <string name="widget_polaroid_description">A random gallery photo, tilted like a print. Tap opens that shot in Gallery. New shot each unlock.</string>
     <string name="new_widgets_hint">Add bus or Polaroid on a spare home page while testing.</string>
 </resources>
