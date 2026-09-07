@@ -68,7 +68,7 @@ private fun PolaroidScreen() {
                 modifier = Modifier
                     .fillMaxSize()
                     .clickable {
-                        context.startActivity(LatestPhotoReader.viewIntent(frame.uri))
+                        context.startActivity(LatestPhotoReader.viewIntent(context, frame.uri))
                     },
             )
         }

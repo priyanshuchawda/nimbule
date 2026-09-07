@@ -28,7 +28,7 @@ class PolaroidWidget : GlanceAppWidget() {
         val photo = picked?.second?.let { LatestPhotoReader.thumbnail(context, it, sizePx) }
         val stamp = picked?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
         val bitmap = PolaroidRenderer.render(context, photo, stamp, sizePx)
-        val view = LatestPhotoReader.viewIntent(picked?.second)
+        val view = LatestPhotoReader.viewIntent(context, picked?.second)
         provideContent {
             GlanceTheme {
                 PolaroidContent(bitmap, view)
