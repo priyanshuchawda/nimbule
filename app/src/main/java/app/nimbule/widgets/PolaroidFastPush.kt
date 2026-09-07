@@ -33,7 +33,7 @@ object PolaroidFastPush {
             PendingIntent.getActivity(
                 app,
                 44,
-                LatestPhotoReader.viewIntent(picked?.second),
+                LatestPhotoReader.viewIntent(app, picked?.second),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         )

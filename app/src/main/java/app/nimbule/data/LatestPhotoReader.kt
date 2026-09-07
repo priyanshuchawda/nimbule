@@ -1,6 +1,8 @@
 package app.nimbule.data
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -17,6 +19,15 @@ object LatestPhotoReader {
     private const val PREFS = "nimbule_polaroid"
     private const val KEY_ID = "photo_id"
     private const val POOL = 80
+    private val GALLERY_TARGETS = listOf(
+        "com.miui.gallery" to "com.miui.gallery.activity.ExternalPhotoPageActivity",
+        "com.google.android.apps.photos" to
+            "com.google.android.apps.photos.pager.HostPhotoPagerActivity",
+    )
+    private val GALLERY_PACKAGES = listOf(
+        "com.miui.gallery",
+        "com.google.android.apps.photos",
+    )
 
     fun hasPermission(context: Context): Boolean {
         val perm = if (Build.VERSION.SDK_INT >= 33) {
@@ -89,16 +100,47 @@ object LatestPhotoReader {
         return out
     }
 
-    fun viewIntent(uri: Uri?): Intent {
-        val intent = if (uri != null) {
-            Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "image/*")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        } else {
-            Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+    fun viewIntent(context: Context, uri: Uri?): Intent {
+        val target = uri ?: MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(target, "image/*")
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP,
+            )
+            clipData = ClipData.newRawUri("photo", target)
         }
-        return intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return lockToGallery(context, intent)
+    }
+
+    private fun lockToGallery(context: Context, intent: Intent): Intent {
+        for ((pkg, cls) in GALLERY_TARGETS) {
+            val locked = Intent(intent).apply {
+                component = ComponentName(pkg, cls)
+                `package` = pkg
+            }
+            if (locked.resolveActivity(context.packageManager) != null) {
+                grantRead(context, pkg, intent.data)
+                return locked
+            }
+        }
+        for (pkg in GALLERY_PACKAGES) {
+            val locked = Intent(intent).apply { `package` = pkg }
+            if (locked.resolveActivity(context.packageManager) != null) {
+                grantRead(context, pkg, intent.data)
+                return locked
+            }
+        }
+        return intent
+    }
+
+    private fun grantRead(context: Context, pkg: String, uri: Uri?) {
+        if (uri == null) return
+        try {
+            context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+        }
     }
 
     fun thumbnail(context: Context, uri: Uri, sizePx: Int = 512): Bitmap? = try {
