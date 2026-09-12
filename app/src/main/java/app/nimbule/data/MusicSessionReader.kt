@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -167,6 +168,12 @@ object MusicSessionReader {
         }
         if (activeIndex < 0) return null
         val neighborIndex = if (previous) activeIndex - 1 else activeIndex + 1
-        return queue.getOrNull(neighborIndex)?.description?.iconBitmap
+        return queue.getOrNull(neighborIndex)?.description?.let { description ->
+            description.iconBitmap ?: description.iconUri?.let { uri ->
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream)
+                }.getOrNull()
+            }
+        }
     }
 }
