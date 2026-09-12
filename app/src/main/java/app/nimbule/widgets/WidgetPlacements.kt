@@ -11,6 +11,7 @@ object WidgetPlacements {
       mgr.getGlanceIds(MusicCardWidget::class.java).isNotEmpty() ||
         mgr.getGlanceIds(MusicHeroWidget::class.java).isNotEmpty() ||
         mgr.getGlanceIds(MusicPosterWidget::class.java).isNotEmpty()
+          || mgr.getGlanceIds(MusicRichWidget::class.java).isNotEmpty()
     } catch (_: Exception) {
       false
     }

@@ -28,6 +28,7 @@ object WidgetRefresh {
             GlanceCapsuleWidget().updateAll(app)
             MusicPublisher.pushNow(app, force = true)
             MusicPosterWidget().updateAll(app)
+            MusicRichWidget().updateAll(app)
             NowWidget().updateAll(app)
             WeatherBubbleWidget().updateAll(app)
         }

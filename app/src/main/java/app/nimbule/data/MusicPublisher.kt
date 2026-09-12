@@ -14,6 +14,7 @@ import androidx.glance.appwidget.updateAll
 import app.nimbule.widgets.MusicCardWidget
 import app.nimbule.widgets.MusicHeroWidget
 import app.nimbule.widgets.MusicPosterWidget
+import app.nimbule.widgets.MusicRichWidget
 import app.nimbule.widgets.MusicTicker
 import app.nimbule.widgets.NowWidget
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +48,7 @@ object MusicPublisher {
         MusicCardWidget(),
         MusicHeroWidget(),
         MusicPosterWidget(),
+        MusicRichWidget(),
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -152,6 +154,7 @@ object MusicPublisher {
                 is MusicCardWidget -> manager.getGlanceIds(MusicCardWidget::class.java)
                 is MusicHeroWidget -> manager.getGlanceIds(MusicHeroWidget::class.java)
                 is MusicPosterWidget -> manager.getGlanceIds(MusicPosterWidget::class.java)
+                is MusicRichWidget -> manager.getGlanceIds(MusicRichWidget::class.java)
                 else -> emptyList()
             }
         } catch (_: Exception) {

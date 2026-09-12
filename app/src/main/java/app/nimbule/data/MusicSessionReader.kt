@@ -155,4 +155,18 @@ object MusicSessionReader {
             artHash = artHash,
         )
     }
+
+    /** Covers immediately around the active queue item for carousel-style widgets. */
+    fun neighborArtwork(context: Context, title: String, previous: Boolean): android.graphics.Bitmap? {
+        val controller = pickBestController(listControllers(context)) ?: return null
+        val queue = controller.queue ?: return null
+        if (queue.isEmpty()) return null
+        val activeId = controller.playbackState?.activeQueueItemId ?: android.media.session.MediaSession.QueueItem.UNKNOWN_ID
+        val activeIndex = queue.indexOfFirst { item ->
+            item.queueId == activeId || item.description.title?.toString()?.trim() == title.trim()
+        }
+        if (activeIndex < 0) return null
+        val neighborIndex = if (previous) activeIndex - 1 else activeIndex + 1
+        return queue.getOrNull(neighborIndex)?.description?.iconBitmap
+    }
 }
