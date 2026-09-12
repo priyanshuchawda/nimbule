@@ -203,15 +203,6 @@ private fun MusicRichSurface(
             .fillMaxSize()
             .padding(top = 3.dp, bottom = 3.dp),
     ) {
-        if (previousThumb != null) {
-            Image(
-                provider = ImageProvider(previousThumb),
-                contentDescription = "Previous song",
-                modifier = GlanceModifier
-                    .size(width = 28.dp, height = 126.dp)
-                    .cornerRadius(14.dp),
-            )
-        }
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -223,7 +214,7 @@ private fun MusicRichSurface(
                 .padding(start = 8.dp, end = 14.dp)
                 .cornerRadius(22.dp)
                 .background(ImageProvider(background))
-                .clickable(actionRunCallback<MusicPlayPauseAction>()),
+                .clickable(actionRunCallback<MusicOpenPlayerAction>()),
         ) {
             Image(
                 provider = ImageProvider(badge),
@@ -322,7 +313,22 @@ private fun MusicRichSurface(
                     )
                 }
             }
+            }
         }
+        if (previousThumb != null) {
+            Box(
+                modifier = GlanceModifier.fillMaxSize(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Image(
+                    provider = ImageProvider(previousThumb),
+                    contentDescription = "Previous song",
+                    modifier = GlanceModifier
+                        .size(width = 28.dp, height = 126.dp)
+                        .cornerRadius(14.dp)
+                        .clickable(actionRunCallback<MusicPrevAction>()),
+                )
+            }
         }
         if (nextThumb != null) {
             Box(
@@ -334,7 +340,8 @@ private fun MusicRichSurface(
                     contentDescription = "Next song",
                     modifier = GlanceModifier
                         .size(width = 28.dp, height = 126.dp)
-                        .cornerRadius(14.dp),
+                        .cornerRadius(14.dp)
+                        .clickable(actionRunCallback<MusicNextAction>()),
                 )
             }
         }
@@ -397,6 +404,26 @@ class MusicRichLikeAction : ActionCallback {
         MusicRichWidget().update(context, glanceId)
     }
 }
+
+/** Open the app that owns the current media session, falling back to Auxio. */
+class MusicOpenPlayerAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val activePackage = MusicSessionReader.readActive(context)?.packageName.orEmpty()
+        val packageName = activePackage.ifBlank { AUXIO_PACKAGE }
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+            ?: if (packageName == AUXIO_PACKAGE) {
+                Intent(Intent.ACTION_MAIN).setClassName(AUXIO_PACKAGE, AUXIO_ACTIVITY)
+            } else {
+                null
+            }
+        launchIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { intent ->
+            runCatching { context.startActivity(intent) }
+        }
+    }
+}
+
+private const val AUXIO_PACKAGE = "org.oxycblt.auxio"
+private const val AUXIO_ACTIVITY = "org.oxycblt.auxio.MainActivity"
 
 /** Shuffle is exposed as the familiar transport affordance; players without a shuffle API keep playing. */
 class MusicRichShuffleAction : ActionCallback {

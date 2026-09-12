@@ -22,7 +22,22 @@ object MusicTransport {
     }
 
     fun skipPrevious(context: Context) {
-        activeController(context)?.transportControls?.skipToPrevious()
+        val controller = activeController(context) ?: return
+        val queue = controller.queue.orEmpty()
+        val activeId = controller.playbackState?.activeQueueItemId
+            ?: android.media.session.MediaSession.QueueItem.UNKNOWN_ID
+        val currentTitle = controller.metadata
+            ?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
+            ?.trim()
+        val currentIndex = queue.indexOfFirst { item ->
+            item.queueId == activeId || item.description.title?.toString()?.trim() == currentTitle
+        }
+        val previous = queue.getOrNull(currentIndex - 1)
+        if (previous != null) {
+            controller.transportControls.skipToQueueItem(previous.queueId)
+        } else {
+            controller.transportControls.skipToPrevious()
+        }
     }
 
     suspend fun awaitSession(
