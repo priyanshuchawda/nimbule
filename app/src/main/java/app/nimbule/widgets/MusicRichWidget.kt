@@ -239,6 +239,7 @@ private fun MusicRichIdleSurface(
                 .padding(start = 18.dp, end = 18.dp)
                 .cornerRadius(22.dp)
                 .background(ImageProvider(background))
+                .clickable(actionRunCallback<MusicOpenPlayerAction>())
                 .padding(horizontal = 22.dp, vertical = 8.dp),
         ) {
             Column(
