@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -23,6 +24,7 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -220,7 +222,8 @@ private fun MusicRichSurface(
                 .fillMaxSize()
                 .padding(start = 8.dp, end = 14.dp)
                 .cornerRadius(22.dp)
-                .background(ImageProvider(background)),
+                .background(ImageProvider(background))
+                .clickable(actionRunCallback<MusicPlayPauseAction>()),
         ) {
             Image(
                 provider = ImageProvider(badge),
@@ -255,13 +258,15 @@ private fun MusicRichSurface(
             }
 
             Box(
-                modifier = GlanceModifier.fillMaxSize(),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(top = 53.dp, end = 13.dp),
                 contentAlignment = Alignment.TopEnd,
             ) {
                 Box(
                     modifier = GlanceModifier
-                        .padding(top = 53.dp, end = 13.dp)
                         .size(width = 58.dp, height = 42.dp)
+                        .background(ColorProvider(Color(0x01000000), Color(0x01000000)))
                         .clickable(actionRunCallback<MusicPlayPauseAction>()),
                 ) {
                     Spacer(GlanceModifier.fillMaxSize())
