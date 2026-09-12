@@ -10,13 +10,11 @@ import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import app.nimbule.widgets.MusicCardWidget
 import app.nimbule.widgets.MusicHeroWidget
 import app.nimbule.widgets.MusicPosterWidget
 import app.nimbule.widgets.MusicRichWidget
 import app.nimbule.widgets.MusicTicker
-import app.nimbule.widgets.NowWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,8 +73,7 @@ object MusicPublisher {
         }
         MusicTicker.schedule(
             app,
-            keepAlive = snap.track != null || snap.device != null,
-            burst = snap.track != null,
+            keepAlive = snap.track != null,
         )
     }
 
@@ -85,7 +82,7 @@ object MusicPublisher {
         val snap = capture(app)
         val fingerprint = snap.fingerprint
         if (!force && fingerprint == lastFingerprint) {
-            MusicTicker.schedule(app, keepAlive = snap.track != null || snap.device != null)
+            MusicTicker.schedule(app, keepAlive = snap.track != null)
             return
         }
         lastFingerprint = fingerprint
@@ -102,14 +99,9 @@ object MusicPublisher {
                 widget.update(app, id)
             }
         }
-        if (!anyPlaced) {
-            musicWidgets.forEach { it.updateAll(app) }
-        }
-        NowWidget().updateAll(app)
         MusicTicker.schedule(
             app,
-            keepAlive = snap.track != null || snap.device != null,
-            burst = snap.track != null,
+            keepAlive = anyPlaced && snap.track != null,
         )
     }
 
@@ -117,10 +109,8 @@ object MusicPublisher {
     fun burstRefresh(context: Context) {
         val app = context.applicationContext
         scope.launch {
-            listOf(90L, 180L, 320L, 520L, 800L, 1_200L).forEach { wait ->
-                delay(wait)
-                pushNow(app, force = true)
-            }
+            delay(700L)
+            pushNow(app)
         }
     }
 
@@ -145,7 +135,6 @@ object MusicPublisher {
                 widget.update(app, id)
             }
         }
-        NowWidget().updateAll(app)
     }
 
     private suspend fun glanceIds(manager: GlanceAppWidgetManager, widget: GlanceAppWidget) =
@@ -174,7 +163,6 @@ object MusicPublisher {
                 track?.isPlaying?.toString().orEmpty(),
                 track?.artUri.orEmpty(),
                 track?.artHash.orEmpty(),
-                if (track?.isPlaying == true) (System.currentTimeMillis() / 1800L).toString() else "still",
                 device?.name.orEmpty(),
                 device?.batteryPercent?.toString().orEmpty(),
             ).joinToString("|")

@@ -15,6 +15,9 @@ import java.net.URL
 
 /** Album art from MediaMetadata bitmaps, URIs, notifications, or app icon. */
 object MusicArtLoader {
+    private var cachedMetadataUri: String? = null
+    private var cachedMetadataArt: Bitmap? = null
+
     fun extractAndSave(context: Context, meta: MediaMetadata, packageName: String? = null) {
         val bmp = loadFromMetadata(context, meta) ?: packageName?.let { appIcon(context, it) }
         MusicArtStore.save(context, bmp)
@@ -41,7 +44,19 @@ object MusicArtLoader {
         val uri = meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
             ?: meta.getString(MediaMetadata.METADATA_KEY_ART_URI)
             ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
-        uri?.let { loadFromUri(context, it) }?.let { return it }
+        if (uri != null) {
+            synchronized(this) {
+                if (cachedMetadataUri == uri && cachedMetadataArt != null) {
+                    return cachedMetadataArt
+                }
+            }
+            val loaded = loadFromUri(context, uri)
+            synchronized(this) {
+                cachedMetadataUri = uri
+                cachedMetadataArt = loaded
+            }
+            return loaded
+        }
         return null
     }
 

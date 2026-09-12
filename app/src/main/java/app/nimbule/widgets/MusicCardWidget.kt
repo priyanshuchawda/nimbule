@@ -371,7 +371,6 @@ class MusicCardReceiver : GlanceAppWidgetReceiver() {
     }
 
     override fun onDisabled(context: Context) {
-        MusicTicker.cancel(context)
         super.onDisabled(context)
     }
 
@@ -379,7 +378,7 @@ class MusicCardReceiver : GlanceAppWidgetReceiver() {
         super.onReceive(context, intent)
         if (intent.action == MusicTicker.ACTION_TICK) {
             MusicTicker.scope.launch {
-                MusicPublisher.pushNow(context.applicationContext, force = true)
+                MusicPublisher.pushNow(context.applicationContext)
             }
         }
     }
@@ -394,8 +393,6 @@ class MusicPlayPauseAction : ActionCallback {
         }
         MusicTransport.togglePlayPause(context)
         MusicTransport.awaitSession(context, expectPlaying = !wasPlaying)
-        MusicPublisher.pushNow(context, force = true)
-        MusicTransport.awaitSession(context, expectPlaying = !wasPlaying, attempts = 6, delayMs = 120L)
         MusicPublisher.pushNow(context, force = true)
     }
 }

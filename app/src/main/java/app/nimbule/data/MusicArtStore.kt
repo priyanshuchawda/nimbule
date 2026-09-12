@@ -12,7 +12,10 @@ object MusicArtStore {
     private const val POINTER = "nimbule_album_art_pointer.txt"
     private const val TITLE_POINTER = "nimbule_album_art_title.txt"
     private const val LEGACY = "nimbule_album_art.jpg"
+    @Volatile private var cachedName: String? = null
+    @Volatile private var cachedBitmap: Bitmap? = null
 
+    @Synchronized
     fun save(context: Context, bitmap: Bitmap?, title: String? = null): String {
         if (bitmap == null) {
             clear(context)
@@ -20,6 +23,9 @@ object MusicArtStore {
         }
         val hash = fingerprint(bitmap)
         val dest = File(context.filesDir, "nimbule_art_$hash.jpg")
+        val alreadyCurrent = currentFile(context)?.name == dest.name &&
+            (title.isNullOrBlank() || boundTitle(context) == title)
+        if (alreadyCurrent && dest.exists()) return hash
         if (!dest.exists()) {
             val scaled = if (bitmap.width > 512 || bitmap.height > 512) {
                 val s = 512f / maxOf(bitmap.width, bitmap.height)
@@ -41,6 +47,7 @@ object MusicArtStore {
         if (!title.isNullOrBlank()) bindTitle(context, title)
         File(context.filesDir, LEGACY).delete()
         pruneOld(context, keep = dest.name)
+        if (cachedName != dest.name) clearCache()
         return hash
     }
 
@@ -54,7 +61,14 @@ object MusicArtStore {
         return f.readText().trim()
     }
 
+    /** Cheap notification-art guard that avoids decoding the same title repeatedly. */
+    fun hasCurrentArtForTitle(context: Context, title: String): Boolean {
+        if (currentFile(context) == null) return false
+        return title.isBlank() || boundTitle(context) == title
+    }
+
     /** Load current art only when it belongs to [expectedTitle] (avoids last-track thumb on skip). */
+    @Synchronized
     fun load(context: Context, expectedTitle: String? = null): Bitmap? {
         if (expectedTitle != null) {
             val bound = boundTitle(context)
@@ -62,7 +76,11 @@ object MusicArtStore {
         }
         val named = currentFile(context) ?: File(context.filesDir, LEGACY).takeIf { it.exists() }
         if (named == null || !named.exists()) return null
-        return BitmapFactory.decodeFile(named.absolutePath)
+        if (cachedName == named.name) return cachedBitmap
+        val decoded = BitmapFactory.decodeFile(named.absolutePath)
+        cachedName = named.name
+        cachedBitmap = decoded
+        return decoded
     }
 
     fun currentHash(context: Context): String {
@@ -71,10 +89,16 @@ object MusicArtStore {
     }
 
     fun clear(context: Context) {
+        clearCache()
         pointerFile(context).delete()
         titleFile(context).delete()
         File(context.filesDir, LEGACY).delete()
         context.filesDir.listFiles { f -> f.name.startsWith("nimbule_art_") }?.forEach { it.delete() }
+    }
+
+    private fun clearCache() {
+        cachedName = null
+        cachedBitmap = null
     }
 
     fun fingerprint(bitmap: Bitmap): String {

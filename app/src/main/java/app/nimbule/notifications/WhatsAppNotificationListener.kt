@@ -16,6 +16,7 @@ import app.nimbule.data.MusicPublisher
 import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.widgets.GlanceCapsuleWidget
+import app.nimbule.widgets.MusicTicker
 import app.nimbule.widgets.NowWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,11 +34,15 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     private val boundControllers = mutableListOf<MediaController>()
     private val controllerCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: android.media.MediaMetadata?) {
-            MusicPublisher.request(applicationContext, force = true)
+            MusicPublisher.request(applicationContext)
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            MusicPublisher.request(applicationContext, force = true)
+            MusicPublisher.request(applicationContext)
+        }
+
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) {
+            MusicPublisher.request(applicationContext, immediate = true)
         }
 
         override fun onSessionDestroyed() {
@@ -58,6 +63,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         unregisterMediaSessions()
+        MusicTicker.cancel(applicationContext)
         super.onListenerDisconnected()
     }
 
@@ -65,15 +71,17 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (sbn == null) return
         if (MediaNotificationTracker.isMedia(sbn)) {
             MediaNotificationTracker.add(sbn.packageName)
-            MusicArtLoader.fromNotification(applicationContext, sbn)?.let { bmp ->
-                val nTitle = sbn.notification.extras
-                    ?.getCharSequence(android.app.Notification.EXTRA_TITLE)
-                    ?.toString()
-                    ?.trim()
-                    .orEmpty()
-                MusicArtStore.save(applicationContext, bmp, title = nTitle.ifBlank { null })
+            val nTitle = sbn.notification.extras
+                ?.getCharSequence(android.app.Notification.EXTRA_TITLE)
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+            if (!MusicArtStore.hasCurrentArtForTitle(applicationContext, nTitle)) {
+                MusicArtLoader.fromNotification(applicationContext, sbn)?.let { bmp ->
+                    MusicArtStore.save(applicationContext, bmp, title = nTitle.ifBlank { null })
+                }
             }
-            MusicPublisher.request(applicationContext, force = true)
+            MusicPublisher.request(applicationContext)
         }
         if (!WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
         scope.launch { syncWhatsAppFromShade() }
@@ -83,7 +91,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (sbn == null) return
         if (MediaNotificationTracker.isMedia(sbn)) {
             MediaNotificationTracker.remove(sbn.packageName)
-            MusicPublisher.request(applicationContext, force = true, immediate = true)
+            MusicPublisher.request(applicationContext, immediate = true)
         }
         if (!WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
         scope.launch { syncWhatsAppFromShade() }
@@ -111,7 +119,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val listenerComponent = ComponentName(this, WhatsAppNotificationListener::class.java)
         val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
             bindAllControllers(controllers.orEmpty())
-            MusicPublisher.request(applicationContext, force = true, immediate = true)
+            MusicPublisher.request(applicationContext, immediate = true)
         }
         mediaListener = sessionsListener
         try {

@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import app.nimbule.data.AudioDeviceReader
-import app.nimbule.widgets.WidgetRefresh
+import app.nimbule.data.MusicPublisher
 
 /** Refresh widgets when buds connect, disconnect, or report battery (same path as Settings). */
 class BluetoothContextReceiver : BroadcastReceiver() {
@@ -23,7 +23,7 @@ class BluetoothContextReceiver : BroadcastReceiver() {
             Intent.ACTION_HEADSET_PLUG,
             -> {
                 rememberBattery(intent)
-                WidgetRefresh.all(context)
+                MusicPublisher.request(context, immediate = true)
             }
         }
     }

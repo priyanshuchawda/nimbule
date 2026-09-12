@@ -10,9 +10,14 @@ import kotlinx.coroutines.launch
 /** Single tick target — Capsule, Vinyl, and Poster all refresh through MusicPublisher. */
 class MusicTickReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != MusicTicker.ACTION_TICK) return
-        MusicTicker.scope.launch {
-            MusicPublisher.pushNow(context.applicationContext, force = true)
+        when (intent.action) {
+            Intent.ACTION_SCREEN_OFF -> MusicTicker.cancel(context)
+            Intent.ACTION_SCREEN_ON -> MusicTicker.scope.launch {
+                MusicPublisher.pushNow(context.applicationContext, force = true)
+            }
+            MusicTicker.ACTION_TICK -> MusicTicker.scope.launch {
+                MusicPublisher.pushNow(context.applicationContext)
+            }
         }
     }
 }

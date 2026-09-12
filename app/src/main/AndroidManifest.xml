@@ -124,6 +124,8 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="app.nimbule.action.MUSIC_TICK" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+                <action android:name="android.intent.action.SCREEN_OFF" />
             </intent-filter>
         </receiver>
 

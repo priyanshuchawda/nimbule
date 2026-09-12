@@ -276,7 +276,7 @@ class MusicPosterReceiver : GlanceAppWidgetReceiver() {
         super.onReceive(context, intent)
         if (intent.action == MusicTicker.ACTION_TICK) {
             MusicTicker.scope.launch {
-                MusicPublisher.pushNow(context.applicationContext, force = true)
+                MusicPublisher.pushNow(context.applicationContext)
             }
         }
     }

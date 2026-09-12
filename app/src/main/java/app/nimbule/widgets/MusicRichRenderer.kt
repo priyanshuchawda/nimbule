@@ -141,7 +141,9 @@ object MusicRichRenderer {
         }
         val path = Path()
         val points = 28
-        val phase = if (playing) System.currentTimeMillis() / 460.0 else 0.0
+        // The reference waveform is decorative; keep it deterministic so it does
+        // not force periodic widget redraws just to animate a static control.
+        val phase = if (playing) 0.0 else 0.7
         for (i in 0 until points) {
             val x = width * i / (points - 1f)
             val wave = 0.28 + 0.72 * (0.5 + 0.5 * sin(i * 1.23 + phase))
