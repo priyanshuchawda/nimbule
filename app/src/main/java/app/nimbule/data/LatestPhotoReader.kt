@@ -29,6 +29,8 @@ object LatestPhotoReader {
         "com.google.android.apps.photos",
     )
 
+    data class PhotoQuery(val photos: List<Pair<LatestPhoto, Uri>>, val succeeded: Boolean)
+
     fun hasPermission(context: Context): Boolean {
         if (ContextCompat.checkSelfPermission(
                 context,
@@ -64,8 +66,13 @@ object LatestPhotoReader {
         return pool.filter { it.first.id != avoid }.ifEmpty { pool }.random()
     }
 
-    fun recent(context: Context, limit: Int = POOL): List<Pair<LatestPhoto, Uri>> {
-        if (!hasPermission(context)) return emptyList()
+    fun lastDisplayedId(context: Context): Long = lastId(context)
+
+    fun recent(context: Context, limit: Int = POOL): List<Pair<LatestPhoto, Uri>> =
+        queryRecent(context, limit).photos
+
+    fun queryRecent(context: Context, limit: Int = POOL): PhotoQuery {
+        if (!hasPermission(context)) return PhotoQuery(emptyList(), succeeded = true)
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
@@ -93,10 +100,12 @@ object LatestPhotoReader {
         }
         } catch (error: SecurityException) {
             Log.w("NimbulePolaroid", "Media access was revoked during photo query", error)
+            return PhotoQuery(emptyList(), succeeded = false)
         } catch (error: RuntimeException) {
             Log.w("NimbulePolaroid", "Media provider photo query failed", error)
+            return PhotoQuery(emptyList(), succeeded = false)
         }
-        return out
+        return PhotoQuery(out, succeeded = true)
     }
 
     private fun lookup(context: Context, id: Long): Pair<LatestPhoto, Uri>? {

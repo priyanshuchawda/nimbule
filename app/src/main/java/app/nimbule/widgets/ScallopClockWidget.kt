@@ -122,6 +122,14 @@ class ScallopClockReceiver : GlanceAppWidgetReceiver() {
     }
 }
 
+class ClockTickReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ClockTicker.ACTION_TICK) return
+        ClockTicker.showNow(context)
+        ClockTicker.schedule(context)
+    }
+}
+
 object ClockTicker {
     const val ACTION_TICK = "app.nimbule.action.CLOCK_TICK"
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -222,7 +230,7 @@ object ClockTicker {
     }
 
     private fun pending(context: Context): PendingIntent {
-        val intent = Intent(context, ScallopClockReceiver::class.java).setAction(ACTION_TICK)
+        val intent = Intent(context, ClockTickReceiver::class.java).setAction(ACTION_TICK)
         return PendingIntent.getBroadcast(
             context,
             42,

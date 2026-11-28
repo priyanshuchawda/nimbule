@@ -10,7 +10,6 @@ import app.nimbule.ui.DayPart
 import app.nimbule.ui.WallpaperDayPartEngine
 import app.nimbule.widgets.ClockTicker
 import app.nimbule.widgets.MusicTicker
-import app.nimbule.widgets.PolaroidUnlock
 import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.workers.CalendarRefreshWorker
@@ -31,7 +30,6 @@ class NimbuleApp : Application() {
         )
         ClockTicker.attach(this)
         MusicTicker.attach(this)
-        PolaroidUnlock.attach(this)
         if (app.nimbule.widgets.hasPolaroidWidget(this)) {
             app.nimbule.widgets.PolaroidFastPush.show(this, shuffle = false)
         }

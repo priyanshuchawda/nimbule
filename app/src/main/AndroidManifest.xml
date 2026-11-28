@@ -30,6 +30,8 @@
     <application
         android:name=".NimbuleApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -137,12 +139,15 @@
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.intent.action.SCREEN_ON" />
                 <action android:name="android.intent.action.SCREEN_OFF" />
-                <action android:name="app.nimbule.action.CLOCK_TICK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/scallop_clock_info" />
         </receiver>
+
+        <receiver
+            android:name=".widgets.ClockTickReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".widgets.NowWidgetReceiver"
@@ -174,6 +179,7 @@
             android:label="@string/widget_polaroid_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_ENABLED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

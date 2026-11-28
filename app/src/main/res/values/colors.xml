@@ -2,17 +2,4 @@
 <resources>
     <!-- Cool glacier / deep teal system -->
     <color name="ic_launcher_background">#1E1035</color>
-    <color name="nimbule_bg">#F3F8F8</color>
-    <color name="nimbule_surface">#E7F2F1</color>
-    <color name="nimbule_surface_strong">#D5EBE9</color>
-    <color name="nimbule_ink">#0B1F24</color>
-    <color name="nimbule_ink_muted">#3A5C62</color>
-    <color name="nimbule_teal">#0F766E</color>
-    <color name="nimbule_teal_deep">#115E59</color>
-    <color name="nimbule_teal_bright">#14B8A6</color>
-    <color name="nimbule_on_teal">#F0FDFA</color>
-    <color name="capsule_surface">#EAF6F5</color>
-    <color name="scallop_fill">#0F766E</color>
-    <color name="on_scallop">#F0FDFA</color>
-    <color name="music_card_surface">#E4F0EF</color>
 </resources>

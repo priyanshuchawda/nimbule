@@ -3,11 +3,7 @@
     <string name="app_name">Nimbule</string>
     <string name="widget_capsule_name">Nimbule Glance</string>
     <string name="widget_capsule_description">At a Glance — next calendar event and weather, wallpaper colors.</string>
-    <string name="settings_title">Nimbule</string>
-    <string name="settings_subtitle">Premium home glance for your device</string>
-    <string name="add_widget_hint">Long-press home → Widgets → Android widgets → Nimbule Glance</string>
     <string name="notification_listener_label">Nimbule glance + music</string>
-    <string name="notification_access_hint">Enable notification access so WhatsApp previews can appear in the capsule.</string>
     <string name="widget_music_capsule_name">Music Capsule</string>
     <string name="widget_music_capsule_description">Controller pill — cover, title, output chip, prev/pause/next. Theme glass. Clock when idle.</string>
     <string name="widget_music_hero_name">Music Vinyl</string>

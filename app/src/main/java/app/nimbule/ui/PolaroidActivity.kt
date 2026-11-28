@@ -42,6 +42,7 @@ import app.nimbule.widgets.PolaroidFastPush
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 
 class PolaroidActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,9 +62,16 @@ class PolaroidActivity : ComponentActivity() {
 private fun PolaroidScreen() {
     val context = LocalContext.current
     var frame by remember { mutableStateOf(PhotoFrame(null, "", null)) }
+    var loading by remember { mutableStateOf(true) }
+    val loadMutex = remember { Mutex(locked = true) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(context) {
-        frame = withContext(Dispatchers.IO) { loadFrame(context, shuffle = false) }
+        try {
+            frame = withContext(Dispatchers.IO) { loadFrame(context, shuffle = false) }
+        } finally {
+            loading = false
+            loadMutex.unlock()
+        }
     }
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val bmp = frame.bitmap
@@ -118,13 +126,20 @@ private fun PolaroidScreen() {
             }
             Button(
                 onClick = {
+                    if (!loadMutex.tryLock()) return@Button
+                    loading = true
                     scope.launch {
-                        val next = withContext(Dispatchers.IO) { loadFrame(context, shuffle = true) }
-                        if (next.bitmap != null) frame = next
+                        try {
+                            val next = withContext(Dispatchers.IO) { loadFrame(context, shuffle = true) }
+                            if (next.bitmap != null) frame = next
+                        } finally {
+                            loading = false
+                            loadMutex.unlock()
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = LatestPhotoReader.hasPermission(context),
+                enabled = LatestPhotoReader.hasPermission(context) && !loading,
                 shape = RoundedCornerShape(14.dp),
             ) {
                 Text("Next random photo")

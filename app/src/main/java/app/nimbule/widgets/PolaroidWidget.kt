@@ -5,18 +5,17 @@ import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import java.util.concurrent.atomic.AtomicBoolean
 class PolaroidReceiver : android.appwidget.AppWidgetProvider() {
 
-    override fun onEnabled(context: Context) {
-        PolaroidFastPush.show(context)
-    }
-
-    override fun onUpdate(
-        context: Context,
-        manager: AppWidgetManager,
-        appWidgetIds: IntArray,
-    ) {
-        PolaroidFastPush.show(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE ||
+            intent.action == AppWidgetManager.ACTION_APPWIDGET_ENABLED
+        ) {
+            enqueueWithLifetime(context, shuffle = false)
+        } else {
+            super.onReceive(context, intent)
+        }
     }
 
     companion object {
@@ -29,7 +28,19 @@ class PolaroidReceiver : android.appwidget.AppWidgetProvider() {
 class PolaroidShuffleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != PolaroidReceiver.ACTION_SHUFFLE) return
-        PolaroidFastPush.show(context, shuffle = true)
+        enqueueWithLifetime(context, shuffle = true)
+    }
+}
+
+private fun BroadcastReceiver.enqueueWithLifetime(context: Context, shuffle: Boolean) {
+    val pending = goAsync()
+    val finished = AtomicBoolean(false)
+    val complete = { if (finished.compareAndSet(false, true)) pending.finish() }
+    try {
+        PolaroidFastPush.show(context, shuffle, complete)
+    } catch (error: Exception) {
+        complete()
+        android.util.Log.e("NimbulePolaroid", "Could not queue receiver work", error)
     }
 }
 

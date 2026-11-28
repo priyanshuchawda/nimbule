@@ -46,7 +46,7 @@ object BusLineFastPush {
         val cycle = PendingIntent.getBroadcast(
             app,
             12,
-            Intent(app, BusLineReceiver::class.java).setAction(BusLineReceiver.ACTION_CYCLE),
+            Intent(app, BusLineCycleReceiver::class.java).setAction(BusLineReceiver.ACTION_CYCLE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         views.setOnClickPendingIntent(R.id.bus_list, list)

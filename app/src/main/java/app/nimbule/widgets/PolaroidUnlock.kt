@@ -11,8 +11,6 @@ object PolaroidUnlock {
     private const val PREFS = "nimbule_polaroid"
     private const val KEY_LAST = "last_unlock_shuffle_elapse"
     private const val DEBOUNCE_MS = 1_200L
-    fun attach(context: Context) = Unit
-
     fun onScreenOn(context: Context) {
         val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
         if (keyguard?.isKeyguardLocked != true) onUnlocked(context)
