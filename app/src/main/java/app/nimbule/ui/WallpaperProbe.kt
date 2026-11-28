@@ -40,7 +40,7 @@ object WallpaperProbe {
         lastWallpaperId = id
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("id", id)
-            .commit()
+            .apply()
     }
 
     fun wallpaperId(context: Context): String? {
@@ -73,7 +73,7 @@ object WallpaperProbe {
             .apply {
                 if (wallpaperId != null) putString("id", wallpaperId)
             }
-            .commit()
+            .apply()
     }
 
     private fun load(context: Context): Sample? {

@@ -10,6 +10,7 @@ import app.nimbule.ui.DayPart
 import app.nimbule.ui.WallpaperDayPartEngine
 import app.nimbule.widgets.ClockTicker
 import app.nimbule.widgets.MusicTicker
+import app.nimbule.widgets.PolaroidUnlock
 import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.workers.CalendarRefreshWorker
@@ -22,14 +23,19 @@ import kotlinx.coroutines.launch
 class NimbuleApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        WeatherRefreshWorker.enqueue(this)
+        WeatherRefreshWorker.enqueuePeriodic(this)
         CalendarRefreshWorker.enqueue(this)
+        CalendarRefreshWorker.enqueuePeriodic(this)
         WallpaperManager.getInstance(this).addOnColorsChangedListener(
             { _, _ -> WidgetRefresh.all(this@NimbuleApp) },
             Handler(Looper.getMainLooper()),
         )
         ClockTicker.attach(this)
         MusicTicker.attach(this)
+        PolaroidUnlock.attach(this)
+        if (app.nimbule.widgets.hasPolaroidWidget(this)) {
+            app.nimbule.widgets.PolaroidFastPush.show(this, shuffle = false)
+        }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             MusicPublisher.pushNow(this@NimbuleApp, force = true)
             val store = WallpaperScheduleStore(this@NimbuleApp)

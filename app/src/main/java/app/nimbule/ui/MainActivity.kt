@@ -146,12 +146,16 @@ private fun SettingsHome() {
     ) { result ->
         hasLocation = result.values.any { it }
         WeatherRefreshWorker.enqueue(context)
+        WeatherRefreshWorker.enqueuePeriodic(context)
     }
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasCalendar = granted
-        if (granted) CalendarRefreshWorker.enqueue(context)
+        if (granted) {
+            CalendarRefreshWorker.enqueue(context)
+            CalendarRefreshWorker.enqueuePeriodic(context)
+        }
     }
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -160,9 +164,9 @@ private fun SettingsHome() {
         if (granted) WidgetRefresh.all(context)
     }
     val photosPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        hasPhotos = granted || app.nimbule.data.LatestPhotoReader.hasPermission(context)
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        hasPhotos = result.values.any { it } || app.nimbule.data.LatestPhotoReader.hasPermission(context)
         if (hasPhotos) WidgetRefresh.all(context)
     }
 
@@ -402,7 +406,7 @@ private fun SettingsHome() {
                     Button(
                         onClick = {
                             photosPermissionLauncher.launch(
-                                app.nimbule.data.LatestPhotoReader.permissionToRequest(),
+                                app.nimbule.data.LatestPhotoReader.permissionsToRequest(),
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),

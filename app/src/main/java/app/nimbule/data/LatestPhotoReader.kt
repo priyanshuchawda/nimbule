@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.provider.MediaStore
 import android.util.Size
+import android.util.Log
 import androidx.core.content.ContextCompat
 
 object LatestPhotoReader {
@@ -42,23 +43,25 @@ object LatestPhotoReader {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun permissionToRequest(): String = Manifest.permission.READ_MEDIA_IMAGES
+    fun permissionsToRequest(): Array<String> = arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+    )
 
     fun current(context: Context): Pair<LatestPhoto, Uri>? {
         val id = lastId(context)
         if (id > 0L) {
             lookup(context, id)?.let { return it }
         }
-        return random(context)
+        return nextRandom(context)
     }
 
-    fun random(context: Context): Pair<LatestPhoto, Uri>? {
+    /** Selects the next photo without advancing the displayed-photo marker until rendering succeeds. */
+    fun nextRandom(context: Context): Pair<LatestPhoto, Uri>? {
         val pool = recent(context)
         if (pool.isEmpty()) return null
         val avoid = lastId(context)
-        val pick = pool.filter { it.first.id != avoid }.ifEmpty { pool }.random()
-        saveId(context, pick.first.id)
-        return pick
+        return pool.filter { it.first.id != avoid }.ifEmpty { pool }.random()
     }
 
     fun recent(context: Context, limit: Int = POOL): List<Pair<LatestPhoto, Uri>> {
@@ -160,7 +163,12 @@ object LatestPhotoReader {
             CancellationSignal(),
         )
     } catch (_: Exception) {
+        Log.w("LatestPhotoReader", "Unable to decode selected gallery thumbnail")
         null
+    }
+
+    fun rememberDisplayed(context: Context, photo: LatestPhoto?) {
+        if (photo != null) saveId(context, photo.id)
     }
 
     private fun lastId(context: Context): Long =
@@ -171,6 +179,6 @@ object LatestPhotoReader {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putLong(KEY_ID, id)
-            .commit()
+            .apply()
     }
 }

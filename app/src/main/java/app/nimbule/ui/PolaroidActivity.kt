@@ -129,12 +129,14 @@ private data class PhotoFrame(
 
 private fun loadFrame(context: android.content.Context, shuffle: Boolean): PhotoFrame {
     val picked = if (shuffle) {
-        LatestPhotoReader.random(context)
+        LatestPhotoReader.nextRandom(context)
     } else {
         LatestPhotoReader.current(context)
     }
     val thumb = picked?.second?.let { LatestPhotoReader.thumbnail(context, it, 1080) }
-    val stamp = picked?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
+    val displayed = picked?.takeIf { thumb != null }
+    LatestPhotoReader.rememberDisplayed(context, displayed?.first)
+    val stamp = displayed?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
     PolaroidFastPush.show(context, shuffle = false)
-    return PhotoFrame(thumb, stamp, picked?.second)
+    return PhotoFrame(thumb, stamp, displayed?.second)
 }

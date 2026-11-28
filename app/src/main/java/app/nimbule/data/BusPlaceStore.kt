@@ -18,7 +18,7 @@ object BusPlaceStore {
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY, place.name)
-            .commit()
+            .apply()
     }
 
     fun cycle(context: Context): BusPlace {

@@ -126,13 +126,14 @@ object ClockTicker {
     const val ACTION_TICK = "app.nimbule.action.CLOCK_TICK"
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val appContext = java.util.concurrent.atomic.AtomicReference<Context?>()
+
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var screenWatch: BroadcastReceiver? = null
-    @Volatile private var pulseContext: Context? = null
     @Volatile private var lastShownMinute: Int = -1
     private val pulse = object : Runnable {
         override fun run() {
-            val app = pulseContext ?: return
+            val app = appContext.get() ?: return
             if (!isScreenInteractive(app) || !hasClock(app)) {
                 cancel(app)
                 return
@@ -144,6 +145,7 @@ object ClockTicker {
 
     fun attach(context: Context) {
         val app = context.applicationContext
+        appContext.set(app)
         if (screenWatch == null) {
             val watch = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) {
@@ -152,6 +154,7 @@ object ClockTicker {
                         Intent.ACTION_SCREEN_ON -> {
                             showNow(c)
                             schedule(c)
+                            PolaroidUnlock.onScreenOn(c)
                             if (hasBus(c)) {
                                 BusLineFastPush.show(c, BusPlaceStore.get(c))
                             }
@@ -190,7 +193,7 @@ object ClockTicker {
 
     fun schedule(context: Context) {
         val app = context.applicationContext
-        pulseContext = app
+        appContext.set(app)
         handler.removeCallbacks(pulse)
         if (!hasClock(app) || !isScreenInteractive(app)) {
             app.getSystemService(AlarmManager::class.java)?.cancel(pending(app))

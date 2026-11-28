@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.Constraints
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -51,13 +54,19 @@ class WeatherRefreshWorker(
         private const val UNIQUE = "nimbule_weather_refresh"
 
         fun enqueue(context: Context) {
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            val manager = WorkManager.getInstance(context.applicationContext)
+            val request = OneTimeWorkRequestBuilder<WeatherRefreshWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            manager.enqueueUniqueWork(UNIQUE + "_now", ExistingWorkPolicy.KEEP, request)
+        }
+
+        fun enqueuePeriodic(context: Context) {
+            val manager = WorkManager.getInstance(context.applicationContext)
+            manager.enqueueUniquePeriodicWork(
                 UNIQUE,
                 ExistingPeriodicWorkPolicy.KEEP,
                 PeriodicWorkRequestBuilder<WeatherRefreshWorker>(30, TimeUnit.MINUTES).build(),
-            )
-            WorkManager.getInstance(context).enqueue(
-                OneTimeWorkRequestBuilder<WeatherRefreshWorker>().build(),
             )
         }
     }

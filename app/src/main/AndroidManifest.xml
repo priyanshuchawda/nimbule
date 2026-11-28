@@ -173,12 +173,15 @@
             android:label="@string/widget_polaroid_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="app.nimbule.action.POLAROID_SHUFFLE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/polaroid_info" />
         </receiver>
+
+        <receiver
+            android:name=".widgets.PolaroidShuffleReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".widgets.BusLineReceiver"

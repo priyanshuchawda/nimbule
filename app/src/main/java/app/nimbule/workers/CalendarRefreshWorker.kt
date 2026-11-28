@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -38,13 +39,19 @@ class CalendarRefreshWorker(
     companion object {
         private const val UNIQUE = "nimbule_calendar_refresh"
 
-        fun enqueue(context: Context) {
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        fun enqueuePeriodic(context: Context) {
+            val manager = WorkManager.getInstance(context.applicationContext)
+            manager.enqueueUniquePeriodicWork(
                 UNIQUE,
                 ExistingPeriodicWorkPolicy.KEEP,
                 PeriodicWorkRequestBuilder<CalendarRefreshWorker>(30, TimeUnit.MINUTES).build(),
             )
-            WorkManager.getInstance(context).enqueue(
+        }
+
+        fun enqueue(context: Context) {
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                UNIQUE + "_now",
+                ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<CalendarRefreshWorker>().build(),
             )
         }
