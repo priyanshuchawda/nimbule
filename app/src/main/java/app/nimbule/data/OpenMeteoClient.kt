@@ -2,6 +2,7 @@ package app.nimbule.data
 
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
 
 /**
  * Fetches current weather from Open-Meteo (no API key).
@@ -10,6 +11,7 @@ class OpenMeteoClient(
     private val connectTimeoutMs: Int = 12_000,
     private val readTimeoutMs: Int = 12_000,
 ) {
+    private val maxResponseBytes = 64 * 1024
     fun fetchCurrent(latitude: Double, longitude: Double, nowEpochMs: Long): WeatherSnapshot {
         val url = URL(
             "https://api.open-meteo.com/v1/forecast" +
@@ -26,9 +28,13 @@ class OpenMeteoClient(
         }
         try {
             val code = connection.responseCode
-            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                .bufferedReader()
-                .use { it.readText() }
+            val stream = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?: error("Open-Meteo returned HTTP $code without a response body")
+            val body = stream.use { input ->
+                val bytes = input.readNBytes(maxResponseBytes + 1)
+                require(bytes.size <= maxResponseBytes) { "Open-Meteo response exceeds size limit" }
+                String(bytes, StandardCharsets.UTF_8)
+            }
             if (code !in 200..299) {
                 error("Open-Meteo HTTP $code: ${body.take(200)}")
             }

@@ -14,6 +14,9 @@ import app.nimbule.data.CalendarRepository
 import app.nimbule.widgets.GlanceCapsuleWidget
 import app.nimbule.widgets.NowWidget
 import java.util.concurrent.TimeUnit
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 
 class CalendarRefreshWorker(
     appContext: Context,
@@ -24,13 +27,18 @@ class CalendarRefreshWorker(
             val now = System.currentTimeMillis()
             val reader = CalendarReader(applicationContext)
             val items = reader.upcoming(now)
-            val dayMs = 24L * 60 * 60 * 1000
-            val todayCount = items.count { it.beginEpochMs in (now - dayMs)..(now + dayMs) }
+            val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
+            val tomorrow = today.plusDays(1)
+            val todayCount = items.count {
+                val eventDay = Instant.ofEpochMilli(it.beginEpochMs).atZone(ZoneId.systemDefault()).toLocalDate()
+                eventDay >= today && eventDay < tomorrow
+            }
             CalendarRepository(applicationContext).save(items, todayCount)
             GlanceCapsuleWidget().updateAll(applicationContext)
             NowWidget().updateAll(applicationContext)
-            app.nimbule.data.MusicPublisher.pushNow(applicationContext, force = true)
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             Result.retry()
         }
@@ -43,7 +51,7 @@ class CalendarRefreshWorker(
             val manager = WorkManager.getInstance(context.applicationContext)
             manager.enqueueUniquePeriodicWork(
                 UNIQUE,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 PeriodicWorkRequestBuilder<CalendarRefreshWorker>(30, TimeUnit.MINUTES).build(),
             )
         }

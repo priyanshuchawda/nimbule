@@ -50,8 +50,7 @@ class CalendarReader(private val context: Context) {
                 val end = if (endIdx >= 0) cursor.getLong(endIdx) else 0L
                 val allDay = cursor.getInt(allDayIdx) == 1
                 val calName = cursor.getString(calIdx).orEmpty()
-                val dayKey = begin / (24L * 60 * 60 * 1000)
-                val key = "${title.lowercase()}|$dayKey|$allDay"
+                val key = "${title.lowercase()}|$begin|$end|$allDay"
                 if (!seen.add(key)) continue
                 val birthday = CalendarGlanceMapper.detectBirthday(title) ||
                     CalendarGlanceMapper.detectBirthday(calName)

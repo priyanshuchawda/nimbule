@@ -20,9 +20,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +39,9 @@ import androidx.compose.ui.unit.sp
 import app.nimbule.data.LatestPhotoCopy
 import app.nimbule.data.LatestPhotoReader
 import app.nimbule.widgets.PolaroidFastPush
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PolaroidActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,8 +60,10 @@ class PolaroidActivity : ComponentActivity() {
 @Composable
 private fun PolaroidScreen() {
     val context = LocalContext.current
-    var frame by remember {
-        mutableStateOf(loadFrame(context, shuffle = false))
+    var frame by remember { mutableStateOf(PhotoFrame(null, "", null)) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(context) {
+        frame = withContext(Dispatchers.IO) { loadFrame(context, shuffle = false) }
     }
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val bmp = frame.bitmap
@@ -110,7 +117,12 @@ private fun PolaroidScreen() {
                 )
             }
             Button(
-                onClick = { frame = loadFrame(context, shuffle = true) },
+                onClick = {
+                    scope.launch {
+                        val next = withContext(Dispatchers.IO) { loadFrame(context, shuffle = true) }
+                        if (next.bitmap != null) frame = next
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = LatestPhotoReader.hasPermission(context),
                 shape = RoundedCornerShape(14.dp),
@@ -135,8 +147,8 @@ private fun loadFrame(context: android.content.Context, shuffle: Boolean): Photo
     }
     val thumb = picked?.second?.let { LatestPhotoReader.thumbnail(context, it, 1080) }
     val displayed = picked?.takeIf { thumb != null }
-    LatestPhotoReader.rememberDisplayed(context, displayed?.first)
+    if (displayed != null) LatestPhotoReader.rememberDisplayed(context, displayed.first)
     val stamp = displayed?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
-    PolaroidFastPush.show(context, shuffle = false)
+    if (displayed != null) PolaroidFastPush.show(context, shuffle = false)
     return PhotoFrame(thumb, stamp, displayed?.second)
 }

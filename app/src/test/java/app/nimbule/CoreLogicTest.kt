@@ -33,6 +33,7 @@ import app.nimbule.ui.WallpaperTone
 import app.nimbule.widgets.AnalogScallopClockRenderer
 import app.nimbule.data.OpenMeteoParser
 import app.nimbule.data.WeatherFormatter
+import app.nimbule.widgets.UnlockDebounce
 import app.nimbule.data.WeatherSnapshot
 import app.nimbule.data.WhatsAppPreview
 import app.nimbule.data.WhatsAppPreviewParser
@@ -987,5 +988,15 @@ class MetroAquaTest {
             8 * 60 + 13,
             8 * 60 + 19,
         ).inOrder()
+    }
+}
+
+class UnlockDebounceTest {
+    @Test
+    fun allowsFirstEventAndElapsedTimeResetAfterReboot() {
+        assertThat(UnlockDebounce.shouldShuffle(0L, 10_000L, 1_200L)).isTrue()
+        assertThat(UnlockDebounce.shouldShuffle(50_000L, 100L, 1_200L)).isTrue()
+        assertThat(UnlockDebounce.shouldShuffle(10_000L, 10_500L, 1_200L)).isFalse()
+        assertThat(UnlockDebounce.shouldShuffle(10_000L, 11_200L, 1_200L)).isTrue()
     }
 }

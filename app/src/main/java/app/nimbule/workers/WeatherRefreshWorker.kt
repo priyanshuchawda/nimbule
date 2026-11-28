@@ -16,6 +16,9 @@ import app.nimbule.data.OpenMeteoClient
 import app.nimbule.data.WeatherRepository
 import app.nimbule.widgets.GlanceCapsuleWidget
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class WeatherRefreshWorker(
     appContext: Context,
@@ -38,13 +41,16 @@ class WeatherRefreshWorker(
             } else if (saved == null) {
                 repo.saveCoords(lat, lon) // Pune default once
             }
-            val snapshot = OpenMeteoClient().fetchCurrent(lat, lon, System.currentTimeMillis())
+            val snapshot = withContext(Dispatchers.IO) {
+                OpenMeteoClient().fetchCurrent(lat, lon, System.currentTimeMillis())
+            }
             repo.save(snapshot)
             GlanceCapsuleWidget().updateAll(applicationContext)
             app.nimbule.widgets.WeatherBubbleWidget().updateAll(applicationContext)
             app.nimbule.widgets.NowWidget().updateAll(applicationContext)
-            app.nimbule.data.MusicPublisher.pushNow(applicationContext, force = true)
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             Result.retry()
         }
@@ -65,8 +71,10 @@ class WeatherRefreshWorker(
             val manager = WorkManager.getInstance(context.applicationContext)
             manager.enqueueUniquePeriodicWork(
                 UNIQUE,
-                ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<WeatherRefreshWorker>(30, TimeUnit.MINUTES).build(),
+                ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<WeatherRefreshWorker>(30, TimeUnit.MINUTES)
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .build(),
             )
         }
     }

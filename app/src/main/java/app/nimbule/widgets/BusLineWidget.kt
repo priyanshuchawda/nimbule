@@ -40,7 +40,7 @@ class BusLineWidget : GlanceAppWidget() {
         val tap = Intent(context, Bus165Activity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        val cycle = Intent(context, BusLineReceiver::class.java).setAction(BusLineReceiver.ACTION_CYCLE)
+        val cycle = Intent(context, BusLineCycleReceiver::class.java).setAction(BusLineReceiver.ACTION_CYCLE)
         provideContent {
             val size = LocalSize.current
             val w = (size.width.value * density).roundToInt()
@@ -111,15 +111,19 @@ class BusLineReceiver : GlanceAppWidgetReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_CYCLE -> {
-                val next = BusPlaceStore.cycle(context)
-                BusLineFastPush.show(context, next)
-            }
             Intent.ACTION_SCREEN_ON,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,
             -> BusLineFastPush.show(context, BusPlaceStore.get(context))
         }
+    }
+}
+
+class BusLineCycleReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != BusLineReceiver.ACTION_CYCLE) return
+        val next = BusPlaceStore.cycle(context)
+        BusLineFastPush.show(context, next)
     }
 }

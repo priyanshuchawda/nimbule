@@ -24,7 +24,6 @@ class NimbuleApp : Application() {
     override fun onCreate() {
         super.onCreate()
         WeatherRefreshWorker.enqueuePeriodic(this)
-        CalendarRefreshWorker.enqueue(this)
         CalendarRefreshWorker.enqueuePeriodic(this)
         WallpaperManager.getInstance(this).addOnColorsChangedListener(
             { _, _ -> WidgetRefresh.all(this@NimbuleApp) },

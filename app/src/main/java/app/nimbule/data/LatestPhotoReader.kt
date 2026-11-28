@@ -75,6 +75,7 @@ object LatestPhotoReader {
         )
         val sort = "${MediaStore.Images.Media.DATE_TAKEN} DESC"
         val out = ArrayList<Pair<LatestPhoto, Uri>>(limit)
+        try {
         context.contentResolver.query(collection, projection, null, null, sort)?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
@@ -90,6 +91,11 @@ object LatestPhotoReader {
                 out.add(LatestPhoto(id, taken) to uri)
             }
         }
+        } catch (error: SecurityException) {
+            Log.w("NimbulePolaroid", "Media access was revoked during photo query", error)
+        } catch (error: RuntimeException) {
+            Log.w("NimbulePolaroid", "Media provider photo query failed", error)
+        }
         return out
     }
 
@@ -102,13 +108,19 @@ object LatestPhotoReader {
             MediaStore.Images.Media.DATE_TAKEN,
             MediaStore.Images.Media.DATE_ADDED,
         )
-        context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-            if (!cursor.moveToFirst()) return null
-            val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
-            val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
-            val taken = cursor.getLong(takenCol).takeIf { it > 0L }
-                ?: cursor.getLong(addedCol) * 1000L
-            return LatestPhoto(id, taken) to uri
+        try {
+            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
+                val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+                val taken = cursor.getLong(takenCol).takeIf { it > 0L }
+                    ?: cursor.getLong(addedCol) * 1000L
+                return LatestPhoto(id, taken) to uri
+            }
+        } catch (error: SecurityException) {
+            Log.w("NimbulePolaroid", "Media access was revoked during photo lookup", error)
+        } catch (error: RuntimeException) {
+            Log.w("NimbulePolaroid", "Media provider photo lookup failed", error)
         }
         return null
     }
@@ -134,26 +146,16 @@ object LatestPhotoReader {
                 `package` = pkg
             }
             if (locked.resolveActivity(context.packageManager) != null) {
-                grantRead(context, pkg, intent.data)
                 return locked
             }
         }
         for (pkg in GALLERY_PACKAGES) {
             val locked = Intent(intent).apply { `package` = pkg }
             if (locked.resolveActivity(context.packageManager) != null) {
-                grantRead(context, pkg, intent.data)
                 return locked
             }
         }
         return intent
-    }
-
-    private fun grantRead(context: Context, pkg: String, uri: Uri?) {
-        if (uri == null) return
-        try {
-            context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: SecurityException) {
-        }
     }
 
     fun thumbnail(context: Context, uri: Uri, sizePx: Int = 512): Bitmap? = try {
