@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import android.media.MediaMetadata
 import android.net.Uri
 import android.service.notification.StatusBarNotification
+import androidx.core.os.BundleCompat
 import androidx.core.graphics.drawable.toBitmap
 import java.net.HttpURLConnection
 import java.net.URL
@@ -28,11 +29,16 @@ object MusicArtLoader {
         n.getLargeIcon()?.let { icon ->
             icon.loadDrawable(context)?.toBitmapOrNull()?.let { return it }
         }
-        @Suppress("DEPRECATION")
         val extras = n.extras
-        (extras?.getParcelable<Bitmap>(android.app.Notification.EXTRA_PICTURE))?.let { return it }
-        @Suppress("DEPRECATION")
-        (extras?.getParcelable<Bitmap>(android.app.Notification.EXTRA_LARGE_ICON))?.let { return it }
+        extras?.let {
+            BundleCompat.getParcelable(it, android.app.Notification.EXTRA_PICTURE, Bitmap::class.java)?.let { bmp ->
+                return bmp
+            }
+            // Keep reading legacy raw-bitmap large icons after checking Notification.getLargeIcon().
+            BundleCompat.getParcelable(it, "android.largeIcon", Bitmap::class.java)?.let { bmp ->
+                return bmp
+            }
+        }
         return null
     }
 

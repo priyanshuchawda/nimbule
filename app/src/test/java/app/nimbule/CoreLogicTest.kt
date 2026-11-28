@@ -470,7 +470,7 @@ class CalendarGlanceMapperTest {
             calendarName = "Holidays in India",
             isHoliday = true,
         )
-        assertThat(CalendarGlanceMapper.subtitle(todayItem, System.currentTimeMillis()))
+        assertThat(ContextualCopy.nextSubtitle(todayItem, System.currentTimeMillis()))
             .isEqualTo("Today · Holiday")
 
         utc.add(java.util.Calendar.DAY_OF_MONTH, 1)

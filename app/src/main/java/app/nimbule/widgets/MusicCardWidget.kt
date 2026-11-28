@@ -179,14 +179,14 @@ class MusicCardWidget : GlanceAppWidget() {
 
             GlanceTheme {
                 when {
-                    musicMode -> MusicEditorialCapsule(
-                        background = bg!!,
+                    musicMode && prevBmp != null && controlBmp != null && nextBmp != null -> MusicEditorialCapsule(
+                        background = bg,
                         art = artThumb,
                         titleBmp = titleBmp,
                         subtitleBmp = subBmp,
-                        prevBmp = prevBmp!!,
-                        controlBmp = controlBmp!!,
-                        nextBmp = nextBmp!!,
+                        prevBmp = prevBmp,
+                        controlBmp = controlBmp,
+                        nextBmp = nextBmp,
                         outputChip = outputChip,
                         widthKind = widthKind,
                         palette = palette,

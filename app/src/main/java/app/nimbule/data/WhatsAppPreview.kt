@@ -2,9 +2,9 @@ package app.nimbule.data
 
 import android.app.Notification
 import android.app.Person
-import android.os.Build
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
+import androidx.core.os.BundleCompat
 
 data class WhatsAppPreview(
     val sender: String,
@@ -129,7 +129,12 @@ object WhatsAppPreviewParser {
             bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
             postedAtEpochMs = sbn.postTime,
             conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE),
-            selfDisplayName = extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME),
+            selfDisplayName = BundleCompat.getParcelable(
+                extras,
+                Notification.EXTRA_MESSAGING_PERSON,
+                Person::class.java,
+            )?.name
+                ?: extras.getCharSequence("android.selfDisplayName"),
             lines = parseMessageLines(extras),
         )
     }
@@ -156,9 +161,8 @@ object WhatsAppPreviewParser {
     internal fun parseMessageLines(extras: Bundle): List<WhatsAppMessageLine> {
         val fromStyle = parseParcelableMessages(extras)
         if (fromStyle.isNotEmpty()) return fromStyle
-        val historic = extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES)
-            ?.mapNotNull { parcelableToLine(it) }
-            .orEmpty()
+        val historic = messageBundles(extras, Notification.EXTRA_HISTORIC_MESSAGES)
+            .mapNotNull { parcelableToLine(it) }
         if (historic.isNotEmpty()) return historic
         val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES) ?: return emptyList()
         return textLines.mapNotNull { cs ->
@@ -176,16 +180,17 @@ object WhatsAppPreviewParser {
     private fun parseParcelableMessages(extras: Bundle): List<WhatsAppMessageLine> =
         messageParcelables(extras).mapNotNull { parcelableToLine(it) }
 
-    private fun messageParcelables(extras: Bundle): List<Any> {
-        extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.let { return it.filterNotNull() }
-        @Suppress("DEPRECATION")
-        extras.getParcelableArrayList<android.os.Parcelable>(Notification.EXTRA_MESSAGES)
-            ?.let { return it.filterNotNull() }
-        return when (val raw = extras.get(Notification.EXTRA_MESSAGES)) {
-            is Array<*> -> raw.filterNotNull()
-            is List<*> -> raw.filterNotNull()
-            else -> emptyList()
-        }
+    private fun messageParcelables(extras: Bundle): List<Any> =
+        messageBundles(extras, Notification.EXTRA_MESSAGES)
+
+    private fun messageBundles(extras: Bundle, key: String): List<Any> {
+        BundleCompat.getParcelableArray(extras, key, android.os.Parcelable::class.java)
+            ?.filterNotNull()
+            ?.toList()
+            ?.let { return it }
+        return BundleCompat.getParcelableArrayList(extras, key, android.os.Parcelable::class.java)
+            ?.filterNotNull()
+            .orEmpty()
     }
 
     private fun parcelableToLine(item: Any?): WhatsAppMessageLine? = when (item) {
@@ -194,8 +199,7 @@ object WhatsAppPreviewParser {
             val text = item.text?.toString()?.trim().orEmpty()
             if (text.isEmpty()) null
             else WhatsAppMessageLine(
-                sender = item.senderPerson?.name?.toString()?.trim().orEmpty()
-                    .ifEmpty { item.sender?.toString()?.trim().orEmpty() },
+                sender = item.senderPerson?.name?.toString()?.trim().orEmpty(),
                 text = text,
                 timestampMs = item.timestamp,
             )
@@ -218,12 +222,7 @@ object WhatsAppPreviewParser {
     }
 
     private fun personFrom(bundle: Bundle): Person? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            bundle.getParcelable("sender_person", Person::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            bundle.getParcelable("sender_person")
-        }
+        BundleCompat.getParcelable(bundle, "sender_person", Person::class.java)
 
     private fun chatSender(
         conversationTitle: CharSequence?,

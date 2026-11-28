@@ -77,32 +77,34 @@ object MusicPublisher {
         )
     }
 
-    suspend fun pushNow(context: Context, force: Boolean = false) = mutex.withLock {
-        val app = context.applicationContext
-        val snap = capture(app)
-        val fingerprint = snap.fingerprint
-        if (!force && fingerprint == lastFingerprint) {
-            MusicTicker.schedule(app, keepAlive = snap.track != null)
-            return
-        }
-        lastFingerprint = fingerprint
-        persistRepo(app, snap)
-        ensureArt(app, snap.track)
-
-        val manager = GlanceAppWidgetManager(app)
-        var anyPlaced = false
-        for (widget in musicWidgets) {
-            val ids = glanceIds(manager, widget)
-            if (ids.isNotEmpty()) anyPlaced = true
-            for (id in ids) {
-                updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
-                widget.update(app, id)
+    suspend fun pushNow(context: Context, force: Boolean = false) {
+        mutex.withLock {
+            val app = context.applicationContext
+            val snap = capture(app)
+            val fingerprint = snap.fingerprint
+            if (!force && fingerprint == lastFingerprint) {
+                MusicTicker.schedule(app, keepAlive = snap.track != null)
+                return@withLock
             }
+            lastFingerprint = fingerprint
+            persistRepo(app, snap)
+            ensureArt(app, snap.track)
+
+            val manager = GlanceAppWidgetManager(app)
+            var anyPlaced = false
+            for (widget in musicWidgets) {
+                val ids = glanceIds(manager, widget)
+                if (ids.isNotEmpty()) anyPlaced = true
+                for (id in ids) {
+                    updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
+                    widget.update(app, id)
+                }
+            }
+            MusicTicker.schedule(
+                app,
+                keepAlive = anyPlaced && snap.track != null,
+            )
         }
-        MusicTicker.schedule(
-            app,
-            keepAlive = anyPlaced && snap.track != null,
-        )
     }
 
     /** Extra pushes after skip — album art often arrives after the title. */

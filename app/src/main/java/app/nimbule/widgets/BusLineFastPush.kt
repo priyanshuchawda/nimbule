@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.TypedValue
 import android.widget.RemoteViews
 import app.nimbule.R
@@ -30,16 +29,14 @@ object BusLineFastPush {
         views.setImageViewBitmap(R.id.bus_face, bmp)
         val chip = BusLineRenderer.chipPx(h)
         val inset = BusLineRenderer.chipInset(h)
-        if (Build.VERSION.SDK_INT >= 31) {
-            views.setViewLayoutWidth(R.id.bus_cycle, chip.toFloat(), TypedValue.COMPLEX_UNIT_PX)
-            views.setViewLayoutHeight(R.id.bus_cycle, chip.toFloat(), TypedValue.COMPLEX_UNIT_PX)
-            views.setViewLayoutMargin(
-                R.id.bus_cycle,
-                RemoteViews.MARGIN_END,
-                inset,
-                TypedValue.COMPLEX_UNIT_PX,
-            )
-        }
+        views.setViewLayoutWidth(R.id.bus_cycle, chip.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+        views.setViewLayoutHeight(R.id.bus_cycle, chip.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+        views.setViewLayoutMargin(
+            R.id.bus_cycle,
+            RemoteViews.MARGIN_END,
+            inset,
+            TypedValue.COMPLEX_UNIT_PX,
+        )
         val list = PendingIntent.getActivity(
             app,
             11,

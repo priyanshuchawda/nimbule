@@ -5,7 +5,7 @@ import android.bluetooth.BluetoothHeadset
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
+import androidx.core.os.BundleCompat
 import app.nimbule.data.AudioDeviceReader
 import app.nimbule.data.MusicPublisher
 
@@ -60,7 +60,11 @@ class BluetoothContextReceiver : BroadcastReceiver() {
             .orEmpty()
             .uppercase()
         if ("IPHONEACCEV" !in cmd && "BATTERY" !in cmd && "XEVENT" !in cmd) return null
-        val args = intent.getSerializableExtra(BluetoothHeadset.EXTRA_VENDOR_SPECIFIC_HEADSET_EVENT_ARGS)
+        val args = BundleCompat.getSerializable(
+            intent.extras ?: return null,
+            BluetoothHeadset.EXTRA_VENDOR_SPECIFIC_HEADSET_EVENT_ARGS,
+            java.io.Serializable::class.java,
+        )
         val numbers = when (args) {
             is Array<*> -> args.mapNotNull { AudioDeviceReader.parseBatteryPercent(it) }
             is List<*> -> args.mapNotNull { AudioDeviceReader.parseBatteryPercent(it) }
@@ -70,13 +74,8 @@ class BluetoothContextReceiver : BroadcastReceiver() {
             ?: AudioDeviceReader.parseBatteryPercent(cmd.substringAfterLast(','))
     }
 
-    @Suppress("DEPRECATION")
     private fun deviceFrom(intent: Intent): BluetoothDevice? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-        } else {
-            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-        }
+        return intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
     }
 
     companion object {

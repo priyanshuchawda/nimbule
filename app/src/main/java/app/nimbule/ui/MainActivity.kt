@@ -45,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Switch
@@ -264,7 +263,7 @@ private fun SettingsHome() {
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!hasBluetooth && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (!hasBluetooth) {
                     Button(
                         onClick = {
                             bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)

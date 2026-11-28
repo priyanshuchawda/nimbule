@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -166,12 +165,7 @@ object ClockTicker {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_USER_PRESENT)
             }
-            if (Build.VERSION.SDK_INT >= 33) {
-                app.registerReceiver(watch, filter, Context.RECEIVER_EXPORTED)
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                app.registerReceiver(watch, filter)
-            }
+            app.registerReceiver(watch, filter, Context.RECEIVER_EXPORTED)
             screenWatch = watch
         }
         showNow(app)
@@ -207,7 +201,7 @@ object ClockTicker {
         if (am != null) {
             val pi = pending(app)
             try {
-                if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+                if (am.canScheduleExactAlarms()) {
                     am.setExact(AlarmManager.RTC, at, pi)
                 } else {
                     am.setWindow(AlarmManager.RTC, at, 20_000L, pi)

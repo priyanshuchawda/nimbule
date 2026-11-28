@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.os.Build
 import androidx.core.content.ContextCompat
 
 data class ConnectedAudioDevice(
@@ -212,7 +211,6 @@ object AudioDeviceReader {
     }
 
     fun hasBtConnect(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         return ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.BLUETOOTH_CONNECT,

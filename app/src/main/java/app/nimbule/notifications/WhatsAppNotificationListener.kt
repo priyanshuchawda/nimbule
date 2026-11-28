@@ -76,12 +76,14 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 ?.toString()
                 ?.trim()
                 .orEmpty()
-            if (!MusicArtStore.hasCurrentArtForTitle(applicationContext, nTitle)) {
-                MusicArtLoader.fromNotification(applicationContext, sbn)?.let { bmp ->
-                    MusicArtStore.save(applicationContext, bmp, title = nTitle.ifBlank { null })
+            scope.launch {
+                if (!MusicArtStore.hasCurrentArtForTitle(applicationContext, nTitle)) {
+                    MusicArtLoader.fromNotification(applicationContext, sbn)?.let { bmp ->
+                        MusicArtStore.save(applicationContext, bmp, title = nTitle.ifBlank { null })
+                    }
                 }
+                MusicPublisher.request(applicationContext)
             }
-            MusicPublisher.request(applicationContext)
         }
         if (!WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
         scope.launch { syncWhatsAppFromShade() }

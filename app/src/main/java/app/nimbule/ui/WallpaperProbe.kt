@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.annotation.SuppressLint
 import kotlin.math.max
 
 /**
@@ -130,6 +131,8 @@ object WallpaperProbe {
         return Sample(lum, tint, sat)
     }
 
+    // Reading the active wallpaper is best-effort; protected devices are handled below.
+    @SuppressLint("MissingPermission")
     private fun sampleLive(context: Context): Sample? {
         return try {
             val wm = WallpaperManager.getInstance(context)
