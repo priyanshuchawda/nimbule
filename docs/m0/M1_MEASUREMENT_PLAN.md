@@ -66,7 +66,7 @@ The isolated `m0Bench` variant is now built and artifact-verified as described a
 
 The isolated `app.nimbule.m0bench` package is installed, and the latest app-widget host dump records ten provider instances. The owner reports they are on launcher pages 5–7. Keep B0 untouched. A distinct package has separate storage and provider IDs; its placements are a controlled test layout, not proof of B0's exact layout. B3 per-instance options were queried through a benchmark-only screen using `AppWidgetManager.getAppWidgetOptions()`; B0's per-instance options remain unavailable from the host dump.
 
-Widget provider size options are only queryable by the owning provider context using `AppWidgetManager.getAppWidgetOptions(widgetId)` (`OPTION_APPWIDGET_SIZES`, min/max width/height). The current shell dump yielded five provider instances and serialized payload counts, not per-instance size options. A new isolated package can report sizes for its own manually placed test widgets; it cannot query B0 provider options. If exact B0 sizes are essential, an in-place diagnostic update needs the matching B0 signing key, which is not currently identified. Exact page coordinates are not required.
+Widget provider size options are queryable by the owning provider context using `AppWidgetManager.getAppWidgetOptions(widgetId)` (`OPTION_APPWIDGET_SIZES`, min/max width/height). B3 sizes are recorded above; the shell dump still provides B0's five provider instances and serialized payload counts, not B0 per-instance options. The isolated package cannot query B0 options. Exact B0 size equivalence is not required for M1.
 
 ## Repeatable run protocol
 
