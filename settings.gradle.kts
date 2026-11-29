@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Nimbule"
-include(":app")
+include(":app", ":macrobenchmark")

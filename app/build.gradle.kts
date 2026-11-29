@@ -38,6 +38,7 @@ android {
             versionNameSuffix = "-m0bench"
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
+            proguardFiles("m0Bench-proguard-rules.pro")
         }
     }
 
@@ -65,6 +66,9 @@ kotlin {
 }
 
 dependencies {
+    // Macrobenchmark profile capture support, isolated from production/debug variants.
+    add("m0BenchImplementation", libs.profileinstaller)
+
     implementation(platform(libs.compose.bom))
     androidTestImplementation(platform(libs.compose.bom))
 
