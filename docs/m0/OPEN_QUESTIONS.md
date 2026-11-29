@@ -1,19 +1,38 @@
-# Open questions and limitations
+# Open questions and disposition
 
-## Blocking for an unambiguous runtime baseline
+Evidence cut 2026-11-29. M0 has no remaining broad hardware research requirement.
 
-1. Device has `app.nimbule.debug` v0.9.20-debug with minSdk31/compileSdk36/backup enabled; current source is minSdk36/compileSdk37.1/backup disabled. Is the installed app from a prior source revision/build? This pass did not replace it.
-2. Exact widget grid sizes, options, coordinates and page placement are not exposed in the inspected public AppWidget dump. Only provider instances and bitmap payload counts were visible.
-3. Device process exit records and memory measurements apply to the older debug APK; they cannot validate current source behavior.
+## Verified
 
-## Important but non-blocking for M0 planning
+- Current source/app configuration differs from the installed debug package (B0); package metadata, hashes and public signer certificates are in `EVIDENCE_INDEX.md`.
+- The local default debug certificate does not match B0's signer. No Nimbule release signing configuration/key was found in the repository; no matching release key was identified.
+- Current source optimized release APK built successfully, but is unsigned and not installed.
+- Launcher/ART identities, five placed B0 widget providers, memory/swap capture, power/idle snapshot and advertised Perfetto source inventory were recorded.
+- The 2-second Perfetto smoke trace attempt failed with permission denied at the requested output path. No other path or privilege was tried.
+- A focused source review was added for the requested cross-cutting files plus the contextual time formatter. Wallpaper refresh amplification is a possibility, not an observed duplicate callback; the music optimistic path is outside the mutex.
+- WhatsApp preview is stored in DataStore Preferences; its protobuf file is explicitly excluded by cloud, device-transfer and legacy backup XML rules in source. The release manifest itself sets `allowBackup=false`.
 
-- User-defined freshness/latency tolerances for weather, calendar, music fallback, wallpaper and widget updates are not specified.
-- Perfetto sources advertise capability, but each event/permission and per-app energy attribution requires a focused capture.
-- No per-app power rail attribution was established; battery current/charge are total-device readings.
-- The app's enabled listener and appops were checked, but process importance varies with state; current observation is only a snapshot.
-- HyperOS behavior under hours-long idle, battery saver, background restrictions, app update and reboot has not been exercised systematically.
-- Source inventory indexes 84 Kotlin files, but is not a line-by-line semantic audit of all leaf renderers/data formatters.
-- Exact sensor support for API 36 thermal headroom listener is not established; a `dumpsys thermalservice` empty current temperature list is not proof of API absence.
+## Accepted limitation
 
-No access restrictions were bypassed. Items that returned no data or are not available through the public interface remain unavailable/untested.
+- B0 is retained as-is for daily use; no compatible signer has been found. Its process, exit and payload observations are historical-reference evidence only.
+- Exact B0 widget dimensions/page positions are unavailable from the inspected shell dump. Exact page coordinates are not needed. A separately installed test variant can report its own widget options, not B0's.
+- App-specific energy/rail attribution, exact HyperOS overnight behavior, CPU cache capacities, physical flash identity and full sensor access are not established; none blocks M0.
+- No full 84-file line-by-line audit was intended; remaining 46 indexed source files are deferred to feature/optimization phases if relevant.
+
+## Deferred to named phase
+
+- Potential duplicate wallpaper broad refresh and target-only refresh policy: M4/M10.
+- Multi-size Polaroid instance handling (current source uses options from `ids[0]` for updates): M5.
+- Bluetooth refresh gating, MusicPublisher optimistic-vs-mutex ordering, and duplicate-context work: M9.
+- Renderer-specific allocation/canvas cost: M5–M11.
+- Long screen-off, overnight and OEM battery restriction behavior: M3/M14.
+- User confirmation that fixed IST and UTC decoding for all-day calendar events are intended: requirement decision before M1.1 result interpretation; current code behavior is documented.
+
+## Blocking M1.0 measurements, not M0 acceptance
+
+1. Build a separate non-debuggable, profileable, release-like variant with application ID such as `app.nimbule.m0bench`, signed with the local debug certificate; verify package/cert/optimization before installing.
+2. Install only if the package ID is distinct and not already present; preserve the existing `app.nimbule.debug` package, its user data and widget placements.
+3. Add a test widget manually on a spare launcher page and capture its provider-reported options. Do not claim those dimensions represent the existing B0 placements.
+4. Establish controlled battery/display/network/thermal conditions before baseline trials. The live status snapshot was charging, so it is not a battery benchmark.
+
+Freshness thresholds proposed by the owner (shuffle <500 ms; media event <1 s) are targets, not validated requirements or M0 results. Confirm the measurement start/end definition before scoring.

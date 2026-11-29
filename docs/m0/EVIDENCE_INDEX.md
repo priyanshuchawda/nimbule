@@ -15,3 +15,24 @@ Evidence cutoff 2026-11-29. Research root: `C:\Users\Admin\Desktop\redmi13\andro
 | Source checkout | Git commit `23055e09cabd7144a6c3c4949ef580533006bee3` | Source verified; same as origin/main at check |
 
 The prior Phase 2 OTA ZIP path mentioned in earlier notes was checked and is absent after the user-requested Recycle Bin action. No ROM was inspected or flashed. Raw output, broad package/activity/alarm dumps, personal notification/calendar/photo content, serial, process identifiers and timestamps are intentionally not reproduced here.
+
+## Live M0 closure capture (2026-11-29)
+
+Capture conditions: phone connected to ADB, screen awake, USB powered/charging; battery 56%, voltage 3,917 mV, temperature 350 tenths °C; `low_power=0`; DeviceIdle `ACTIVE`; thermal status 0 with empty current-temperature list. This was discovery while charging, not a discharge test. Raw `am get-standby-bucket` returned `5`; value is retained as raw because no decoding was independently recorded.
+
+| Observation | Command / method | Result / interpretation |
+|---|---|---|
+| Firmware identity | `adb shell getprop ro.build.fingerprint`; SDK/patch getprops | `Redmi/breeze_in/breeze:16/BP2A.250605.031.A3/OS3.0.304.0.WNUINXM:user/release-keys`; API36; system patch 2026-10-01; vendor patch 2026-02-01 |
+| Launcher | `adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME`; filtered `dumpsys package com.miui.home` | `com.miui.home/.launcher.Launcher`; versionCode 601052343, version `RELEASE-6.01.05.2343-04281643` |
+| ART | `adb shell pm list packages --apex-only --show-versioncode` filtered to ART | `com.google.android.art` versionCode 374200420 |
+| RAM/swap | `adb shell cat /proc/meminfo` filtered to MemTotal, MemAvailable, SwapTotal, SwapFree | 5,531,140 / 1,866,032 / 6,291,452 / 4,370,860 KiB. Convert KiB÷1,048,576 for GiB: total 5.275, available 1.780, swap total 6.000, free 4.168. Historical `MemAvailable` ~1.98 GiB and swap free ~3.86 GiB are separate earlier snapshots, not contradictory fixed capacities. The prior “5.53 GiB RAM” text confused the numeric `MemTotal` KiB with GiB; corrected in `DEVICE_PROFILE.md`. |
+| B0 installed APK | `adb shell pm path app.nimbule.debug`; `adb pull`; local `Get-FileHash`; Build Tools 36.0.0 `aapt dump badging` | APK SHA-256 `8EE5335FABBB9A53FE64E1040E75802EB48DFAA9C89D2DA9A64CBD06EEFCFCFD`; package/version 0.9.20-debug/code52; min31, target36, compile36; backup allowed. |
+| B0 signer | Java 25 `-jar C:\Android\build-tools\36.0.0\lib\apksigner.jar verify --print-certs <pulled-apk>` | Signer certificate SHA-256 `b7421676be799b23b4825638f1766c20f4a77d5440abb10d1a15f2b7050d8470`. Public certificate digest only; no private key material read. |
+| Local default debug signer | `keytool -list -v` on the default user `.android\debug.keystore`, alias `androiddebugkey` | Certificate SHA-256 `B181E608963C94483EFDE5CFBE2F88ABB749E905C7FCBA1097B363E7B49E1D41`, does not match B0. No Nimbule keystore or release signing configuration found in the checkout; no matching key identified. |
+| Current source release build | `git rev-parse HEAD`; Temurin 25; `.\gradlew.bat :app:assembleRelease --no-configuration-cache` | Docs HEAD `e81e5ea66a20e47a1e89daaba359ce516cb8c1b4`; app source remains anchor `23055e09cabd7144a6c3c4949ef580533006bee3`; success 41 seconds. Artifact identity/hash/unsigned status in `M1_MEASUREMENT_PLAN.md`. No installation. |
+| AppWidget host snapshot | `adb shell dumpsys appwidget`, locally filtered to `app.nimbule.debug` provider instances | Five placed providers in host listing: Bus, clock, capsule, Polaroid, music rich; combined listed payload 4,529,200 bytes (~4.32 MiB). No per-instance option bundle/sizes in this dump. |
+| Power/idle | `adb shell settings get global low_power`; filtered `dumpsys deviceidle`, `dumpsys battery`, `dumpsys thermalservice` | Low-power off, screen interactive, USB charging, thermal status 0. Charge counter raw `2,383,714`; no current-now value appeared in the filtered system dump. |
+| Perfetto advertised sources | `adb shell perfetto --query` | Listed ftrace, process/system stats, android.power, GPU memory, heapprofd, Java heap, packages, SurfaceFlinger frames/layers. Advertisement is not successful event capture or app attribution. |
+| Perfetto smoke attempt | `adb shell perfetto -o /data/local/tmp/nimbule-m0-smoke.pftrace -t 2s sched freq idle` | Failed opening output with `errno 13: Permission denied`; no trace artifact was produced, no alternate path/root/bypass attempted. Do not claim successful trace support beyond source discovery. |
+
+The installed APK was pulled to a temporary host path only; it was not installed, uninstalled, cleared, or modified. Device serial and ephemeral system identifiers are omitted. Exact command templates above are reproducible on a connected authorized device; values are capture-specific and should be refreshed at M1.1.

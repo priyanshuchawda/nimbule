@@ -1,17 +1,26 @@
-# M0 exit checklist
+# M0 exit checklist and M1 gates
 
-| Exit criterion | Status | Evidence / reason |
+| Item | Classification | Evidence / next action |
 |---|---|---|
-| Relevant device facts have provenance | Partial | Historical records and live read split by evidence class; not every master-corpus line revalidated |
-| Source subsystems mapped | Partial | All 84 Kotlin files enumerated and grouped; lifecycle/scheduling owners reviewed in detail, not every file line-by-line |
-| Recurring work and wake alarms identified | Complete at source level | See event matrix; runtime alarm/job snapshot is time-specific |
-| Android API contracts referenced | Complete for planning | Official docs listed with limitations |
-| Hardware relevance decisions recorded | Complete | CPU/GPU/memory/power policy |
-| Functional requirements frozen | Partial | Baseline behaviors written; freshness tolerances still need user decision |
-| Reproducible M1 plan drafted | Complete | Planned only; no M1 experiments run |
-| Installed build matches source | Not met | API/build/backup values differ; identity unresolved |
-| Widget dimensions/placement verified | Not met | Not exposed in reviewed dump |
-| M0 documentation in repository | Complete | This directory |
-| Independent review | Pending | Report awaits user review |
+| Redmi hardware identity/topology and relevant constraints | **Verified** | Existing provenance-linked research plus targeted live ADB; no further general hardware pass required |
+| RAM and swap facts/units | **Verified** | Live `/proc/meminfo` raw KiB values and conversions recorded; historical free/available values retained as time-dependent snapshots |
+| Launcher and ART versions | **Verified** | Exact package/version recorded in device profile and evidence index; refresh for M1.1 |
+| Widget host count and aggregate payload | **Verified** | Five B0 instances, 4,529,200 serialized payload bytes; explicitly not PSS/RAM |
+| Per-instance B0 widget dimensions | **Accepted limitation** | Not available in inspected shell dump; obtain test-variant provider options in M1.0; not needed to close M0 |
+| Relevant official API constraints/references | **Verified** | Added Android 17 memory, widget sizing, Macrobenchmark, signing, bitmap, battery and Perfetto sources |
+| Production Kotlin file path inventory | **Verified** | 84/84 paths match; 38 focused cross-cutting files detailed, 46 leaf/other files indexed and deferred |
+| Event/wake/background inventory | **Verified** | Source paths include startup, wallpaper cascade, Bluetooth, clock/music, photo, WorkManager and alarms; runtime frequency belongs to M1 |
+| Functional behavior and numeric timing goals | **Accepted for measurement proposal** | <500ms shuffle and <1s media event are proposed targets; start/end definition and feasibility must be approved before scoring |
+| M0 broad device research | **Accepted limitation** | Existing report is sufficient; no cache/UFS/NPU or broad HyperOS investigation required |
+| Installed B0 identity and signer | **Verified; compatibility unresolved** | APK hash/cert recorded; B0 signer differs from local default debug cert; do not replace daily app |
+| Current-source release build | **Verified artifact only** | R8 release build succeeded at source anchor; artifact is unsigned and not installed |
+| B0 process/energy observations as current-source baseline | **Accepted limitation** | B0 is an older build; do not attribute its measurements to current source |
+| Release-like current-source installation for benchmark | **Blocking M1.0** | Build isolated `app.nimbule.m0bench` profileable/non-debuggable release-like variant, locally debug-signed; verify separate ID before install |
+| Exact existing widget layout/size | **Deferred to M1.0 test layout** | Add test widgets on spare page, record test variant sizes; do not overwrite B0 placements |
+| Successful Perfetto capture | **Blocking for trace-based M1 submetrics only** | Advertised sources confirmed; smoke output was denied by permission. Record unavailable if a permitted collection path cannot be established; no bypass |
+| Per-app power attribution | **Accepted limitation** | Use total-device counters plus app-attributed CPU/network/wakeup signals; make no app-energy claim without a supported source |
+| M0 documentation consistency | **Verified after checks** | Relative links, 84 source paths and claimed detailed count checked before commit |
 
-**Disposition:** M0 evidence pack is ready for review but is not fully exit-qualified. Do not treat device runtime measurements as validation of current source until the installed build identity discrepancy is resolved safely. M1 has not begun.
+## Disposition
+
+**M0 research accepted and closed with documented limitations.** M1 performance trials must not begin until M1.0 has a separate installable current-source release-like artifact, verified package/signature, and controlled test-widget layout. B0 remains installed and untouched. If Perfetto output remains inaccessible, proceed only with metrics available through permitted ADB/Macrobenchmark APIs and explicitly omit denied trace metrics.

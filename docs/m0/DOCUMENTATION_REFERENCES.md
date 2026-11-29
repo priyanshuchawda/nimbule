@@ -13,6 +13,8 @@ Official references checked 2026-11-29. AOSP guidance describes Android platform
 | cgroups/task profiles | [AOSP cgroups](https://source.android.com/docs/core/perf/cgroups) |
 | Widget update lifecycle | [Advanced app widgets](https://developer.android.com/develop/ui/views/appwidgets/advanced) |
 | App widgets | [App widgets overview](https://developer.android.com/develop/ui/views/appwidgets) |
+| Host-reported instance options/sizes | [AppWidgetManager API](https://developer.android.com/reference/android/appwidget/AppWidgetManager), [App widget layouts and exact sizes](https://developer.android.com/develop/ui/views/appwidgets/layouts) |
+| Platform bitmap accounting implementation | [Older AOSP AppWidgetServiceImpl implementation](https://android.googlesource.com/platform/frameworks/base/+/5ac72a2/services/java/com/android/server/AppWidgetServiceImpl.java), [current AOSP AppWidgetServiceImpl](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/appwidget/java/com/android/server/appwidget/AppWidgetServiceImpl.java) |
 | Android 17 target-37 widget memory policy | [Android 17 behavior changes: widget memory](https://developer.android.com/about/versions/17/behavior-changes-17#memory-limit-widget) |
 | Glance update and memory guidance | [Glance AppWidget updates and memory](https://developer.android.com/agents/skills/system/glance-appwidget-updates-and-memory/skill) |
 | Persistent background work | [WorkManager persistent work](https://developer.android.com/develop/background-work/background-tasks/persistent) |
@@ -20,8 +22,13 @@ Official references checked 2026-11-29. AOSP guidance describes Android platform
 | Power restrictions | [Power management](https://developer.android.com/topic/performance/power/power-details) |
 | Partial photo access | [Android 14 selected photos access](https://developer.android.com/about/versions/14/changes/partial-photo-video-access) |
 | Battery / thermal APIs | [BatteryManager](https://developer.android.com/reference/android/os/BatteryManager), [PowerManager](https://developer.android.com/reference/android/os/PowerManager) |
+| Bitmap memory | [Load large bitmaps efficiently](https://developer.android.com/topic/performance/graphics/load-bitmap) |
 | Perfetto battery counters | [Battery counters](https://perfetto.dev/docs/data-sources/battery-counters) |
 | Perfetto CPU frequency | [CPU frequency data source](https://perfetto.dev/docs/data-sources/cpu-freq) |
+| Perfetto trace configuration/analysis | [Trace configuration schema](https://perfetto.dev/docs/reference/trace-config-proto), [PerfettoSQL standard library](https://perfetto.dev/docs/analysis/stdlib-docs) |
+| Release-like performance measurement | [Macrobenchmark overview](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview), [Profileable apps](https://developer.android.com/studio/profile#profileable-apps) |
+| APK signing identity | [apksigner](https://developer.android.com/tools/apksigner), [App signing](https://developer.android.com/studio/publish/app-signing) |
+| Calendar Instances | [CalendarContract.Instances](https://developer.android.com/reference/android/provider/CalendarContract.Instances) |
 | dumpsys | [Android dumpsys](https://developer.android.com/tools/dumpsys) |
 | Hardware accelerated rendering | [Hardware acceleration](https://developer.android.com/develop/ui/views/graphics/hardware-accel) |
 | Canvas / graphics architecture | [Canvas API](https://developer.android.com/reference/android/graphics/Canvas), [AOSP graphics architecture](https://source.android.com/docs/core/graphics/architecture) |
@@ -36,4 +43,5 @@ Official references checked 2026-11-29. AOSP guidance describes Android platform
 - WorkManager periodic work is deferrable/inexact; it is not a clock-like exact freshness guarantee.
 - Vendor claims describe product capability, not runtime measurement.
 - Android 17 widget memory policy is not a current target-36 enforcement result.
+- Earlier AOSP releases also account for RemoteViews bitmap payload. Android 17 documentation describes its target-36-or-lower warning and target-37+ rejection behavior; do not project that exact runtime behavior back onto Redmi Android 16 without device evidence.
 - Public AOSP docs do not prove HyperOS's exact process scheduling decisions.

@@ -12,4 +12,8 @@ Activities use Compose/HWUI. Widget renderers use Android Canvas and Bitmap/Remo
 
 An ARGB_8888 640×640 bitmap occupies 1,638,400 bytes (about 1.56 MiB) for pixels alone. This excludes decode intermediates, allocator overhead, IPC/RemoteViews transport and launcher retention. A device dump counted ~4.32 MiB serialized bitmap payload across five hosted widget instances at one instant; it is not PSS. Measure app PSS, Java/native heap, graphics, peak decode memory, launcher PSS, Binder/update payload and repeated-update retention separately. Do not switch formats or downsample without visual and memory evidence.
 
-Android 17's documented target-37+ widget memory enforcement is prospective; at 1080×2460 the 6× formula is ~15.2 MiB. It is not the app's full process memory budget.
+Earlier Android versions also account for bitmap bytes in RemoteViews and report over-limit conditions; Android 17 changes target-37+ behavior to strict update rejection and documents additional bitmap/icon accounting. The live 4.32 MiB total is serialized payload across five hosted widget instances in the older APK, not app PSS, total launcher RAM, or the same object as an individual update budget. See `DEVICE_CAPABILITY_MATRIX.md`.
+
+### M1 graphics and memory capture
+
+If device sources permit, capture GPU frequency/activity, GPU memory, SurfaceFlinger layers/frame timeline, CPU time for software bitmap rendering, native/Java heap, and app/launcher PSS separately. Perfetto's advertised source list does not prove successful event collection: a short smoke capture in this closure pass failed with permission denied at `/data/local/tmp`; no alternate path was tried. Compare widget payload bytes separately from host process memory.
