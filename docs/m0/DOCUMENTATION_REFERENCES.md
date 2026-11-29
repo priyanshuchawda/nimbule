@@ -26,6 +26,7 @@ Official references checked 2026-11-29. AOSP guidance describes Android platform
 | Perfetto battery counters | [Battery counters](https://perfetto.dev/docs/data-sources/battery-counters) |
 | Perfetto CPU frequency | [CPU frequency data source](https://perfetto.dev/docs/data-sources/cpu-freq) |
 | Perfetto trace configuration/analysis | [Trace configuration schema](https://perfetto.dev/docs/reference/trace-config-proto), [PerfettoSQL standard library](https://perfetto.dev/docs/analysis/stdlib-docs) |
+| Official Android trace capture | [Android CLI System Tracing](https://developer.android.com/tools/agents/android-cli/commands/profiler_systemtrace), [Perfetto Android tracing](https://perfetto.dev/docs/learning-more/android), [Perfetto Android quickstart](https://perfetto.dev/docs/quickstart/android-tracing) |
 | Release-like performance measurement | [Macrobenchmark overview](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview), [Profileable apps](https://developer.android.com/studio/profile#profileable-apps) |
 | APK signing identity | [apksigner](https://developer.android.com/tools/apksigner), [App signing](https://developer.android.com/studio/publish/app-signing) |
 | Calendar Instances | [CalendarContract.Instances](https://developer.android.com/reference/android/provider/CalendarContract.Instances) |

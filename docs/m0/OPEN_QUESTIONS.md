@@ -8,7 +8,7 @@ Evidence cut 2026-11-29. M0 has no remaining broad hardware research requirement
 - The local default debug certificate does not match B0's signer. No Nimbule release signing configuration/key was found in the repository; no matching release key was identified.
 - Current source optimized release APK built successfully, but is unsigned and not installed.
 - Launcher/ART identities, five placed B0 widget providers, memory/swap capture, power/idle snapshot and advertised Perfetto source inventory were recorded.
-- The 2-second Perfetto smoke trace attempt failed with permission denied at the requested output path. No other path or privilege was tried.
+- Direct `adb shell perfetto` output to `/data/local/tmp` was denied, but official Android CLI System Tracing succeeded through its managed trace path. The 2.5-second smoke trace contained CPU scheduler/frequency rows, no GPU counters, no Nimbule process slices, and an empty power-rail packet. App-specific GPU/energy trace support remains unestablished; no denied path was bypassed.
 - A focused source review was added for the requested cross-cutting files plus the contextual time formatter. Wallpaper refresh amplification is a possibility, not an observed duplicate callback; the music optimistic path is outside the mutex.
 - WhatsApp preview is stored in DataStore Preferences; its protobuf file is explicitly excluded by cloud, device-transfer and legacy backup XML rules in source. The release manifest itself sets `allowBackup=false`.
 

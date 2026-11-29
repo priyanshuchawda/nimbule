@@ -1,6 +1,6 @@
 # M1 measurement plan — executable preparation
 
-**Status:** procedure prepared; full performance/battery benchmarks not run. M0 closure only built an unsigned release artifact, collected device identity/status, and attempted a short Perfetto smoke capture (permission denied). Do not call this an app performance baseline.
+**Status:** procedure prepared; full performance/battery benchmarks not run. M0 closure built an unsigned release artifact, collected device identity/status, and verified the official Android CLI can save/pull a short Perfetto trace. That trace did not include Nimbule process slices/GPU counters and is not an app performance baseline.
 
 ## M1 work packages
 
@@ -81,6 +81,6 @@ These repetitions are an initial protocol, not evidence that a workload has run.
 - B0 install/source equivalence is **unresolved** and replacement is prohibited without a known compatible key and deliberate user approval. B0's signer does not match local default debug cert.
 - B2 release artifact built successfully but is unsigned; no installation or runtime verification has occurred.
 - B0 per-instance widget options are unavailable from the shell dump; a benchmark package can only report its own test widget sizes.
-- Perfetto source inventory advertises relevant producers, but this pass's two-second CLI smoke output was denied permission at `/data/local/tmp`; exact command and outcome are in `EVIDENCE_INDEX.md`. No alternate output location was tried.
+- Perfetto source inventory advertises relevant producers. Direct output to `/data/local/tmp` was denied, while `android profiler systemtrace` succeeded and managed storage/pull; trace contained scheduler/frequency records but no target-app slices, GPU counters, or rail data. Exact command, trace hash and query results are in `EVIDENCE_INDEX.md`. Use the official Android CLI or `/data/misc/perfetto-traces/` workflow for M1; validate each desired source against an actual capture.
 - Macrobenchmark/UiAutomator test module has not been created; there is no androidTest source directory at the anchor. Add test-only dependencies/modules only when M1.0 implementation is explicitly begun.
 - The current battery snapshot was USB charging and is discovery evidence only, never a battery baseline.

@@ -17,7 +17,8 @@
 | B0 process/energy observations as current-source baseline | **Accepted limitation** | B0 is an older build; do not attribute its measurements to current source |
 | Release-like current-source installation for benchmark | **Blocking M1.0** | Build isolated `app.nimbule.m0bench` profileable/non-debuggable release-like variant, locally debug-signed; verify separate ID before install |
 | Exact existing widget layout/size | **Deferred to M1.0 test layout** | Add test widgets on spare page, record test variant sizes; do not overwrite B0 placements |
-| Successful Perfetto capture | **Blocking for trace-based M1 submetrics only** | Advertised sources confirmed; smoke output was denied by permission. Record unavailable if a permitted collection path cannot be established; no bypass |
+| Perfetto capture path | **Verified** | Official Android CLI saved and pulled a short trace; direct `/data/local/tmp` attempt was denied |
+| App-specific/GPU/power Perfetto sources | **Deferred to M1.3/M1.5** | Smoke trace had scheduler/frequency rows but no Nimbule slices, GPU counters, or power rails; revalidate per-source during controlled workload |
 | Per-app power attribution | **Accepted limitation** | Use total-device counters plus app-attributed CPU/network/wakeup signals; make no app-energy claim without a supported source |
 | M0 documentation consistency | **Verified after checks** | Relative links, 84 source paths and claimed detailed count checked before commit |
 
