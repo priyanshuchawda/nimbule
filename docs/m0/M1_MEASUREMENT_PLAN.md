@@ -44,6 +44,22 @@ The public signer digest of B0 does not match this Windows account's default deb
 | Scallop Clock | 153.52695 × 166.98149 |
 | Weather Bubble | 61.16331 × 73.52694 |
 
+### M1.1 initial device snapshot — not a benchmark baseline
+
+Captured 2026-11-29 16:00:37 +0530 after installing and opening the isolated variant. The phone was USB-powered, screen-on, and charging; do not use these values as an unplugged battery or idle baseline.
+
+| Item | Snapshot |
+|---|---|
+| Device / OS | Redmi 13 5G (`breeze_in`), Android 16/API 36, security patch 2026-10-01, HyperOS `OS3.0.304.0.WNUINXM` |
+| Launcher | `com.miui.home`, version `RELEASE-6.01.05.2343-04281643` / code 601052343 |
+| ART APEX | `com.google.android.art`, version code 374200420 |
+| Power / display | Battery 59%, USB powered, status charging, 3,938 mV, 32.0°C, charge counter 2,499,037 (system-reported units); low-power mode off; display awake; brightness setting 58; peak-refresh setting 60 Hz; minimum-refresh setting absent |
+| App standby | Raw bucket value `5`; interpretation intentionally omitted pending device-version mapping verification |
+| Process / memory | `app.nimbule.m0bench` had no process at snapshot; no app PSS sample. `com.miui.home` PSS 235,158 KiB, RSS 172,116 KiB, swap PSS 140,406 KiB; one uncontrolled system snapshot only |
+| Scheduled work | Three WorkManager scheduler jobs registered for `app.nimbule.m0bench`; job dump reported zero running background jobs at capture. Alarm dump reported two app alarms and zero wakeups, including `app.nimbule.action.CLOCK_TICK`; this reflects post-install/widget setup and is not a steady-state energy result. |
+
+The complete device fingerprint and unrelated app records are intentionally not copied into this repository. Re-capture all settings at the start of each controlled M1 workload; these values may change independently of Nimbule.
+
 ### Safe isolated variant
 
 The isolated `m0Bench` variant is now built and artifact-verified as described above. It retains release optimization and resource shrinking, is non-debuggable, sets `profileable android:shell=true`, and uses only the local debug key. No Macrobenchmark test module or UI Automator dependency has been added. Android's Macrobenchmark guidance supports a non-debuggable release-like target; add a separate `com.android.test` module only when automated benchmark workloads are ready.
@@ -100,6 +116,6 @@ These repetitions are an initial protocol, not evidence that a workload has run.
 - B2 release artifact built successfully but is unsigned; no installation or runtime verification has occurred.
 - B3 profileable isolated release-like APK is signed, verified, installed, and cold-launched; HyperOS required on-device confirmation. Ten B3 widget instances are recorded on MIUI Home. Per-instance B3 `AppWidgetManager` size options were queried from the benchmark app context and are recorded above.
 - B0 per-instance widget options remain unavailable from the shell dump; B0 placements were left untouched.
-- Perfetto source inventory advertises relevant producers. Direct output to `/data/local/tmp` was denied, while `android profiler systemtrace` succeeded and managed storage/pull; trace contained scheduler/frequency records but no target-app slices, GPU counters, or rail data. Exact command, trace hash and query results are in `EVIDENCE_INDEX.md`. Use the official Android CLI or `/data/misc/perfetto-traces/` workflow for M1; validate each desired source against an actual capture.
+- Perfetto source inventory advertises relevant producers. Direct output to `/data/local/tmp` was denied, while official Android CLI traces succeeded. A foreground B3 trace contained `app.nimbule.m0bench` plus three scheduler slices totaling 0.879 ms across 8.568s; the cold-start trace did not contain the target process. The foreground trace had 40,405 system scheduler rows and 82 CPU-frequency rows, but zero GPU counter tracks and an empty power-rail packet. These are trace-path/source checks, not a workload baseline. Exact command, hash and limits are in `EVIDENCE_INDEX.md`; validate each source during controlled workloads.
 - Macrobenchmark/UiAutomator test module has not been created; there is no androidTest source directory at the anchor. Add test-only dependencies/modules only when M1.0 implementation is explicitly begun.
 - The current battery snapshot was USB charging and is discovery evidence only, never a battery baseline.
