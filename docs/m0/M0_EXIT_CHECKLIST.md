@@ -15,8 +15,8 @@
 | Installed B0 identity and signer | **Verified; compatibility unresolved** | APK hash/cert recorded; B0 signer differs from local default debug cert; do not replace daily app |
 | Current-source release build | **Verified artifact only** | R8 release build succeeded at source anchor; artifact is unsigned and not installed |
 | B0 process/energy observations as current-source baseline | **Accepted limitation** | B0 is an older build; do not attribute its measurements to current source |
-| Release-like current-source installation for benchmark | **Blocking M1.0** | Build isolated `app.nimbule.m0bench` profileable/non-debuggable release-like variant, locally debug-signed; verify separate ID before install |
-| Exact existing widget layout/size | **Deferred to M1.0 test layout** | Add test widgets on spare page, record test variant sizes; do not overwrite B0 placements |
+| Release-like current-source installation for benchmark | **Verified** | `app.nimbule.m0bench` installed separately, non-debuggable and shell-profileable; signer and APK hash verified; B0 left intact. B3 widget layout remains an M1.0 setup item. |
+| B3 test widget layout/sizes | **Verified** | Ten provider instances are recorded on MIUI Home; per-instance options were queried from benchmark app context. Owner reports pages 5–7. B0 placements were not changed; B0 per-instance sizes remain deferred. |
 | Perfetto capture path | **Verified** | Official Android CLI saved and pulled a short trace; direct `/data/local/tmp` attempt was denied |
 | App-specific/GPU/power Perfetto sources | **Deferred to M1.3/M1.5** | Smoke trace had scheduler/frequency rows but no Nimbule slices, GPU counters, or power rails; revalidate per-source during controlled workload |
 | Per-app power attribution | **Accepted limitation** | Use total-device counters plus app-attributed CPU/network/wakeup signals; make no app-energy claim without a supported source |

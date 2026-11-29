@@ -21,16 +21,34 @@
 | Baseline | Identity |
 |---|---|
 | B0 — installed daily app | Package `app.nimbule.debug`, version `0.9.20-debug`/versionCode 52; installed APK SHA-256 `8EE5335FABBB9A53FE64E1040E75802EB48DFAA9C89D2DA9A64CBD06EEFCFCFD`; minSdk 31, targetSdk 36, compileSdk 36; APK declares backup allowed. Public signer cert SHA-256 `b7421676be799b23b4825638f1766c20f4a77d5440abb10d1a15f2b7050d8470`. |
-| Source anchor | Application source/config is unchanged from `23055e09cabd7144a6c3c4949ef580533006bee3`; current docs HEAD at build time `e81e5ea66a20e47a1e89daaba359ce516cb8c1b4`. Current config: app ID `app.nimbule`, version 0.9.20/code52, min/target API36, compile API37 minor1, release R8 optimization enabled. |
+| Source anchor | Production application source and release configuration remain anchored to `23055e09cabd7144a6c3c4949ef580533006bee3`; M0 docs HEAD before this M1.0 work was `af3224246cb1905a504c3f6efffe0dcfc5ef922c`. A separate local `m0Bench` build type and profileable manifest overlay were added for isolated measurement; production `release` and `debug` identities are unchanged. |
 | B2 candidate — current optimized release | Built with `:app:assembleRelease --no-configuration-cache` under Temurin 25.0.5+8; build succeeded in 41s (50 actionable tasks, 6 executed/44 up-to-date; incremental/warm build, not a clean-build timing baseline). Artifact `app/build/outputs/apk/release/app-release-unsigned.apk`, 12,250,327 bytes; SHA-256 `1F4BFC3D78A88DFD81345DFCE714545DF6ED3DB0E8A1AD6F71B94BB18FD631F1`; aapt metadata: `app.nimbule`, v0.9.20/code52, min/target36, compile API37. `apksigner verify` returns `DOES NOT VERIFY` because it has no signature; not installable as built and not installed. |
+| B3 — isolated profileable M1.0 candidate | Added `m0Bench` build type derived from optimized release, application ID `app.nimbule.m0bench`, distinct label `Nimbule M0 Bench`, non-debuggable, `profileable android:shell=true`, signed with this Windows account's debug key. Initial `:app:assembleM0Bench --no-configuration-cache` succeeded in 3m13s; label-only rebuild succeeded in 1m15s; final diagnostics build succeeded in 52s (51 actionable tasks, 12 executed/39 up-to-date). Final APK `app/build/outputs/apk/m0Bench/app-m0Bench.apk`, 12,262,747 bytes; SHA-256 `DD66144764258384BF05AAEED5439F95514BE84D6196DF540EC77D286DB1045F`. `aapt dump badging` confirms package, label, v0.9.20-m0bench/code52, min/target36, compile API37 minor1; manifest inspection confirms shell profileability. `apksigner verify` succeeds; signer cert SHA-256 `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`, distinct from B0. HyperOS initially returned `INSTALL_FAILED_USER_RESTRICTED`; after on-device confirmation, install/update succeeded. The final installed APK was pulled back and its SHA-256 matches the built artifact. A cold activity launch returned `Status: ok`, `TotalTime: 862 ms` before label/diagnostic-only refinements; this single uncontrolled launch is not a startup benchmark. The latest launcher dump recorded ten B3 instances (all ten widget providers) and five original B0 instances. User reports the B3 widgets are on launcher pages 5–7. B3 RemoteViews bitmap payload was 10,857,252 bytes (~10.35 MiB) in the latest snapshot; this is not application or launcher PSS and can vary with artwork/content. A benchmark-only options screen queried each instance's `AppWidgetManager.getAppWidgetOptions()`; sizes are recorded below. B0 remains installed with its five recorded widgets and unchanged APK hash. |
 
 The public signer digest of B0 does not match this Windows account's default debug certificate (SHA-256 `B181E608963C94483EFDE5CFBE2F88ABB749E905C7FCBA1097B363E7B49E1D41`). No Nimbule signing configuration or keystore was found in the repository. No matching release key has been identified; other local key material was not assumed to belong to Nimbule. Do not overwrite B0 or alter signing credentials. Keep its data and widget placements intact.
 
-### Safe isolated variant proposal
+### B3 host-reported widget sizes
 
-Use a dedicated, non-production application ID such as `app.nimbule.m0bench`. Build it from release configuration (minification/R8 and resource shrinking on), non-debuggable, `profileable` for shell profiling, and sign it with the existing local debug key only. Android's Macrobenchmark guidance explicitly supports a non-debuggable, release-like variant signed with local debug keys. Add a separate `com.android.test` Macrobenchmark module (not a production runtime dependency) and UI Automator support only in that test module. Verify APK ID, signer, profileable flag and optimized behavior before install. This is a design, not yet a Gradle change or installation.
+`OPTION_APPWIDGET_SIZES` returned one `SizeF` per instance. Values are dp collected from the owning `app.nimbule.m0bench` process on the Redmi 13 5G.
 
-Install only if M1.0 is started: verify `app.nimbule.m0bench` is absent, install the uniquely suffixed package, then add its test widget manually on a spare launcher page. Keep B0 untouched. A distinct package has separate storage and provider IDs; its placements are a controlled test layout, not proof of B0's exact layout.
+| Widget provider | Host-reported size (dp) |
+|---|---:|
+| Bus Line | 153.52695 × 166.98149 |
+| Glance Capsule | 338.2542 × 73.52694 |
+| Music Card | 338.2542 × 166.98149 |
+| Music Hero | 338.2542 × 166.98149 |
+| Music Poster | 338.2542 × 260.43604 |
+| Music Rich | 338.2542 × 166.98149 |
+| Now | 338.2542 × 73.52694 |
+| Polaroid | 153.52695 × 166.98149 |
+| Scallop Clock | 153.52695 × 166.98149 |
+| Weather Bubble | 61.16331 × 73.52694 |
+
+### Safe isolated variant
+
+The isolated `m0Bench` variant is now built and artifact-verified as described above. It retains release optimization and resource shrinking, is non-debuggable, sets `profileable android:shell=true`, and uses only the local debug key. No Macrobenchmark test module or UI Automator dependency has been added. Android's Macrobenchmark guidance supports a non-debuggable release-like target; add a separate `com.android.test` module only when automated benchmark workloads are ready.
+
+The isolated `app.nimbule.m0bench` package is installed, and the latest app-widget host dump records ten provider instances. The owner reports they are on launcher pages 5–7. Keep B0 untouched. A distinct package has separate storage and provider IDs; its placements are a controlled test layout, not proof of B0's exact layout. B3 per-instance options were queried through a benchmark-only screen using `AppWidgetManager.getAppWidgetOptions()`; B0's per-instance options remain unavailable from the host dump.
 
 Widget provider size options are only queryable by the owning provider context using `AppWidgetManager.getAppWidgetOptions(widgetId)` (`OPTION_APPWIDGET_SIZES`, min/max width/height). The current shell dump yielded five provider instances and serialized payload counts, not per-instance size options. A new isolated package can report sizes for its own manually placed test widgets; it cannot query B0 provider options. If exact B0 sizes are essential, an in-place diagnostic update needs the matching B0 signing key, which is not currently identified. Exact page coordinates are not required.
 
@@ -80,7 +98,8 @@ These repetitions are an initial protocol, not evidence that a workload has run.
 
 - B0 install/source equivalence is **unresolved** and replacement is prohibited without a known compatible key and deliberate user approval. B0's signer does not match local default debug cert.
 - B2 release artifact built successfully but is unsigned; no installation or runtime verification has occurred.
-- B0 per-instance widget options are unavailable from the shell dump; a benchmark package can only report its own test widget sizes.
+- B3 profileable isolated release-like APK is signed, verified, installed, and cold-launched; HyperOS required on-device confirmation. Ten B3 widget instances are recorded on MIUI Home. Per-instance B3 `AppWidgetManager` size options were queried from the benchmark app context and are recorded above.
+- B0 per-instance widget options remain unavailable from the shell dump; B0 placements were left untouched.
 - Perfetto source inventory advertises relevant producers. Direct output to `/data/local/tmp` was denied, while `android profiler systemtrace` succeeded and managed storage/pull; trace contained scheduler/frequency records but no target-app slices, GPU counters, or rail data. Exact command, trace hash and query results are in `EVIDENCE_INDEX.md`. Use the official Android CLI or `/data/misc/perfetto-traces/` workflow for M1; validate each desired source against an actual capture.
 - Macrobenchmark/UiAutomator test module has not been created; there is no androidTest source directory at the anchor. Add test-only dependencies/modules only when M1.0 implementation is explicitly begun.
 - The current battery snapshot was USB charging and is discovery evidence only, never a battery baseline.
