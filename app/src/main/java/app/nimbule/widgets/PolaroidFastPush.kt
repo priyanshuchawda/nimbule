@@ -8,17 +8,20 @@ import android.content.Intent
 import android.net.Uri
 import android.util.TypedValue
 import android.widget.RemoteViews
+import app.nimbule.M1Trace
 import app.nimbule.R
 import app.nimbule.data.LatestPhoto
 import app.nimbule.data.LatestPhotoCopy
 import app.nimbule.data.LatestPhotoReader
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
 import java.lang.ref.WeakReference
 
 /** Single active render and at most one coalesced pending request. */
 object PolaroidFastPush {
+    private val syntheticSequence = AtomicInteger()
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "nimbule-polaroid").apply { isDaemon = true }
     }
@@ -33,11 +36,24 @@ object PolaroidFastPush {
         val complete: Completion,
     )
 
-    internal class Completion(private val callback: (() -> Unit)?) {
+    internal class Completion(
+        private val callback: (() -> Unit)?,
+        private val operationSpan: M1Trace.Span?,
+        private val queueSpan: M1Trace.Span?,
+    ) {
+        constructor(callback: () -> Unit) : this(callback, null, null)
+
         private val completed = AtomicBoolean(false)
+        private val queueFinished = AtomicBoolean(false)
+
+        fun queueStarted() {
+            if (queueFinished.compareAndSet(false, true)) M1Trace.endAsync(queueSpan)
+        }
 
         fun finish() {
             if (completed.compareAndSet(false, true)) {
+                queueStarted()
+                M1Trace.endAsync(operationSpan)
                 runCatching { callback?.invoke() }
                     .onFailure { android.util.Log.e("NimbulePolaroid", "Receiver completion failed", it) }
             }
@@ -45,7 +61,13 @@ object PolaroidFastPush {
     }
 
     fun show(context: Context, shuffle: Boolean = false, onComplete: (() -> Unit)? = null) {
-        val request = Request(WeakReference(context.applicationContext), shuffle, Completion(onComplete))
+        val operationSpan = M1Trace.beginAsync("Polaroid.operation")
+        val queueSpan = M1Trace.beginAsync("Polaroid.queueWait")
+        val request = Request(
+            WeakReference(context.applicationContext),
+            shuffle,
+            Completion(onComplete, operationSpan, queueSpan),
+        )
         var superseded: Request? = null
         var rejected: Request? = null
         synchronized(lock) {
@@ -91,6 +113,7 @@ object PolaroidFastPush {
             } ?: return
 
             try {
+                request.complete.queueStarted()
                 renderAndPublish(request)
             } catch (error: Exception) {
                 android.util.Log.e("NimbulePolaroid", "Photo render failed", error)
@@ -107,7 +130,14 @@ object PolaroidFastPush {
         val ids = manager.getAppWidgetIds(ComponentName(app, PolaroidReceiver::class.java))
         if (ids.isEmpty()) return
 
-        val pool = LatestPhotoReader.queryRecent(app)
+        // Benchmark fixture mode never queries MediaStore, even when the user has
+        // granted access. This keeps M0Bench deterministic and avoids personal media.
+        val syntheticFixture = M1Trace.usesSyntheticPhotoFixture(app)
+        val pool = if (syntheticFixture) {
+            LatestPhotoReader.PhotoQuery(emptyList(), succeeded = true)
+        } else {
+            M1Trace.section("Polaroid.mediaQuery") { LatestPhotoReader.queryRecent(app) }
+        }
         if (!pool.succeeded) return
         val currentId = LatestPhotoReader.lastDisplayedId(app)
         val alternatives = if (request.shuffle) pool.photos.filterNot { it.first.id == currentId } else pool.photos
@@ -132,7 +162,9 @@ object PolaroidFastPush {
             }.shuffled().take(2)
         }.orEmpty()
         for (candidate in candidates) {
-            photo = LatestPhotoReader.thumbnail(app, candidate.second, sizePx)
+            photo = M1Trace.section("Polaroid.thumbnailDecode") {
+                LatestPhotoReader.thumbnail(app, candidate.second, sizePx)
+            }
             if (photo != null) {
                 displayed = candidate
                 break
@@ -142,10 +174,13 @@ object PolaroidFastPush {
             android.util.Log.w("NimbulePolaroid", "No thumbnail decoded; preserving current widget image")
             return
         }
+        if (candidates.isEmpty() && syntheticFixture) {
+            photo = M1Trace.syntheticPhoto(sizePx, syntheticSequence.getAndIncrement())
+        }
 
         val stamp = displayed?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
         val bitmap = try {
-            PolaroidRenderer.render(app, photo, stamp, sizePx)
+            M1Trace.section("Polaroid.renderer") { PolaroidRenderer.render(app, photo, stamp, sizePx) }
         } finally {
             photo?.takeIf { !it.isRecycled }?.recycle()
         }
@@ -177,7 +212,7 @@ object PolaroidFastPush {
                         ),
                     )
                 }
-                manager.updateAppWidget(ids, views)
+                M1Trace.section("Polaroid.remoteViewsPublish") { manager.updateAppWidget(ids, views) }
                 LatestPhotoReader.rememberDisplayed(app, displayed?.first)
             }
         } finally {

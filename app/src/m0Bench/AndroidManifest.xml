@@ -9,5 +9,11 @@
             android:name="app.nimbule.m0bench.M0BenchWidgetOptionsActivity"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <activity
+            android:name="app.nimbule.m0bench.M0BenchDiagnosticsActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 </manifest>

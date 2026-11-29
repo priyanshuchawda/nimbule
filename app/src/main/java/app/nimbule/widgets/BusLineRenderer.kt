@@ -9,6 +9,7 @@ import android.graphics.RectF
 import app.nimbule.data.BusLineGlance
 import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaceGlance
+import app.nimbule.M1Trace
 import app.nimbule.ui.WallpaperTone
 
 object BusLineRenderer {
@@ -22,7 +23,7 @@ object BusLineRenderer {
         width: Int,
         height: Int,
         glance: BusPlaceGlance,
-    ): Bitmap {
+    ): Bitmap = M1Trace.section("BusLineRenderer.render") {
         val w = width.coerceIn(220, 980)
         val h = height.coerceIn(88, 280)
         val tones = WallpaperTone.resolve(context)
@@ -82,7 +83,7 @@ object BusLineRenderer {
                 ) + if (many) 1f else 3f
             }
         }
-        return glass
+        glass
     }
 
     fun nextChip(sizePx: Int, tokens: WallpaperTone.GlanceTokens): Bitmap {

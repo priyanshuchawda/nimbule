@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import android.os.SystemClock
+import app.nimbule.M1Trace
 import app.nimbule.data.MusicPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,10 +33,12 @@ object MusicTicker {
         if (screenWatch != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
-                when (intent.action) {
-                    Intent.ACTION_SCREEN_OFF -> cancel(c)
-                    Intent.ACTION_SCREEN_ON -> scope.launch {
-                        MusicPublisher.pushNow(c.applicationContext, force = true)
+                M1Trace.section("MusicTicker.screenEvent") {
+                    when (intent.action) {
+                        Intent.ACTION_SCREEN_OFF -> cancel(c)
+                        Intent.ACTION_SCREEN_ON -> scope.launch {
+                            MusicPublisher.pushNow(c.applicationContext, force = true)
+                        }
                     }
                 }
             }

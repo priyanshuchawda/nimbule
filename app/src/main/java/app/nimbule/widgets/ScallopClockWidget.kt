@@ -1,5 +1,6 @@
 package app.nimbule.widgets
 
+import app.nimbule.M1Trace
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -124,9 +125,11 @@ class ScallopClockReceiver : GlanceAppWidgetReceiver() {
 
 class ClockTickReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ClockTicker.ACTION_TICK) return
-        ClockTicker.showNow(context)
-        ClockTicker.schedule(context)
+        M1Trace.section("ClockTickReceiver.onReceive") {
+            if (intent.action != ClockTicker.ACTION_TICK) return@section
+            ClockTicker.showNow(context)
+            ClockTicker.schedule(context)
+        }
     }
 }
 
@@ -157,17 +160,19 @@ object ClockTicker {
         if (screenWatch == null) {
             val watch = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) {
-                    when (intent.action) {
-                        Intent.ACTION_SCREEN_OFF -> cancel(c)
-                        Intent.ACTION_SCREEN_ON -> {
-                            showNow(c)
-                            schedule(c)
-                            PolaroidUnlock.onScreenOn(c)
-                            if (hasBus(c)) {
-                                BusLineFastPush.show(c, BusPlaceStore.get(c))
+                    M1Trace.section("ClockTicker.screenEvent") {
+                        when (intent.action) {
+                            Intent.ACTION_SCREEN_OFF -> cancel(c)
+                            Intent.ACTION_SCREEN_ON -> {
+                                showNow(c)
+                                schedule(c)
+                                PolaroidUnlock.onScreenOn(c)
+                                if (hasBus(c)) {
+                                    BusLineFastPush.show(c, BusPlaceStore.get(c))
+                                }
                             }
+                            Intent.ACTION_USER_PRESENT -> PolaroidUnlock.onUnlocked(c)
                         }
-                        Intent.ACTION_USER_PRESENT -> PolaroidUnlock.onUnlocked(c)
                     }
                 }
             }

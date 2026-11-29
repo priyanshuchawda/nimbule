@@ -1,6 +1,7 @@
 package app.nimbule.widgets
 
 import app.nimbule.data.AlbumArtPalette
+import app.nimbule.M1Trace
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -22,7 +23,7 @@ object WidgetSurfaceFactory {
         height: Int,
         cornerPx: Float,
         textScrim: Boolean = true,
-    ): Bitmap {
+    ): Bitmap = M1Trace.section("WidgetSurfaceFactory.glassCard") {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
@@ -118,7 +119,7 @@ object WidgetSurfaceFactory {
         }
         canvas.drawRoundRect(rect, cornerPx, cornerPx, shadow)
 
-        return bmp
+        bmp
     }
 
     /**

@@ -2,6 +2,7 @@ package app.nimbule.widgets
 
 import android.content.Context
 import android.graphics.Bitmap
+import app.nimbule.M1Trace
 import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaceGlance
@@ -44,14 +45,15 @@ object BusLineCache {
 
     private fun bitmap(context: Context, place: BusPlace, width: Int, height: Int): Bitmap {
         val minute = Bus165Schedule.minutesNow()
-        synchronized(lock) {
-            faces[place]?.let { (cachedMinute, bmp) ->
-                if (cachedMinute == minute && bmp.width == width && bmp.height == height) {
-                    return bmp
-                }
-            }
+        val cached = synchronized(lock) {
+            faces[place]?.takeIf { (cachedMinute, bmp) ->
+                cachedMinute == minute && bmp.width == width && bmp.height == height
+            }?.second
         }
-        val bmp = BusLineRenderer.render(context, width, height, BusPlaces.glance(place))
+        if (cached != null) return M1Trace.section("BusLineCache.hit") { cached }
+        val bmp = M1Trace.section("BusLineCache.miss") {
+            BusLineRenderer.render(context, width, height, BusPlaces.glance(place))
+        }
         synchronized(lock) { faces[place] = minute to bmp }
         return bmp
     }

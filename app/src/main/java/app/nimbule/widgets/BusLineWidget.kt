@@ -16,6 +16,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionSendBroadcast
+import app.nimbule.M1Trace
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -35,7 +36,8 @@ import kotlin.math.roundToInt
 class BusLineWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    override suspend fun provideGlance(context: Context, id: GlanceId) =
+        M1Trace.asyncSpan("BusLineWidget.provideGlance") {
         val density = context.resources.displayMetrics.density
         val tap = Intent(context, Bus165Activity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -123,7 +125,9 @@ class BusLineReceiver : GlanceAppWidgetReceiver() {
 class BusLineCycleReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != BusLineReceiver.ACTION_CYCLE) return
-        val next = BusPlaceStore.cycle(context)
-        BusLineFastPush.show(context, next)
+        M1Trace.section("BusLineCycleReceiver.onReceive") {
+            val next = BusPlaceStore.cycle(context)
+            BusLineFastPush.show(context, next)
+        }
     }
 }

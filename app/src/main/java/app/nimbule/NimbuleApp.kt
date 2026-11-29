@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.WallpaperManager
 import android.os.Handler
 import android.os.Looper
+import app.nimbule.M1Trace
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.WallpaperScheduleStore
 import app.nimbule.ui.DayPart
@@ -22,10 +23,15 @@ import kotlinx.coroutines.launch
 class NimbuleApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        M1Trace.initialize(this)
         WeatherRefreshWorker.enqueuePeriodic(this)
         CalendarRefreshWorker.enqueuePeriodic(this)
         WallpaperManager.getInstance(this).addOnColorsChangedListener(
-            { _, _ -> WidgetRefresh.all(this@NimbuleApp) },
+            { _, _ ->
+                M1Trace.section("Wallpaper.colorsChanged") {
+                    WidgetRefresh.all(this@NimbuleApp)
+                }
+            },
             Handler(Looper.getMainLooper()),
         )
         ClockTicker.attach(this)

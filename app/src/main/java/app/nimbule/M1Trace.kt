@@ -1,0 +1,107 @@
+package app.nimbule
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.os.Trace
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Trace and fixture hooks are active only in the isolated M0Bench package while tracing is on. */
+object M1Trace {
+    class Span internal constructor(val name: String, val cookie: Int)
+
+    private val nextCookie = AtomicInteger(1)
+
+    @Volatile
+    private var isolatedBenchProcess = false
+
+    @Volatile
+    private var syntheticPhotoFixtureEnabled = false
+
+    fun initialize(context: Context) {
+        val app = context.applicationContext
+        isolatedBenchProcess = app.packageName == BENCH_PACKAGE
+        syntheticPhotoFixtureEnabled = isolatedBenchProcess &&
+            app.getSharedPreferences(FIXTURE_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(FIXTURE_ENABLED, false)
+    }
+
+    fun enableSyntheticPhotoFixture(context: Context, enabled: Boolean) {
+        check(context.applicationContext.packageName == BENCH_PACKAGE) {
+            "Synthetic photo fixtures are restricted to the isolated benchmark package"
+        }
+        syntheticPhotoFixtureEnabled = enabled
+        check(
+            context.applicationContext
+                .getSharedPreferences(FIXTURE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(FIXTURE_ENABLED, enabled)
+                .commit(),
+        ) { "Unable to persist isolated synthetic fixture setting" }
+    }
+
+    fun usesSyntheticPhotoFixture(context: Context): Boolean =
+        isolatedBenchProcess && context.applicationContext.packageName == BENCH_PACKAGE &&
+            syntheticPhotoFixtureEnabled
+
+    fun <T> section(name: String, block: () -> T): T {
+        if (!active()) return block()
+        Trace.beginSection("NimbuleM1.$name")
+        try {
+            return block()
+        } finally {
+            Trace.endSection()
+        }
+    }
+
+    suspend fun <T> asyncSpan(name: String, block: suspend () -> T): T {
+        val span = beginAsync(name)
+        try {
+            return block()
+        } finally {
+            endAsync(span)
+        }
+    }
+
+    fun beginAsync(name: String): Span? {
+        if (!active()) return null
+        val safeName = "NimbuleM1.$name"
+        val cookie = nextCookie.getAndIncrement()
+        Trace.beginAsyncSection(safeName, cookie)
+        return Span(safeName, cookie)
+    }
+
+    fun endAsync(span: Span?) {
+        if (span != null) Trace.endAsyncSection(span.name, span.cookie)
+    }
+
+    fun syntheticPhoto(sizePx: Int, sequence: Int): Bitmap {
+        val size = sizePx.coerceIn(96, 1024)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val colors = intArrayOf(0xff1f5673.toInt(), 0xffb54c38.toInt(), 0xff536b3f.toInt(), 0xff604a80.toInt())
+        val color = colors[Math.floorMod(sequence, colors.size)]
+        canvas.drawColor(color)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = 0x99ffffff.toInt() }
+        val inset = size * 0.12f
+        canvas.drawRoundRect(
+            RectF(inset, inset, size - inset, size - inset),
+            size * 0.08f,
+            size * 0.08f,
+            paint,
+        )
+        paint.color = 0xfff2d18c.toInt()
+        canvas.drawCircle(size * (0.28f + (sequence % 3) * 0.1f), size * 0.38f, size * 0.12f, paint)
+        paint.color = 0xff203b50.toInt()
+        canvas.drawRect(0f, size * 0.70f, size.toFloat(), size.toFloat(), paint)
+        return bitmap
+    }
+
+    private fun active(): Boolean = isolatedBenchProcess && Trace.isEnabled()
+
+    private const val BENCH_PACKAGE = "app.nimbule.m0bench"
+    private const val FIXTURE_PREFS = "m1_benchmark_only"
+    private const val FIXTURE_ENABLED = "synthetic_photo_fixture"
+}

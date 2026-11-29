@@ -1,6 +1,7 @@
 package app.nimbule.ui
 
 import android.content.Context
+import app.nimbule.M1Trace
 import app.nimbule.data.WallpaperScheduleStore
 import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
@@ -14,56 +15,62 @@ object WallpaperDayPartEngine {
     suspend fun applyCurrentIfNeeded(
         context: Context,
         force: Boolean = false,
-    ): ApplyResult = withContext(Dispatchers.IO) {
-        val app = context.applicationContext
-        val store = WallpaperScheduleStore(app)
-        val part = DayPartResolver.fromEpoch()
-        val family = store.family()
-        val wallpaperId = family.wallpaperIdFor(part)
-        val option = NimbuleWallpaper.byId(wallpaperId)
-            ?: return@withContext ApplyResult.Skipped("Wallpaper $wallpaperId missing")
-
-        if (!store.autoEnabled() || store.manualOverride()) {
-            WallpaperDayPartScheduler.cancel(app)
-            return@withContext ApplyResult.Skipped("Auto wallpaper is off")
-        }
-
-        if (!force && !store.shouldApply(part)) {
-            WallpaperDayPartScheduler.schedule(app)
-            return@withContext ApplyResult.Unchanged(part, option.title)
-        }
-
-        val ok = NimbuleWallpaper.apply(app, option)
-        if (ok) {
-            store.markApplied(part)
-            withContext(Dispatchers.Main) {
-                WidgetRefresh.all(app)
-            }
-            WallpaperDayPartScheduler.schedule(app)
-            ApplyResult.Applied(part, option.title, family)
-        } else {
-            ApplyResult.Failed(part, option.title)
-        }
-    }
-
-    suspend fun applyPartNow(context: Context, part: DayPart): Boolean = withContext(Dispatchers.IO) {
-        val app = context.applicationContext
-        val family = WallpaperScheduleStore(app).family()
-        val option = NimbuleWallpaper.byId(family.wallpaperIdFor(part)) ?: return@withContext false
-        val ok = NimbuleWallpaper.apply(app, option)
-        if (ok) {
+    ): ApplyResult = M1Trace.asyncSpan("Wallpaper.applyCurrentIfNeeded") {
+        withContext(Dispatchers.IO) {
+            val app = context.applicationContext
             val store = WallpaperScheduleStore(app)
-            store.markApplied(part)
-            store.setManualOverride()
-            WidgetRefresh.all(app)
-            if (store.autoEnabled()) {
-                WallpaperDayPartScheduler.schedule(app)
-            } else {
+            val part = DayPartResolver.fromEpoch()
+            val family = store.family()
+            val wallpaperId = family.wallpaperIdFor(part)
+            val option = NimbuleWallpaper.byId(wallpaperId)
+                ?: return@withContext ApplyResult.Skipped("Wallpaper $wallpaperId missing")
+
+            if (!store.autoEnabled() || store.manualOverride()) {
                 WallpaperDayPartScheduler.cancel(app)
+                return@withContext ApplyResult.Skipped("Auto wallpaper is off")
+            }
+
+            if (!force && !store.shouldApply(part)) {
+                WallpaperDayPartScheduler.schedule(app)
+                return@withContext ApplyResult.Unchanged(part, option.title)
+            }
+
+            val ok = NimbuleWallpaper.apply(app, option)
+            if (ok) {
+                store.markApplied(part)
+                withContext(Dispatchers.Main) {
+                    WidgetRefresh.all(app)
+                }
+                WallpaperDayPartScheduler.schedule(app)
+                ApplyResult.Applied(part, option.title, family)
+            } else {
+                ApplyResult.Failed(part, option.title)
             }
         }
-        ok
     }
+
+    suspend fun applyPartNow(context: Context, part: DayPart): Boolean =
+        M1Trace.asyncSpan("Wallpaper.applyPartNow") {
+            withContext(Dispatchers.IO) {
+                val app = context.applicationContext
+                val family = WallpaperScheduleStore(app).family()
+                val option = NimbuleWallpaper.byId(family.wallpaperIdFor(part))
+                    ?: return@withContext false
+                val ok = NimbuleWallpaper.apply(app, option)
+                if (ok) {
+                    val store = WallpaperScheduleStore(app)
+                    store.markApplied(part)
+                    store.setManualOverride()
+                    WidgetRefresh.all(app)
+                    if (store.autoEnabled()) {
+                        WallpaperDayPartScheduler.schedule(app)
+                    } else {
+                        WallpaperDayPartScheduler.cancel(app)
+                    }
+                }
+                ok
+            }
+        }
 
     sealed class ApplyResult {
         data class Applied(val part: DayPart, val title: String, val family: WallpaperFamily) : ApplyResult()

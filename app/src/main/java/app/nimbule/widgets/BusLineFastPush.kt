@@ -8,16 +8,18 @@ import android.content.Intent
 import android.util.TypedValue
 import android.widget.RemoteViews
 import app.nimbule.R
+import app.nimbule.M1Trace
 import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaces
 import app.nimbule.ui.Bus165Activity
 
 object BusLineFastPush {
     fun show(context: Context, place: BusPlace) {
+        M1Trace.section("BusLineFastPush.show") {
         val app = context.applicationContext
         val mgr = AppWidgetManager.getInstance(app)
         val ids = mgr.getAppWidgetIds(ComponentName(app, BusLineReceiver::class.java))
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) return@section
         val density = app.resources.displayMetrics.density
         val opts = mgr.getAppWidgetOptions(ids[0])
         val w = ((opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH).takeIf { it > 0 }
@@ -52,5 +54,6 @@ object BusLineFastPush {
         views.setOnClickPendingIntent(R.id.bus_list, list)
         views.setOnClickPendingIntent(R.id.bus_cycle, cycle)
         mgr.updateAppWidget(ids, views)
+        }
     }
 }

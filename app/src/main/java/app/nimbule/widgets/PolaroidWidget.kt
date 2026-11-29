@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.nimbule.M1Trace
 import java.util.concurrent.atomic.AtomicBoolean
 class PolaroidReceiver : android.appwidget.AppWidgetProvider() {
 
@@ -12,7 +13,9 @@ class PolaroidReceiver : android.appwidget.AppWidgetProvider() {
         if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE ||
             intent.action == AppWidgetManager.ACTION_APPWIDGET_ENABLED
         ) {
-            enqueueWithLifetime(context, shuffle = false)
+            M1Trace.section("PolaroidReceiver.onReceive") {
+                enqueueWithLifetime(context, shuffle = false)
+            }
         } else {
             super.onReceive(context, intent)
         }
@@ -27,8 +30,10 @@ class PolaroidReceiver : android.appwidget.AppWidgetProvider() {
 /** Non-exported handler for the private widget shuffle PendingIntent. */
 class PolaroidShuffleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != PolaroidReceiver.ACTION_SHUFFLE) return
-        enqueueWithLifetime(context, shuffle = true)
+        M1Trace.section("PolaroidShuffleReceiver.onReceive") {
+            if (intent.action != PolaroidReceiver.ACTION_SHUFFLE) return@section
+            enqueueWithLifetime(context, shuffle = true)
+        }
     }
 }
 

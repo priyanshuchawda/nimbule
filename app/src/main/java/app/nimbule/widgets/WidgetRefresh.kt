@@ -2,6 +2,7 @@ package app.nimbule.widgets
 
 import android.content.Context
 import androidx.glance.appwidget.updateAll
+import app.nimbule.M1Trace
 import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.MusicPublisher
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ object WidgetRefresh {
     private var job: Job? = null
 
     fun all(context: Context) {
+        M1Trace.section("WidgetRefresh.all") {
         val app = context.applicationContext
         job?.cancel()
         AnalogScallopClockRenderer.invalidate()
@@ -24,13 +26,16 @@ object WidgetRefresh {
         BusLineFastPush.show(app, BusPlaceStore.get(app))
         PolaroidFastPush.show(app, shuffle = false)
         job = scope.launch {
-            delay(450)
-            GlanceCapsuleWidget().updateAll(app)
-            MusicPublisher.pushNow(app, force = true)
-            MusicPosterWidget().updateAll(app)
-            MusicRichWidget().updateAll(app)
-            NowWidget().updateAll(app)
-            WeatherBubbleWidget().updateAll(app)
+            M1Trace.asyncSpan("WidgetRefresh.glanceFanout") {
+                delay(450)
+                GlanceCapsuleWidget().updateAll(app)
+                MusicPublisher.pushNow(app, force = true)
+                MusicPosterWidget().updateAll(app)
+                MusicRichWidget().updateAll(app)
+                NowWidget().updateAll(app)
+                WeatherBubbleWidget().updateAll(app)
+            }
+        }
         }
     }
 }

@@ -1,6 +1,7 @@
 package app.nimbule.data
 
 import android.content.Context
+import app.nimbule.M1Trace
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -77,7 +78,8 @@ object MusicPublisher {
         )
     }
 
-    suspend fun pushNow(context: Context, force: Boolean = false) {
+    suspend fun pushNow(context: Context, force: Boolean = false) =
+        M1Trace.asyncSpan("MusicPublisher.pushNow") {
         mutex.withLock {
             val app = context.applicationContext
             val snap = capture(app)
@@ -96,8 +98,10 @@ object MusicPublisher {
                 val ids = glanceIds(manager, widget)
                 if (ids.isNotEmpty()) anyPlaced = true
                 for (id in ids) {
-                    updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
-                    widget.update(app, id)
+                    M1Trace.asyncSpan("MusicPublisher.update.${widget.javaClass.simpleName}") {
+                        updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
+                        widget.update(app, id)
+                    }
                 }
             }
             MusicTicker.schedule(
@@ -105,7 +109,7 @@ object MusicPublisher {
                 keepAlive = anyPlaced && snap.track != null,
             )
         }
-    }
+        }
 
     /** Extra pushes after skip — album art often arrives after the title. */
     fun burstRefresh(context: Context) {
@@ -123,18 +127,47 @@ object MusicPublisher {
     ) {
         val app = context.applicationContext
         val adjusted = track.copy(isPlaying = isPlaying, updatedAtEpochMs = System.currentTimeMillis())
+        pushOptimisticSnapshot(
+            app,
+            adjusted,
+            M1Trace.section("MusicPublisher.audioDeviceRead") {
+                AudioDeviceReader.connectedHeadset(app)
+            },
+        )
+    }
+
+    /** Benchmark-only deterministic track path; it never reads active media or Bluetooth state. */
+    internal suspend fun pushSyntheticForBenchmark(
+        context: Context,
+        track: MusicNowPlaying,
+    ) {
+        val app = context.applicationContext
+        check(app.packageName == "app.nimbule.m0bench") {
+            "Synthetic music updates are restricted to the isolated benchmark package"
+        }
+        val adjusted = track.copy(updatedAtEpochMs = System.currentTimeMillis())
+        pushOptimisticSnapshot(app, adjusted, device = null)
+    }
+
+    private suspend fun pushOptimisticSnapshot(
+        app: Context,
+        adjusted: MusicNowPlaying,
+        device: ConnectedAudioDevice?,
+    ) = M1Trace.asyncSpan("MusicPublisher.pushOptimistic") {
         val snap = Snapshot(
-            mode = if (isPlaying) "playing" else "paused",
+            mode = if (adjusted.isPlaying) "playing" else "paused",
             track = adjusted,
-            device = AudioDeviceReader.connectedHeadset(app),
+            device = device,
         )
         lastFingerprint = null
         persistRepo(app, snap)
         val manager = GlanceAppWidgetManager(app)
         for (widget in musicWidgets) {
             for (id in glanceIds(manager, widget)) {
-                updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
-                widget.update(app, id)
+                M1Trace.asyncSpan("MusicPublisher.optimisticUpdate.${widget.javaClass.simpleName}") {
+                    updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
+                    widget.update(app, id)
+                }
             }
         }
     }
