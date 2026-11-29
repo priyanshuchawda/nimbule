@@ -15,12 +15,48 @@ class NimbuleStartupBenchmark {
     val benchmarkRule = MacrobenchmarkRule()
 
     @Test
-    fun warmStartup() = benchmarkRule.measureRepeated(
+    fun warmStartupCompilationNone() = benchmarkRule.measureRepeated(
         packageName = "app.nimbule.m0bench",
         metrics = listOf(StartupTimingMetric()),
         compilationMode = CompilationMode.None(),
         startupMode = StartupMode.WARM,
-        iterations = 10,
+        iterations = 20,
+        setupBlock = { pressHome() },
+    ) {
+        startActivityAndWait()
+    }
+
+    @Test
+    fun warmStartupDefaultCompilation() = benchmarkRule.measureRepeated(
+        packageName = "app.nimbule.m0bench",
+        metrics = listOf(StartupTimingMetric()),
+        compilationMode = CompilationMode.DEFAULT,
+        startupMode = StartupMode.WARM,
+        iterations = 20,
+        setupBlock = { pressHome() },
+    ) {
+        startActivityAndWait()
+    }
+
+    @Test
+    fun hotStartupCompilationNone() = benchmarkRule.measureRepeated(
+        packageName = "app.nimbule.m0bench",
+        metrics = listOf(StartupTimingMetric()),
+        compilationMode = CompilationMode.None(),
+        startupMode = StartupMode.HOT,
+        iterations = 20,
+        setupBlock = { pressHome() },
+    ) {
+        startActivityAndWait()
+    }
+
+    @Test
+    fun coldStartupCompilationNone() = benchmarkRule.measureRepeated(
+        packageName = "app.nimbule.m0bench",
+        metrics = listOf(StartupTimingMetric()),
+        compilationMode = CompilationMode.None(),
+        startupMode = StartupMode.COLD,
+        iterations = 20,
         setupBlock = { pressHome() },
     ) {
         startActivityAndWait()

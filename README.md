@@ -33,4 +33,4 @@ Build stack: Gradle 9.9.3 (SHA-256 pinned wrapper), Android Gradle Plugin 9.5.3,
 
 `ship.sh` runs the other scripts (`test.sh`, `commit.sh`, `push.sh`, `install-device.sh`). Git / `gh` also: `branch-new.sh`, `pr-create.sh`, `pr-merge.sh`, `issue-*.sh`.
 
-Debug package: `app.nimbule.debug` · device serial: `1431df87`
+Debug package: `app.nimbule.debug`

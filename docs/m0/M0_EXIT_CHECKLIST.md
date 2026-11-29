@@ -16,7 +16,7 @@
 | Current-source release build | **Verified artifact only** | R8 release build succeeded at source anchor; artifact is unsigned and not installed |
 | B0 process/energy observations as current-source baseline | **Accepted limitation** | B0 is an older build; do not attribute its measurements to current source |
 | Release-like current-source installation for benchmark | **Verified** | `app.nimbule.m0bench` installed separately, non-debuggable and shell-profileable; signer and APK hash verified; B0 left intact. |
-| B3 test widget layout/sizes | **Verified** | Ten provider instances are recorded on MIUI Home; per-instance options were queried from benchmark app context. Owner reports pages 5–7. B0 placements were not changed; B0 per-instance sizes remain deferred. |
+| B3 test widget layout/sizes | **Verified** | Eleven instances across ten provider types are recorded on MIUI Home (Music Rich is duplicated); per-instance options were queried from benchmark app context. Owner reports pages 4–6. B0 placements were not changed; B0 per-instance sizes remain deferred. |
 | Perfetto capture path | **Verified** | Official Android CLI saved and pulled a short trace; direct `/data/local/tmp` attempt was denied |
 | App-specific/GPU/power Perfetto sources | **Partially verified; workload validation deferred** | Foreground B3 trace included the target process and three short scheduler slices; no GPU counters, power rails unavailable in that capture. Revalidate during controlled workload. |
 | Per-app power attribution | **Accepted limitation** | Use total-device counters plus app-attributed CPU/network/wakeup signals; make no app-energy claim without a supported source |
@@ -24,4 +24,4 @@
 
 ## Disposition
 
-**M0 research accepted and closed with documented limitations.** M1.0 has a separate installed release-like artifact, verified package/signature, and ten B3 widget instances with host-reported sizes. M1.1 device setup was captured; M1 workloads remain to be measured. B0 is installed and untouched. A foreground Perfetto trace captured B3 process scheduling, but GPU counters and rail data were absent; omit those metrics unless later captures verify them.
+**M0 research accepted and closed with documented limitations.** M1.0 has a separate installed release-like artifact, verified package/signature, and eleven B3 widget instances across ten provider types with host-reported sizes. M1.1 device setup was captured; M1 workloads remain to be measured. B0 is installed and untouched. A foreground Perfetto trace captured B3 process scheduling, but GPU counters and rail data were absent; omit those metrics unless later captures verify them.
