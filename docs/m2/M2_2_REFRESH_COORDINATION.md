@@ -2,67 +2,66 @@
 
 ## Status
 
-Implementation is in progress on `m2/refresh-coordination`, based on M2.1 commit `b631569`. This change routes the existing broad refresh call sites through a process-local, serialized coordinator. It does not change wallpaper content, add a service, or add periodic work.
+The refresh coordinator and matched simulated comparison are complete on `m2/refresh-coordination`. The implementation is based on M2.1 source revision `b631569` and remains process-local and serialized. No wallpaper content was changed; no service or periodic work was added. Actual scheduled wallpaper delivery, screen-wake behavior, and unplugged battery trials remain unverified.
 
-## Changes in this branch
+## Changes
 
-- Refresh requests carry a reason and a target set. Wallpaper application and wallpaper color notifications request the same affected provider set and are coalesced during a 350 ms window.
-- Photo-permission refresh targets Polaroid only. Bluetooth permission and earbud-status refresh target Capsule, Music and Now. Explicit refresh remains immediate and targets all providers.
-- Requests are accumulated under synchronization and consumed by one coroutine actor. An immediate request ends the current coalescing window; it is not discarded when mixed with other reasons.
-- The old path explicitly called Music Poster and Music Rich `updateAll()` after `MusicPublisher.pushNow()`. Source inspection confirms `pushNow()` already updates Card, Hero, Poster and Rich instances, so the redundant calls were removed.
-- Batch and per-target trace spans are emitted through the existing M0Bench-only trace gate. Request spans close in `finally`; unexpected batch errors are logged without permanently terminating the actor.
-- M0Bench has a `refresh-burst` diagnostic action that submits paired simulated wallpaper-applied and wallpaper-colors-changed requests. It does not change the system wallpaper. This is a deterministic simulation, not proof of actual wallpaper-event delivery.
+- Refresh requests carry a reason and target set. Wallpaper application and wallpaper color notifications share a 350 ms coalescing window. Permission changes target only their affected widgets; explicit refresh is immediate and covers all providers.
+- Requests are accumulated under synchronization and consumed by one coroutine actor. Requests arriving during a batch are kept for the next batch. Provider failures are isolated so other targets continue.
+- Removed redundant Music Poster and Music Rich `updateAll()` calls after `MusicPublisher.pushNow()`, which already updates those provider instances.
+- Added `requestAndAwait()` for wallpaper alarm refreshes. Wallpaper receivers keep `goAsync()` pending through wallpaper application and actor batch completion, with a 7 second actor wait and 8 second receiver bound. Timeouts and target failures are logged. Work that exceeds this bound cannot be guaranteed to survive process termination.
+- Clock scheduling and cancellation share a lock. Startup wallpaper reconciliation no longer uses `force=true`; it applies only when the stored day-part is stale and retains the next alarm.
+- The process-start `APPLICATION_INITIALIZATION` refresh for Polaroid and Music remains. Its frequency and necessity on component-triggered process starts are not measured; review it with the photo and music phases.
 
-## Source baseline observations
+## Matched simulated comparison
 
-Before this change, `WidgetRefresh.all()` rendered Clock, Bus and Polaroid immediately for every call, then canceled and restarted only the delayed Glance fan-out. Wallpaper application and `WallpaperManager` color changes could independently call that method. Also, the delayed fan-out called `MusicPublisher.pushNow()` and then explicitly requested Music Poster and Music Rich again, despite those widgets already being updated by the publisher.
+The predecessor comparison APK was built from production source revision `b631569cb423b8892bdd63c660aa2cafa09aaf84`, with a change only in the isolated M0Bench diagnostic activity to invoke the existing `WidgetRefresh.all()` path. It is an instrumented comparator, not the frozen M1 APK. Candidate production source is the closure changes in this branch based on `5135b85`, including the lifecycle fixes described below. Both variants used `app.nimbule.m0bench`, the same debug signer, the synthetic photo fixture, the connected Redmi 13 5G/API 36/HyperOS device, Android CLI System Tracing, and Perfetto v49.0. No actual wallpaper was changed.
 
-Provider lifecycle callbacks remain provider-owned and direct. The global coordinator is for state-change fan-out, not AppWidgetProvider setup, resize, restore or deletion callbacks.
+Each burst iteration sent one simulated `WALLPAPER_APPLIED` plus one `WALLPAPER_COLORS_CHANGED` request. The predecessor harness called `WidgetRefresh.all()` twice per iteration.
+
+| Workload | Pre-M2.2 comparator | Candidate |
+| --- | --- | --- |
+| 2 closely spaced requests | 2 `WidgetRefresh.all()` calls; 2 Bus shows; 2 Polaroid operations | 2 request markers; 1 batch; 1 Bus target; 1 Polaroid target |
+| 10 closely spaced requests | 10 `WidgetRefresh.all()` calls; 10 Bus shows; 10 Polaroid operations | 10 request markers; 1 batch; 1 dispatch per target |
+| 40 closely spaced requests | 40 `WidgetRefresh.all()` calls; 41 Bus shows and Polaroid operations in trace | 40 request markers; 1 batch; 1 dispatch per target |
+| 6 requests as 3 pairs spaced 500 ms apart | 6 `WidgetRefresh.all()` calls; 6 Bus shows and Polaroid operations | 3 batches; 3 dispatches per target |
+
+The 40-request predecessor trace includes one additional Bus and Polaroid operation beyond the 40 explicit calls. The predecessor application startup path also refreshes these widgets; the additional operation is treated as startup work and is not attributed to the burst. The directly matched 2- and 10-request captures show the expected request-to-operation counts without that extra event.
+
+This establishes fewer target dispatch/render/publication requests for the simulated burst. It does not establish a CPU, battery, energy, or launcher-visible latency improvement. The 350 ms window is a policy choice; the 500 ms spacing workload showed three candidate batches for three separated pairs.
+
+## Trace details and limitations
+
+The candidate 40-request trace contained 40 complete reason markers, one batch, and one target span each for Clock, Bus, Polaroid, Capsule, Music, Now, and Weather. The batch span was 87.95 ms in that single captured run. It is a trace observation, not a generalized performance result. The Bus render slice was incomplete, so no rendering-duration comparison uses it. The Polaroid fixture was synthetic; personal media was not accessed.
+
+The predecessor `WidgetRefresh.all` synchronous slices were incomplete in 1/2, 5/10, and 20/40 events. Those durations are excluded. Complete Bus and Polaroid operation markers are used for operation counts only. All traces reported `power_rail_empty_packet=1`; no power-rail or app-specific energy result is available. Scheduler records were incomplete in some traces, so full-window CPU totals are not treated as operation-scoped CPU. Glance `updateAll()` spans represent the API call boundary and do not prove completed composition or visible launcher updates.
+
+## Lifecycle and source audit
+
+`WallpaperDayPartTickReceiver` and the boot receiver use `goAsync()` and await the actor batch through the wallpaper engine. The next day-part alarm is scheduled before waiting on the refresh. A timeout is logged and the receiver finishes; Android process lifetime beyond the bounded receiver execution remains a limitation.
+
+`NimbuleApp` performs non-forced wallpaper reconciliation on process start. The existing initialization request for Polaroid and Music remains and may run when another component starts the process; its real-world frequency is not established. `ClockTicker.schedule()` and `cancel()` are now serialized, preventing their scheduling updates from racing each other.
+
+Actual alarm delivery, wallpaper callback behavior, screen-wake behavior, and unplugged battery use were not exercised. No energy savings are claimed. M1 screen-wake and battery measurements remain open.
 
 ## Verification
 
-- `:app:testDebugUnitTest`: passed, 107 tests and zero failures; includes concurrent accumulator, reason/target, and late-arriving request tests.
-- `:app:assembleDebug` and `:app:assembleM0Bench`: passed.
-- `:app:compileM0BenchKotlin`: passed as part of benchmark APK assembly.
-- `:app:lintM0Bench`: completed without a reported lint failure.
+- `:app:testDebugUnitTest`: 116 tests passed, 0 failures.
+- `:app:assembleDebug` and `:app:assembleM0Bench`: passed for the candidate with paired burst and spacing controls.
+- `:app:lintM0Bench`: passed with 54 warnings and 0 errors. The warnings remain for focused follow-up; no blanket suppressions were added.
 - `git diff --check`: passed.
-- The first combined build attempt failed in M0Bench R8 because the Windows system drive had only about 2.5 MiB free. After space was restored, the complete command `:app:testDebugUnitTest :app:assembleDebug :app:assembleM0Bench :app:lintM0Bench --no-configuration-cache` succeeded.
-- The rebuilt M0Bench APK was signer-verified, installed as an in-place update to the isolated benchmark package, and traced. No updated daily APK was installed.
+- Device in-place M0Bench replacement retained 11 benchmark widget instances and 5 daily widgets after each install. Daily `app.nimbule.debug` was not installed, cleared, or removed.
 
-## On-device simulated refresh-burst smoke test
+## Evidence retention
 
-After restoring disk space, the candidate M0Bench APK was rebuilt, signer-checked against the installed benchmark package, and installed with `adb install -r` to `app.nimbule.m0bench` only. The APK SHA-256 before and after installation matched (`DAB933548AA0E7BD94EBC6053B213D7E5A50F5CF86D596FF3CC6F882C5D06BAF`). The widget host still reported 11 M0Bench instances and five `app.nimbule.debug` instances afterward. The daily package was not installed or modified.
+The APKs, predecessor M0Bench-only harness patch, run manifest, and Perfetto traces are retained locally under ignored path `captures/m2/refresh-comparison/`. Do not commit APKs, raw traces, or device dumps. A redacted manifest records reproducible hashes and counts.
 
-Two 20-iteration diagnostic runs submitted 40 simulated requests each (20 `WALLPAPER_APPLIED` plus 20 `WALLPAPER_COLORS_CHANGED`). No wallpaper was changed. The warm-process run excluded the app-initialization request and showed:
+- Predecessor production source: `b631569cb423b8892bdd63c660aa2cafa09aaf84`
+- Candidate source: `m2/refresh-coordination` closure changes based on `5135b85`
+- Predecessor instrumented APK SHA-256: `F7186FAA6A9115CB73A7118F8EADE7E7D38DBAAF74E63685EDA1D416F12BC394`
+- Candidate M0Bench APK SHA-256: `51DFF3BE33D5C6327C04E294752B5A4BBE9552874C159B92CCE5229FCD166D79`
+- Final verified candidate APK after source cleanup SHA-256: `398C1DD365BBD7C79E899AAA6A05A66EEC7C07B3F5F898635348BBF183CA5F3C`; pulled installed APK matched this hash after the final in-place M0Bench update.
+- Signing certificate SHA-256: `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`
+- Traces: `b631569-2requests`, `b631569-10requests`, `b631569-40pairs`, `b631569-6requests-500ms`, and matching `5135b85` captures; hashes and sizes are in the local ignored run manifest.
 
-| Trace result | Count or duration |
-| --- | ---: |
-| Wallpaper request markers | 40 (20 of each reason) |
-| Coalesced refresh batches | 1 |
-| Target dispatches | 7 (one for each target type) |
-| Batch elapsed span | 309.79 ms |
-| Clock target span | 45.46 ms |
-| Bus target span | 24.28 ms |
-| Polaroid dispatch span | 0.07 ms |
-| Capsule target span | 43.26 ms |
-| Music target span | 131.01 ms |
-| Now target span | 10.91 ms |
-| Weather target span | 54.32 ms |
-
-Additional operation markers showed one Bus publication and one Polaroid operation/publication. One `BusLineFastPush.render` slice was incomplete, so its duration is not accepted from this trace. Polaroid ended with `PUBLISHED_EMPTY_PLACEHOLDER` because the isolated benchmark had no photo fixture or personal-gallery access; this does not measure real-photo decoding. Music update markers included two Music Rich instances. Glance target durations are `updateAll()` call spans and do not establish that all asynchronous composition or launcher-visible updates completed.
-
-The first capture also contained one `APPLICATION_INITIALIZATION` request because it launched the isolated app process. That request joined the same burst batch; it is kept as a separate trace rather than mixed into the warm-run result.
-
-Trace Processor parsed the warm trace and found all expected request, batch and target spans. It reported `power_rail_empty_packet=1`, so no power-rail result is available. It also reported 39 ftrace setup notices and skipped compact scheduler records (8 switch and 2 wake records). The inspected trace-buffer overwrite/read-gap counters were zero. Therefore the marker counts and application spans are usable for this smoke test; scheduler-derived CPU totals are not accepted as a complete measurement.
-
-The M0Bench APK, package identity, device software snapshot, trace hashes and trace-health summary are retained in the local ignored `captures/m2/refresh-burst-run-manifest.json`. Raw traces remain local and are not committed.
-
-## Measurement status and limitations
-
-The M0Bench `refresh-burst` action produced one batch for each measured 40-request burst and one span for each target in the union. This is a deterministic simulation, not proof of actual wallpaper-event frequency or a before/after battery improvement. Glance `updateAll()` spans measure the API call boundary; they do not prove asynchronous Glance rendering or launcher-visible completion. Polaroid publication is also scheduled through its own renderer pipeline, so the coordinator target span represents dispatch rather than confirmed visible completion.
-
-The 350 ms window is a bounded coalescing policy, not a measured optimal delay. Actual wallpaper-related event frequency and battery savings remain unmeasured. Explicit refresh avoids that coalescing window when it starts a batch, but requests still serialize behind work already in progress. M1 screen-wake and unplugged battery trials remain open.
-
-## Next validation
-
-Compare the candidate against the frozen baseline using a matched driver for repeated broad-refresh requests. The frozen APK predates the `refresh-burst` diagnostic action, so the same driver must be added without changing the frozen artifact or must invoke a baseline-supported entry point with equivalent work. Keep daily `app.nimbule.debug` and its widgets untouched. Do not merge this branch into `main` until the baseline comparison and remaining correctness checks are reviewed.
+M2.2 acceptance covers actor behavior, deterministic coalescing, separated requests, target-failure isolation, bounded receiver waiting, and matched dispatch counts. Real wallpaper delivery and battery tests are accepted limitations for this phase and remain on the M1 follow-up list.

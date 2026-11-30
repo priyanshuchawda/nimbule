@@ -139,6 +139,8 @@ object ClockTicker {
     private val appContext = java.util.concurrent.atomic.AtomicReference<Context?>()
 
     private val handler = Handler(Looper.getMainLooper())
+    private val schedulingLock = Any()
+    private val minuteLock = Any()
     @Volatile private var screenWatch: BroadcastReceiver? = null
     @Volatile private var lastShownMinute: Int = -1
     private val pulse = object : Runnable {
@@ -192,45 +194,66 @@ object ClockTicker {
 
     fun showNow(context: Context, force: Boolean = false) {
         val app = context.applicationContext
-        if (!hasClock(app)) return
+        if (!claimMinuteForDisplay(app, force)) return
+        scope.launch { ScallopClockFastPush.show(app) }
+    }
+
+    /** Synchronous publication used by bounded goAsync refresh batches. */
+    fun showNowAndWait(context: Context, force: Boolean = false) {
+        val app = context.applicationContext
+        if (!claimMinuteForDisplay(app, force)) return
+        ScallopClockFastPush.show(app)
+    }
+
+    private fun claimMinuteForDisplay(context: Context, force: Boolean): Boolean {
+        if (!hasClock(context)) return false
         val cal = NimbuleTime.calendar()
         val stamp = cal.get(Calendar.YEAR) * 366 * 24 * 60 +
             cal.get(Calendar.DAY_OF_YEAR) * 24 * 60 +
             cal.get(Calendar.HOUR_OF_DAY) * 60 +
             cal.get(Calendar.MINUTE)
-        if (!force && stamp == lastShownMinute) return
-        lastShownMinute = stamp
-        scope.launch { ScallopClockFastPush.show(app) }
+        return synchronized(minuteLock) {
+            if (!force && stamp == lastShownMinute) {
+                false
+            } else {
+                lastShownMinute = stamp
+                true
+            }
+        }
     }
 
     fun schedule(context: Context) {
         val app = context.applicationContext
-        appContext.set(app)
-        handler.removeCallbacks(pulse)
-        if (!hasClock(app) || !isScreenInteractive(app)) {
-            app.getSystemService(AlarmManager::class.java)?.cancel(pending(app))
-            return
-        }
-        val am = app.getSystemService(AlarmManager::class.java)
-        val at = NimbuleTime.nextMinuteEpochMs()
-        if (am != null) {
-            val pi = pending(app)
-            try {
-                if (am.canScheduleExactAlarms()) {
-                    am.setExact(AlarmManager.RTC, at, pi)
-                } else {
+        synchronized(schedulingLock) {
+            appContext.set(app)
+            handler.removeCallbacks(pulse)
+            if (!hasClock(app) || !isScreenInteractive(app)) {
+                app.getSystemService(AlarmManager::class.java)?.cancel(pending(app))
+                return
+            }
+            val am = app.getSystemService(AlarmManager::class.java)
+            val at = NimbuleTime.nextMinuteEpochMs()
+            if (am != null) {
+                val pi = pending(app)
+                try {
+                    if (am.canScheduleExactAlarms()) {
+                        am.setExact(AlarmManager.RTC, at, pi)
+                    } else {
+                        am.setWindow(AlarmManager.RTC, at, 20_000L, pi)
+                    }
+                } catch (_: SecurityException) {
                     am.setWindow(AlarmManager.RTC, at, 20_000L, pi)
                 }
-            } catch (_: SecurityException) {
-                am.setWindow(AlarmManager.RTC, at, 20_000L, pi)
             }
+            handler.postDelayed(pulse, msUntilNextMinute())
         }
-        handler.postDelayed(pulse, msUntilNextMinute())
     }
 
     fun cancel(context: Context) {
-        handler.removeCallbacks(pulse)
-        context.getSystemService(AlarmManager::class.java)?.cancel(pending(context))
+        synchronized(schedulingLock) {
+            handler.removeCallbacks(pulse)
+            context.getSystemService(AlarmManager::class.java)?.cancel(pending(context))
+        }
     }
 
     private fun pending(context: Context): PendingIntent {

@@ -16,6 +16,7 @@ object WallpaperDayPartEngine {
     suspend fun applyCurrentIfNeeded(
         context: Context,
         force: Boolean = false,
+        awaitWidgetRefresh: Boolean = false,
     ): ApplyResult = M1Trace.asyncSpan("Wallpaper.applyCurrentIfNeeded") {
         withContext(Dispatchers.IO) {
             val app = context.applicationContext
@@ -39,8 +40,25 @@ object WallpaperDayPartEngine {
             val ok = NimbuleWallpaper.apply(app, option)
             if (ok) {
                 store.markApplied(part)
-                WidgetRefresh.request(app, WidgetRefreshReason.WALLPAPER_APPLIED)
                 WallpaperDayPartScheduler.schedule(app)
+                if (awaitWidgetRefresh) {
+                    val result = WidgetRefresh.requestAndAwait(
+                        app,
+                        WidgetRefreshReason.WALLPAPER_APPLIED,
+                    )
+                    when {
+                        result == null -> android.util.Log.w(
+                            "NimbuleWallpaper",
+                            "Widget refresh did not finish before its bounded receiver wait expired",
+                        )
+                        result.batchFailed || result.failedTargets.isNotEmpty() -> android.util.Log.w(
+                            "NimbuleWallpaper",
+                            "Widget refresh completed with failures: ${result.failedTargets}",
+                        )
+                    }
+                } else {
+                    WidgetRefresh.request(app, WidgetRefreshReason.WALLPAPER_APPLIED)
+                }
                 ApplyResult.Applied(part, option.title, family)
             } else {
                 ApplyResult.Failed(part, option.title)

@@ -111,11 +111,16 @@ class M0BenchDiagnosticsActivity : Activity() {
     }
 
     private fun runRefreshBurst(iterations: Int) {
-        repeat(iterations) {
-            WidgetRefresh.request(this, WidgetRefreshReason.WALLPAPER_APPLIED)
-            WidgetRefresh.request(this, WidgetRefreshReason.WALLPAPER_COLORS_CHANGED)
-        }
+        val intervalMs = intent.getLongExtra(EXTRA_INTERVAL_MS, 0L).coerceIn(0L, 5_000L)
+        M1Trace.enableSyntheticPhotoFixture(this, true)
         ioScope.launch {
+            repeat(iterations) { index ->
+                M1Trace.section("refreshBurst.submitEquivalentPair") {
+                    WidgetRefresh.request(this@M0BenchDiagnosticsActivity, WidgetRefreshReason.WALLPAPER_APPLIED)
+                    WidgetRefresh.request(this@M0BenchDiagnosticsActivity, WidgetRefreshReason.WALLPAPER_COLORS_CHANGED)
+                }
+                if (intervalMs > 0L && index < iterations - 1) kotlinx.coroutines.delay(intervalMs)
+            }
             kotlinx.coroutines.delay(6_000L)
             mainHandler.post {
                 finishWith(
@@ -123,8 +128,10 @@ class M0BenchDiagnosticsActivity : Activity() {
                         .put("scenario", "simulated-wallpaper-refresh-burst")
                         .put("simulatedEvents", iterations * 2)
                         .put("iterations", iterations)
+                        .put("intervalMs", intervalMs)
                         .put("waitedMs", 6_000)
-                        .put("note", "No wallpaper was changed. Inspect WidgetRefresh.request and WidgetRefresh.target trace spans for coalescing and executed targets."),
+                        .put("note", "No wallpaper was changed. Synthetic Polaroid fixture was enabled; inspect request and target trace spans for coalescing and executed targets."),
+                    beforeFinish = { M1Trace.enableSyntheticPhotoFixture(this@M0BenchDiagnosticsActivity, false) },
                 )
             }
         }
@@ -494,6 +501,7 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val TAG = "NimbuleM1"
         const val EXTRA_ACTION = "m1.action"
         const val EXTRA_ITERATIONS = "m1.iterations"
+        const val EXTRA_INTERVAL_MS = "m1.intervalMs"
         const val ACTION_FIXTURE_ON = "fixture-on"
         const val ACTION_FIXTURE_OFF = "fixture-off"
         const val ACTION_BUS_CYCLE = "bus-cycle"

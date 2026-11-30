@@ -4,12 +4,25 @@ import app.nimbule.widgets.WidgetRefreshBatch
 import app.nimbule.widgets.WidgetRefreshBatchAccumulator
 import app.nimbule.widgets.WidgetRefreshReason
 import app.nimbule.widgets.WidgetRefreshTarget
+import app.nimbule.widgets.WidgetRefreshActor
+import app.nimbule.widgets.WidgetRefreshExecutionResult
+import app.nimbule.widgets.executeRefreshTargets
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WidgetRefreshPlanTest {
     @Test
     fun duplicateWallpaperTriggersMergeIntoOneTargetSet() {
@@ -81,6 +94,229 @@ class WidgetRefreshPlanTest {
         assertThat(batch.targets).containsExactlyElementsIn(WidgetRefreshTarget.entries)
         assertThat(batch.immediate).isTrue()
         assertThat(accumulator.take()).isNull()
+    }
+
+    @Test
+    fun actorCoalescesDuplicateWallpaperEventsWithinOneWindow() = runTest {
+        val batches = mutableListOf<WidgetRefreshBatch>()
+        val actor = WidgetRefreshActor(
+            scope = backgroundScope,
+            coalescingWindowMs = 350L,
+            nowMs = { testScheduler.currentTime },
+            processBatch = { batch ->
+                batches += batch
+                WidgetRefreshExecutionResult()
+            },
+            onBatchFailure = { _, _ -> error("Unexpected batch failure") },
+        )
+
+        val applied = actor.submit(WidgetRefreshReason.WALLPAPER_APPLIED)
+        runCurrent()
+        val colors = actor.submit(WidgetRefreshReason.WALLPAPER_COLORS_CHANGED)
+        runCurrent()
+        advanceTimeBy(350L)
+        runCurrent()
+
+        assertThat(batches).hasSize(1)
+        assertThat(batches.single().reasons).containsExactly(
+            WidgetRefreshReason.WALLPAPER_APPLIED,
+            WidgetRefreshReason.WALLPAPER_COLORS_CHANGED,
+        )
+        assertThat(applied.isCompleted).isTrue()
+        assertThat(colors.isCompleted).isTrue()
+    }
+
+    @Test
+    fun actorSeparatesEventsArrivingAfterTheCoalescingDeadline() = runTest {
+        val batches = mutableListOf<WidgetRefreshBatch>()
+        val actor = WidgetRefreshActor(
+            backgroundScope,
+            coalescingWindowMs = 350L,
+            nowMs = { testScheduler.currentTime },
+            processBatch = { batches += it; WidgetRefreshExecutionResult() },
+            onBatchFailure = { _, _ -> error("Unexpected batch failure") },
+        )
+
+        actor.submit(WidgetRefreshReason.WALLPAPER_APPLIED)
+        runCurrent()
+        advanceTimeBy(350L)
+        runCurrent()
+        actor.submit(WidgetRefreshReason.WALLPAPER_COLORS_CHANGED)
+        runCurrent()
+        advanceTimeBy(350L)
+        runCurrent()
+
+        assertThat(batches).hasSize(2)
+        assertThat(batches[0].reasons).containsExactly(WidgetRefreshReason.WALLPAPER_APPLIED)
+        assertThat(batches[1].reasons).containsExactly(WidgetRefreshReason.WALLPAPER_COLORS_CHANGED)
+    }
+
+    @Test
+    fun immediateRequestEndsPendingWallpaperCoalescingWindow() = runTest {
+        val batches = mutableListOf<WidgetRefreshBatch>()
+        val actor = WidgetRefreshActor(
+            backgroundScope,
+            coalescingWindowMs = 350L,
+            nowMs = { testScheduler.currentTime },
+            processBatch = { batches += it; WidgetRefreshExecutionResult() },
+            onBatchFailure = { _, _ -> error("Unexpected batch failure") },
+        )
+
+        actor.submit(WidgetRefreshReason.WALLPAPER_APPLIED)
+        runCurrent()
+        actor.submit(WidgetRefreshReason.PHOTO_PERMISSION_CHANGED)
+        runCurrent()
+
+        assertThat(batches).hasSize(1)
+        assertThat(batches.single().immediate).isTrue()
+        assertThat(batches.single().targets).containsExactlyElementsIn(WidgetRefreshTarget.entries)
+    }
+
+    @Test
+    fun explicitRefreshDuringWallpaperWindowExecutesImmediatelyWithoutLosingEitherReason() = runTest {
+        val batches = mutableListOf<WidgetRefreshBatch>()
+        val actor = WidgetRefreshActor(
+            backgroundScope,
+            coalescingWindowMs = 350L,
+            nowMs = { testScheduler.currentTime },
+            processBatch = { batches += it; WidgetRefreshExecutionResult() },
+            onBatchFailure = { _, _ -> error("Unexpected batch failure") },
+        )
+
+        actor.submit(WidgetRefreshReason.WALLPAPER_APPLIED)
+        runCurrent()
+        val explicit = actor.submit(WidgetRefreshReason.EXPLICIT_REFRESH_ALL)
+        runCurrent()
+
+        assertThat(batches).hasSize(1)
+        assertThat(batches.single().immediate).isTrue()
+        assertThat(batches.single().reasons).containsExactly(
+            WidgetRefreshReason.WALLPAPER_APPLIED,
+            WidgetRefreshReason.EXPLICIT_REFRESH_ALL,
+        )
+        assertThat(batches.single().targets).containsExactlyElementsIn(WidgetRefreshTarget.entries)
+        assertThat(explicit.isCompleted).isTrue()
+    }
+
+    @Test
+    fun requestDuringActiveBatchIsRetainedForASecondBatch() = runTest {
+        val batches = mutableListOf<WidgetRefreshBatch>()
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        var calls = 0
+        val actor = WidgetRefreshActor(
+            backgroundScope,
+            coalescingWindowMs = 350L,
+            nowMs = { testScheduler.currentTime },
+            processBatch = { batch ->
+                batches += batch
+                if (++calls == 1) {
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                }
+                WidgetRefreshExecutionResult()
+            },
+            onBatchFailure = { _, _ -> error("Unexpected batch failure") },
+        )
+
+        val first = actor.submit(WidgetRefreshReason.WALLPAPER_APPLIED)
+        runCurrent()
+        advanceTimeBy(350L)
+        runCurrent()
+        assertThat(firstStarted.isCompleted).isTrue()
+
+        val late = actor.submit(WidgetRefreshReason.BLUETOOTH_PERMISSION_CHANGED)
+        runCurrent()
+        assertThat(late.isCompleted).isFalse()
+        releaseFirst.complete(Unit)
+        runCurrent()
+        advanceTimeBy(350L)
+        runCurrent()
+
+        assertThat(batches).hasSize(2)
+        assertThat(batches[1].reasons).containsExactly(WidgetRefreshReason.BLUETOOTH_PERMISSION_CHANGED)
+        assertThat(first.isCompleted).isTrue()
+        assertThat(late.isCompleted).isTrue()
+    }
+
+    @Test
+    fun awaitingRequestCompletesOnlyAfterItsBatchFinishes() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val actor = WidgetRefreshActor(
+            backgroundScope,
+            coalescingWindowMs = 350L,
+            nowMs = { testScheduler.currentTime },
+            processBatch = {
+                release.await()
+                WidgetRefreshExecutionResult()
+            },
+            onBatchFailure = { _, _ -> error("Unexpected batch failure") },
+        )
+
+        val completion = actor.submit(WidgetRefreshReason.PHOTO_PERMISSION_CHANGED)
+        runCurrent()
+        assertThat(completion.isCompleted).isFalse()
+        release.complete(Unit)
+        runCurrent()
+        assertThat(completion.isCompleted).isTrue()
+        assertThat(completion.await().batchFailed).isFalse()
+    }
+
+    @Test
+    fun actorCancellationCompletesPendingReceiverWaitExceptionally() = runTest {
+        val actorScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val actor = WidgetRefreshActor(
+            actorScope,
+            coalescingWindowMs = 350L,
+            nowMs = { testScheduler.currentTime },
+            processBatch = { WidgetRefreshExecutionResult() },
+            onBatchFailure = { _, _ -> error("Unexpected batch failure") },
+        )
+
+        val completion = actor.submit(WidgetRefreshReason.WALLPAPER_APPLIED)
+        runCurrent()
+        actorScope.cancel()
+        runCurrent()
+
+        assertThat(completion.isCancelled).isTrue()
+    }
+
+    @Test
+    fun targetFailureDoesNotPreventOtherProvidersFromRunning() = runTest {
+        val batch = WidgetRefreshBatch.forReason(WidgetRefreshReason.EXPLICIT_REFRESH_ALL)
+        val attempted = mutableListOf<WidgetRefreshTarget>()
+        val failures = mutableListOf<WidgetRefreshTarget>()
+
+        val failed = executeRefreshTargets(
+            batch = batch,
+            executeTarget = { target ->
+                attempted += target
+                if (target == WidgetRefreshTarget.BUS) error("simulated Bus failure")
+            },
+            onFailure = { target, _ -> failures += target },
+        )
+
+        assertThat(attempted).containsExactlyElementsIn(WidgetRefreshTarget.entries).inOrder()
+        assertThat(failures).containsExactly(WidgetRefreshTarget.BUS)
+        assertThat(failed).containsExactly(WidgetRefreshTarget.BUS)
+    }
+
+    @Test
+    fun unexpectedBatchFailureIsReportedToAwaitingReceiver() = runTest {
+        val errors = mutableListOf<String>()
+        val actor = WidgetRefreshActor(
+            backgroundScope,
+            coalescingWindowMs = 350L,
+            nowMs = { testScheduler.currentTime },
+            processBatch = { error("simulated coordinator failure") },
+            onBatchFailure = { _, error -> errors += error.message.orEmpty() },
+        )
+
+        val completion = actor.submit(WidgetRefreshReason.PHOTO_PERMISSION_CHANGED)
+        runCurrent()
+
+        assertThat(completion.await().batchFailed).isTrue()
+        assertThat(errors).containsExactly("simulated coordinator failure")
     }
 
     @Test

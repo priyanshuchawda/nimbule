@@ -48,7 +48,9 @@ class NimbuleApp : Application() {
             } else if (!store.autoEnabled()) {
                 WallpaperDayPartScheduler.cancel(this@NimbuleApp)
             } else {
-                WallpaperDayPartScheduler.runNow(this@NimbuleApp, force = true)
+                // Reconcile only when the active day-part is stale; process starts can be caused
+                // by widget/receiver work and should not reapply the same wallpaper each time.
+                WallpaperDayPartScheduler.runNow(this@NimbuleApp)
                 WallpaperDayPartScheduler.schedule(this@NimbuleApp)
             }
         }

@@ -47,7 +47,11 @@ object WallpaperDayPartScheduler {
         try {
             val store = WallpaperScheduleStore(app)
             if (store.autoEnabled()) {
-                WallpaperDayPartEngine.applyCurrentIfNeeded(app, force = false)
+                WallpaperDayPartEngine.applyCurrentIfNeeded(
+                    app,
+                    force = false,
+                    awaitWidgetRefresh = true,
+                )
                 schedule(app)
             } else {
                 cancel(app)
