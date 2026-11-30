@@ -49,6 +49,10 @@ object BusRouteFilters {
         }
     }
 
+    fun shouldShowFilters(routes: List<BusRoute>): Boolean = routes
+        .distinctBy { it.line }
+        .size > 1
+
     fun filteredRoutes(
         routes: List<BusRoute>,
         selectedOptionId: String,
@@ -67,9 +71,42 @@ object BusRouteFilters {
         }
         .sortedBy { it.minutes }
 
+    fun nextDeparture(
+        departures: List<BusDeparture>,
+        nextByLine: Map<String, Int?>,
+    ): BusDeparture? {
+        val soonest = nextByLine.values.filterNotNull().minOrNull() ?: return null
+        return departures.firstOrNull { it.minutes == soonest && nextByLine[it.line] == soonest }
+    }
+
+    fun scrollStartIndex(
+        departures: List<BusDeparture>,
+        nextByLine: Map<String, Int?>,
+    ): Int {
+        val next = nextDeparture(departures, nextByLine) ?: return 0
+        val index = departures.indexOf(next)
+        return if (index > 0) index - 1 else 0
+    }
+
     fun routeFilterId(line: String): String = "route:$line"
 
     fun preferenceKey(place: BusPlace): String = "filter_${place.name.lowercase()}"
+}
+
+object BusDepartureCountdown {
+    fun label(departureMinutes: Int, nowMinutes: Int): String {
+        val remaining = departureMinutes - nowMinutes
+        return when {
+            remaining < 0 -> "Departed"
+            remaining == 0 -> "Now"
+            remaining < 60 -> "In $remaining min"
+            else -> {
+                val hours = remaining / 60
+                val minutes = remaining % 60
+                if (minutes == 0) "In $hours hr" else "In $hours hr $minutes min"
+            }
+        }
+    }
 }
 
 object BusRouteFilterStore {

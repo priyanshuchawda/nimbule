@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,15 +25,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.nimbule.data.BusDeparture
+import app.nimbule.data.BusDepartureCountdown
 import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaceStore
@@ -39,19 +48,39 @@ import app.nimbule.data.BusPlaces
 import app.nimbule.data.BusRoute
 import app.nimbule.data.BusRouteFilterStore
 import app.nimbule.data.BusRouteFilters
+import app.nimbule.data.NimbuleTime
 import app.nimbule.widgets.BusLineFastPush
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class Bus165Activity : ComponentActivity() {
+    private var nowMinutes by mutableIntStateOf(Bus165Schedule.minutesNow())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            NimbuleTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    BusPlaceList()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    nowMinutes = Bus165Schedule.minutesNow()
+                    val waitMs = (NimbuleTime.nextMinuteEpochMs() - System.currentTimeMillis())
+                        .coerceAtLeast(1L)
+                    delay(waitMs)
                 }
             }
         }
+        setContent {
+            NimbuleTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    BusPlaceList(now = nowMinutes)
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        nowMinutes = Bus165Schedule.minutesNow()
     }
 }
 
@@ -67,14 +96,13 @@ private object BusTimetablePalette {
 }
 
 @Composable
-private fun BusPlaceList() {
+private fun BusPlaceList(now: Int) {
     val context = LocalContext.current
     var place by remember { mutableStateOf(BusPlaceStore.get(context)) }
     var kind by remember { mutableStateOf(TransitKind.BUS) }
     var selectedRouteFilter by remember(place) {
         mutableStateOf(BusRouteFilterStore.get(context, place))
     }
-    val now = remember { Bus165Schedule.minutesNow() }
     val metroHere = BusPlaces.metroRoutes(place).isNotEmpty()
     val availableRoutes = if (kind == TransitKind.METRO) {
         BusPlaces.metroRoutes(place)
@@ -98,20 +126,22 @@ private fun BusPlaceList() {
         }
     }
     val soonest = nextByLine.values.filterNotNull().minOrNull()
+    val nextDeparture = remember(rows, nextByLine) {
+        BusRouteFilters.nextDeparture(rows, nextByLine)
+    }
     val listState = rememberLazyListState()
 
     LaunchedEffect(place) {
         if (!metroHere) kind = TransitKind.BUS
-        BusPlaceStore.set(context, place)
-        BusLineFastPush.show(context.applicationContext)
+        if (BusPlaceStore.get(context) != place) {
+            BusPlaceStore.set(context, place)
+            BusLineFastPush.show(context.applicationContext)
+        }
     }
     LaunchedEffect(place, kind, activeRouteFilter.id, soonest) {
-        val index = soonest?.let { target ->
-            rows.indexOfFirst { row ->
-                row.minutes == target && nextByLine[row.line] == target
-            }
-        } ?: 0
-        if (index > 0) listState.scrollToItem((index - 1).coerceAtLeast(0))
+        if (rows.isNotEmpty()) {
+            listState.scrollToItem(BusRouteFilters.scrollStartIndex(rows, nextByLine))
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -139,7 +169,7 @@ private fun BusPlaceList() {
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BusPlace.entries.forEach { option ->
@@ -151,7 +181,7 @@ private fun BusPlaceList() {
                     )
                 }
             }
-            if (kind == TransitKind.BUS) {
+            if (kind == TransitKind.BUS && BusRouteFilters.shouldShowFilters(availableRoutes)) {
                 Text(
                     text = "Filter by bus route",
                     color = BusTimetablePalette.secondaryText,
@@ -159,7 +189,7 @@ private fun BusPlaceList() {
                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     routeFilterOptions.forEach { option ->
@@ -180,7 +210,8 @@ private fun BusPlaceList() {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = 8.dp)
+                        .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     BusChoiceButton(
@@ -199,6 +230,30 @@ private fun BusPlaceList() {
                 }
             }
         }
+        if (kind == TransitKind.BUS) {
+            if (nextDeparture != null) {
+                NextDepartureCard(
+                    departure = nextDeparture,
+                    now = now,
+                    title = "NEXT SCHEDULED BUS",
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            } else if (rows.isNotEmpty()) {
+                Text(
+                    text = "No more scheduled departures today",
+                    color = BusTimetablePalette.secondaryText,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+            }
+        } else if (nextDeparture != null) {
+            NextDepartureCard(
+                departure = nextDeparture,
+                now = now,
+                title = "NEXT SCHEDULED METRO",
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+        }
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
@@ -210,7 +265,7 @@ private fun BusPlaceList() {
                     to = row.destination,
                     minutes = row.minutes,
                     now = now,
-                    isNext = row.minutes == nextByLine[row.line],
+                    isNext = row == nextDeparture,
                 )
             }
         }
@@ -227,9 +282,14 @@ private fun BusChoiceButton(
     enabled: Boolean = true,
 ) {
     Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(if (compact) 44.dp else 48.dp),
+        modifier = modifier
+            .height(48.dp)
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                enabled = enabled,
+                role = Role.RadioButton,
+            ),
         shape = RoundedCornerShape(12.dp),
         color = if (selected) BusTimetablePalette.selectedFill else BusTimetablePalette.unselectedFill,
         contentColor = when {
@@ -259,6 +319,66 @@ private fun routeSubtitle(routes: List<BusRoute>): String = when {
     routes.isEmpty() -> "no times here"
     routes.size == 1 -> "towards ${routes.first().to}"
     else -> routes.joinToString("  ·  ") { "${it.line} → ${it.to}" }
+}
+
+@Composable
+private fun NextDepartureCard(
+    departure: BusDeparture,
+    now: Int,
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 6.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = BusTimetablePalette.unselectedFill,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = BusTimetablePalette.selectedFill,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = departure.line,
+                    color = BusTimetablePalette.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = departure.destination,
+                    color = BusTimetablePalette.secondaryText,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    text = "Scheduled timetable · not live tracking",
+                    color = BusTimetablePalette.secondaryText,
+                    fontSize = 10.sp,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = Bus165Schedule.formatHm(departure.minutes),
+                    color = BusTimetablePalette.selectedFill,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = BusDepartureCountdown.label(departure.minutes, now),
+                    color = BusTimetablePalette.secondaryText,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -299,6 +419,11 @@ private fun DepartureRow(
             },
             fontSize = 20.sp,
             fontWeight = if (isNext) FontWeight.Medium else FontWeight.Normal,
+        )
+        Text(
+            text = BusDepartureCountdown.label(minutes, now),
+            color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.secondaryText,
+            fontSize = 12.sp,
         )
     }
 }
