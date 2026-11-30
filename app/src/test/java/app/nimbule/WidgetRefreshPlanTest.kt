@@ -82,4 +82,26 @@ class WidgetRefreshPlanTest {
         assertThat(batch.immediate).isTrue()
         assertThat(accumulator.take()).isNull()
     }
+
+    @Test
+    fun requestArrivingAfterBatchWasTakenIsRetainedForNextBatch() {
+        val accumulator = WidgetRefreshBatchAccumulator()
+        accumulator.add(WidgetRefreshReason.WALLPAPER_APPLIED, null)
+        val activeBatch = accumulator.take()
+
+        accumulator.add(WidgetRefreshReason.BLUETOOTH_PERMISSION_CHANGED, null)
+        val nextBatch = accumulator.take()
+
+        assertThat(activeBatch?.batch?.reasons)
+            .containsExactly(WidgetRefreshReason.WALLPAPER_APPLIED)
+        assertThat(nextBatch?.batch?.reasons)
+            .containsExactly(WidgetRefreshReason.BLUETOOTH_PERMISSION_CHANGED)
+        assertThat(nextBatch?.batch?.targets).containsExactly(
+            WidgetRefreshTarget.CAPSULE,
+            WidgetRefreshTarget.MUSIC,
+            WidgetRefreshTarget.NOW,
+        )
+        assertThat(nextBatch?.batch?.immediate).isTrue()
+        assertThat(accumulator.take()).isNull()
+    }
 }
