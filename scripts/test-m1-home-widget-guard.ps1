@@ -25,6 +25,16 @@ if ($null -eq $dynamicNode -or $dynamicNode.CenterX -ne 540 -or $dynamicNode.Cen
     throw 'Dynamic target center was not derived from current accessibility bounds.'
 }
 Write-Output 'PASS derive tap center from current target bounds'
+$polaroidTap = Get-M1TapPoint -TargetNode $dynamicNode -Workload 'polaroid-shuffle'
+if ($polaroidTap.X -ne 694 -or $polaroidTap.Y -ne 990 -or
+    $polaroidTap.X -lt $dynamicNode.Left -or $polaroidTap.X -gt $dynamicNode.Right -or
+    $polaroidTap.Y -lt $dynamicNode.Top -or $polaroidTap.Y -gt $dynamicNode.Bottom) {
+    throw "Polaroid tap point was not the tested visible shuffle-glyph point: $($polaroidTap | ConvertTo-Json -Compress)"
+}
+Write-Output 'PASS Polaroid taps visible shuffle glyph inside verified bounds'
+$busTap = Get-M1TapPoint -TargetNode (Get-M1TargetWidgetNode -Hierarchy ([xml]$busNode) -ResourceId $bus) -Workload 'bus-cycle'
+if ($busTap.X -ne 286 -or $busTap.Y -ne 1692) { throw 'Bus tap point is not the verified target center.' }
+Write-Output 'PASS Bus tap remains at current verified control center'
 $changedPage = '<hierarchy><node package="app.nimbule.m0bench" resource-id="app.nimbule.m0bench:id/glance_view_id_006" bounds="[329,949][751,1408]" /></hierarchy>'
 if ($null -ne (Get-M1TargetWidgetNode -Hierarchy ([xml]$changedPage) -ResourceId $polaroid)) {
     throw 'Changed launcher page unexpectedly resolved the Polaroid target.'

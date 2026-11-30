@@ -40,4 +40,30 @@ function Test-M1TargetWidgetNode {
     return $null -ne (Get-M1TargetWidgetNode -Hierarchy $Hierarchy -ResourceId $ResourceId -X $X -Y $Y)
 }
 
-Export-ModuleMember -Function Test-M1TargetWidgetNode, Get-M1TargetWidgetNode
+function Get-M1TapPoint {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$TargetNode,
+        [Parameter(Mandatory = $true)][ValidateSet('bus-cycle', 'polaroid-shuffle')][string]$Workload
+    )
+
+    if ($Workload -eq 'polaroid-shuffle') {
+        # On MIUI Home the RemoteViews shuffle view spans its entire footer,
+        # while the photo-open view is nearby. Target the visible shuffle glyph.
+        $x = [int][math]::Round($TargetNode.Left + (($TargetNode.Right - $TargetNode.Left) * 0.865))
+        $y = [int][math]::Round($TargetNode.Top + (($TargetNode.Bottom - $TargetNode.Top) * 0.09))
+        $strategy = 'visible-shuffle-glyph-relative-to-verified-control-bounds'
+    } else {
+        $x = $TargetNode.CenterX
+        $y = $TargetNode.CenterY
+        $strategy = 'verified-control-center'
+    }
+
+    if ($x -lt $TargetNode.Left -or $x -gt $TargetNode.Right -or
+        $y -lt $TargetNode.Top -or $y -gt $TargetNode.Bottom) {
+        throw 'Computed tap point escaped the verified benchmark control bounds.'
+    }
+    return [pscustomobject]@{ X = $x; Y = $y; Strategy = $strategy }
+}
+
+Export-ModuleMember -Function Test-M1TargetWidgetNode, Get-M1TargetWidgetNode, Get-M1TapPoint

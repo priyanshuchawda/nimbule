@@ -110,6 +110,52 @@ class TraceReportTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertEqual(result["missingOutcomeCount"], 1)
 
+    def test_process_identity_prevents_cookie_collisions_after_restart(self):
+        rows = [
+            {"name": "op", "process_id": 10, "cookie": 1, "ts": 10, "dur": 100},
+            {"name": "pub", "process_id": 10, "cookie": 1, "ts": 20, "dur": 2},
+            {"name": "NimbuleM1.Polaroid.outcome.PUBLISHED_SUCCESSFULLY", "process_id": 10, "cookie": 1, "ts": 25, "dur": 0},
+            {"name": "op", "process_id": 11, "cookie": 1, "ts": 200, "dur": 100},
+            {"name": "NimbuleM1.Polaroid.outcome.SUPERSEDED", "process_id": 11, "cookie": 1, "ts": 220, "dur": 0},
+        ]
+        result = summarize_operations(rows, "op", 2, "pub", "NimbuleM1.Polaroid.outcome.", True)
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["publishedCount"], 1)
+        self.assertEqual(result["successfulDurationMs"]["median"], 0.0)
+        self.assertEqual(result["outcomeCounts"]["SUPERSEDED"], 1)
+
+    def test_incomplete_publication_marker_is_invalid(self):
+        rows = [
+            {"name": "op", "process_id": 10, "cookie": 1, "ts": 10, "dur": 100},
+            {"name": "pub", "process_id": 10, "cookie": 1, "ts": 20, "dur": -1},
+            {"name": "NimbuleM1.Polaroid.outcome.PUBLISHED_SUCCESSFULLY", "process_id": 10, "cookie": 1, "ts": 30, "dur": 0},
+        ]
+        result = summarize_operations(rows, "op", 1, "pub", "NimbuleM1.Polaroid.outcome.", True)
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["incompletePublicationCount"], 1)
+
+    def test_unmatched_and_unknown_outcomes_are_invalid(self):
+        rows = [
+            {"name": "op", "process_id": 10, "cookie": 1, "ts": 10, "dur": 100},
+            {"name": "NimbuleM1.Polaroid.outcome.SOMETHING_NEW", "process_id": 10, "cookie": 1, "ts": 20, "dur": 0},
+            {"name": "NimbuleM1.Polaroid.outcome.SUPERSEDED", "process_id": 10, "cookie": 88, "ts": 30, "dur": 0},
+        ]
+        result = summarize_operations(rows, "op", 1, None, "NimbuleM1.Polaroid.outcome.", True)
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["unknownOutcomeCount"], 1)
+        self.assertEqual(result["unmatchedOutcomeCount"], 1)
+
+    def test_markers_outside_operation_window_are_invalid(self):
+        rows = [
+            {"name": "op", "process_id": 10, "cookie": 1, "ts": 100, "dur": 50},
+            {"name": "pub", "process_id": 10, "cookie": 1, "ts": 99, "dur": 1},
+            {"name": "NimbuleM1.Polaroid.outcome.PUBLISHED_SUCCESSFULLY", "process_id": 10, "cookie": 1, "ts": 151, "dur": 0},
+        ]
+        result = summarize_operations(rows, "op", 1, "pub", "NimbuleM1.Polaroid.outcome.", True)
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["publicationOutsideOperationCount"], 1)
+        self.assertEqual(result["outcomeOutsideOperationCount"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

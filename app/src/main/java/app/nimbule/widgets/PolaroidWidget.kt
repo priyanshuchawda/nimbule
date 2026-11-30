@@ -42,7 +42,7 @@ private fun BroadcastReceiver.enqueueWithLifetime(context: Context, shuffle: Boo
     val finished = AtomicBoolean(false)
     val complete = { if (finished.compareAndSet(false, true)) pending.finish() }
     try {
-        PolaroidFastPush.show(context, shuffle, complete)
+        PolaroidFastPush.show(context, shuffle = shuffle, onComplete = complete)
     } catch (error: Exception) {
         complete()
         android.util.Log.e("NimbulePolaroid", "Could not queue receiver work", error)

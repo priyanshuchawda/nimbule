@@ -23,7 +23,7 @@ import java.lang.ref.WeakReference
 object PolaroidFastPush {
     enum class Outcome {
         PUBLISHED_SUCCESSFULLY, COALESCED, SUPERSEDED, REJECTED, NO_WIDGET_INSTANCES,
-        EMPTY_GALLERY, QUERY_FAILURE, DECODE_FAILURE, RENDER_FAILURE, PUBLICATION_FAILURE,
+        PUBLISHED_EMPTY_PLACEHOLDER, QUERY_FAILURE, DECODE_FAILURE, RENDER_FAILURE, PUBLICATION_FAILURE,
     }
     private val syntheticSequence = AtomicInteger()
     private val executor = Executors.newSingleThreadExecutor { runnable ->
@@ -76,8 +76,8 @@ object PolaroidFastPush {
     fun show(
         context: Context,
         shuffle: Boolean = false,
-        onComplete: (() -> Unit)? = null,
         onOutcome: ((Outcome) -> Unit)? = null,
+        onComplete: (() -> Unit)? = null,
     ) {
         val operationSpan = M1Trace.beginAsync("Polaroid.operation")
         val queueSpan = M1Trace.beginAsync("Polaroid.queueWait")
@@ -151,8 +151,9 @@ object PolaroidFastPush {
         // Benchmark fixture mode never queries MediaStore, even when the user has
         // granted access. This keeps M0Bench deterministic and avoids personal media.
         val syntheticFixture = M1Trace.usesSyntheticPhotoFixture(app)
+        val emptyGalleryFixture = M1Trace.usesEmptyPhotoFixture(app)
         val pool = try {
-            if (syntheticFixture) {
+            if (syntheticFixture || emptyGalleryFixture) {
                 LatestPhotoReader.PhotoQuery(emptyList(), succeeded = true)
             } else {
                 M1Trace.section("Polaroid.mediaQuery") { LatestPhotoReader.queryRecent(app) }
@@ -179,7 +180,7 @@ object PolaroidFastPush {
         val sizePx = (minSide * density).toInt().coerceIn(280, 640)
         var photo: android.graphics.Bitmap? = null
         var displayed: Pair<LatestPhoto, Uri>? = null
-        if (selected == null && !syntheticFixture) return Outcome.EMPTY_GALLERY
+        val emptyPlaceholder = selected == null && (!syntheticFixture || emptyGalleryFixture)
         val candidates = selected?.let { first ->
             listOf(first) + pool.photos.filterNot {
                 it.first.id == first.first.id || (request.shuffle && it.first.id == currentId)
@@ -198,7 +199,7 @@ object PolaroidFastPush {
             android.util.Log.w("NimbulePolaroid", "No thumbnail decoded; preserving current widget image")
             return Outcome.DECODE_FAILURE
         }
-        if (candidates.isEmpty() && syntheticFixture) {
+        if (candidates.isEmpty() && syntheticFixture && !emptyGalleryFixture) {
             photo = M1Trace.syntheticPhoto(sizePx, syntheticSequence.getAndIncrement())
         }
 
@@ -244,7 +245,7 @@ object PolaroidFastPush {
                 }
                 LatestPhotoReader.rememberDisplayed(app, displayed?.first)
             }
-            return Outcome.PUBLISHED_SUCCESSFULLY
+            return if (emptyPlaceholder) Outcome.PUBLISHED_EMPTY_PLACEHOLDER else Outcome.PUBLISHED_SUCCESSFULLY
         } catch (error: Exception) {
             android.util.Log.e("NimbulePolaroid", "Widget publication failed", error)
             return Outcome.PUBLICATION_FAILURE

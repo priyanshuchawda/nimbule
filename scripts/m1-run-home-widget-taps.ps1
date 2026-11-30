@@ -64,8 +64,12 @@ for ($i = 1; $i -le $Repetitions; $i++) {
     $validationClock = [Diagnostics.Stopwatch]::StartNew()
     $target = Get-Target $targetId $i 'before'
     $validationClock.Stop()
+    $tapPoint = Get-M1TapPoint -TargetNode $target -Workload $Workload
+    $tapX = $tapPoint.X
+    $tapY = $tapPoint.Y
+    $tapStrategy = $tapPoint.Strategy
     $tapClock = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-Adb @('shell','input','tap',[string]$target.CenterX,[string]$target.CenterY) | Out-Null
+    Invoke-Adb @('shell','input','tap',[string]$tapX,[string]$tapY) | Out-Null
     $tapClock.Stop()
     if ($DelayMs -gt 0) { Start-Sleep -Milliseconds $DelayMs }
     $afterTarget = Get-Target $targetId $i 'after'
@@ -75,7 +79,7 @@ for ($i = 1; $i -le $Repetitions; $i++) {
         adbInputRoundTripMs=[math]::Round($tapClock.Elapsed.TotalMilliseconds,3)
         targetValidationMs=[math]::Round($validationClock.Elapsed.TotalMilliseconds,3)
         resourceId=$targetId; boundsBefore=$target.Bounds; boundsAfter=$afterTarget.Bounds
-        x=$target.CenterX; y=$target.CenterY; beforeScreenshotSha256=$beforeHash
+        x=$tapX; y=$tapY; tapStrategy=$tapStrategy; beforeScreenshotSha256=$beforeHash
         afterScreenshotSha256=$afterHash; fullScreenChanged=($beforeHash -ne $afterHash)
         targetVerifiedAfterTap=$true
     })
@@ -85,7 +89,8 @@ $rows | Export-Csv -LiteralPath (Join-Path $runDir 'adb-tap-input-times.csv') -N
     schema='nimbule-m1-home-widget-taps/v2'; capturedAtLocal=(Get-Date).ToString('o')
     workload=$Workload; repetitions=$Repetitions; delayBetweenTapsMs=$DelayMs
     targetPackage='app.nimbule.m0bench'; widgetInstancesBefore=@{m0bench=$benchCount;dailyDebug=$dailyCount}
-    targetResourceId=$targetId; dynamicCenterFromCurrentBounds=$true
+    targetResourceId=$targetId; dynamicTapPointFromCurrentBounds=$true
+    tapStrategy=if($Workload -eq 'polaroid-shuffle'){'visible shuffle glyph within current verified control bounds'}else{'current verified control center'}
     validatedImmediatelyBeforeAndAfterEveryTap=$true; screenshotsPerTap=$true
     screenshotHashChangeIsNotProofOfWidgetCorrectness=$true
     timingMeaning='ADB input round-trip only; not receiver or visible-update latency. Hierarchy validation overhead is reported separately.'

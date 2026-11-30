@@ -67,8 +67,13 @@ class M0BenchDiagnosticsActivity : Activity() {
                 intent.getStringExtra(EXTRA_PROVIDER).orEmpty(),
                 intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100),
             )
-            ACTION_WIDGET_MEMORY -> runWidgetUpdateMemory(intent.getIntExtra(EXTRA_ITERATIONS, 100).coerceIn(1, 100))
-            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory")
+            ACTION_WIDGET_MEMORY -> runWidgetUpdateMemory(
+                intent.getIntExtra(EXTRA_ITERATIONS, 100).coerceIn(1, 100),
+                intent.getStringExtra(EXTRA_PROVIDER) ?: "bus",
+                intent.getStringExtra(EXTRA_RUN_ID) ?: SystemClock.elapsedRealtimeNanos().toString(),
+            )
+            ACTION_EMPTY_GALLERY_CHECK -> runEmptyGalleryCheck()
+            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check")
         }
     }
 
@@ -119,6 +124,33 @@ class M0BenchDiagnosticsActivity : Activity() {
         next()
     }
 
+    private fun runEmptyGalleryCheck() {
+        M1Trace.enableSyntheticPhotoFixture(this, false)
+        M1Trace.enableEmptyPhotoFixture(this, true)
+        ioScope.launch {
+            val done = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
+            try {
+                PolaroidFastPush.show(
+                    this@M0BenchDiagnosticsActivity,
+                    shuffle = false,
+                    onOutcome = { done.complete(it) },
+                )
+                val outcome = done.await()
+                mainHandler.post {
+                    M1Trace.enableEmptyPhotoFixture(this@M0BenchDiagnosticsActivity, false)
+                    finishWith(JSONObject()
+                        .put("scenario", "isolated-empty-gallery-placeholder")
+                        .put("outcome", outcome.name)
+                        .put("placeholderPublished", outcome == PolaroidFastPush.Outcome.PUBLISHED_EMPTY_PLACEHOLDER)
+                        .put("personalMediaAccessed", false))
+                }
+            } catch (error: Exception) {
+                M1Trace.enableEmptyPhotoFixture(this@M0BenchDiagnosticsActivity, false)
+                mainHandler.post { finishWith("empty gallery check failed: ${error.message}") }
+            }
+        }
+    }
+
     private fun runBusRender(iterations: Int) {
         val samples = LongArray(iterations)
         val allocationBytes = ArrayList<Long>(iterations)
@@ -162,23 +194,32 @@ class M0BenchDiagnosticsActivity : Activity() {
             .put("note", "Explicit-GC snapshot is a diagnostic endpoint; compare it separately from natural idle behavior."))
     }
 
-    private fun runWidgetUpdateMemory(iterations: Int) {
+    private fun runWidgetUpdateMemory(iterations: Int, provider: String, runId: String) {
+        if (provider !in MEMORY_PROVIDERS) {
+            finishWith("invalid memory provider '$provider'; allowed: ${MEMORY_PROVIDERS.joinToString()}")
+            return
+        }
+        if (provider == "polaroid") M1Trace.enableSyntheticPhotoFixture(this, true)
         ioScope.launch {
             val checkpoints = JSONArray()
             val checkpointsAt = setOf(10, 25, 50, 100).filter { it <= iterations }.toSet() + iterations
-            val place = BusPlaceStore.get(this@M0BenchDiagnosticsActivity)
             for (i in 1..iterations) {
-                M1Trace.asyncSection("Memory.actualBusWidgetUpdate") {
-                    BusLineFastPush.show(this@M0BenchDiagnosticsActivity, place)
+                updateProviderOnce(provider)
+                if (i in checkpointsAt) {
+                    val snapshot = memorySnapshot(i)
+                    checkpoints.put(snapshot)
+                    Log.i(TAG, "M1_MEMORY_CHECKPOINT runId=$runId provider=$provider snapshot=$snapshot")
                 }
-                if (i in checkpointsAt) checkpoints.put(memorySnapshot(i))
             }
             mainHandler.post {
+                if (provider == "polaroid") M1Trace.enableSyntheticPhotoFixture(this@M0BenchDiagnosticsActivity, false)
                 finishWith(JSONObject()
-                    .put("scenario", "actual-m0bench-bus-widget-publication-memory")
+                    .put("scenario", "actual-m0bench-widget-publication-memory")
+                    .put("provider", provider)
                     .put("iterations", iterations)
                     .put("checkpoints", checkpoints)
-                    .put("note", "Updates the isolated M0Bench Bus widget. App heap/PSS snapshots are not launcher memory attribution; compare MIUI Home separately with external dumpsys meminfo."))
+                    .put("runId", runId)
+                    .put("note", "Actual isolated M0Bench widget provider updates. App heap/PSS snapshots are not launcher memory attribution; capture MIUI Home separately with external dumpsys meminfo. No explicit GC is used."))
             }
         }
     }
@@ -193,23 +234,7 @@ class M0BenchDiagnosticsActivity : Activity() {
             val samples = JSONArray()
             repeat(iterations) { index ->
                 val started = SystemClock.elapsedRealtimeNanos()
-                when (provider) {
-                    "clock" -> ScallopClockFastPush.show(this@M0BenchDiagnosticsActivity)
-                    "bus" -> BusLineFastPush.show(this@M0BenchDiagnosticsActivity, BusPlaceStore.get(this@M0BenchDiagnosticsActivity))
-                    "polaroid" -> {
-                        val done = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
-                        PolaroidFastPush.show(
-                            this@M0BenchDiagnosticsActivity,
-                            shuffle = false,
-                            onOutcome = { done.complete(it) },
-                        )
-                        val terminalOutcome = done.await()
-                        if (terminalOutcome != PolaroidFastPush.Outcome.PUBLISHED_SUCCESSFULLY) {
-                            throw IllegalStateException("Polaroid provider update ended as $terminalOutcome")
-                        }
-                    }
-                    else -> updateGlanceProvider(provider)
-                }
+                updateProviderOnce(provider)
                 samples.put(JSONObject().put("iteration", index + 1).put("elapsedNs", SystemClock.elapsedRealtimeNanos() - started))
             }
             mainHandler.post {
@@ -221,6 +246,24 @@ class M0BenchDiagnosticsActivity : Activity() {
                     .put("samples", samples)
                     .put("note", "Direct provider update request elapsed time, not confirmed visible launcher latency. Music Rich updateAll targets both installed M0Bench instances."))
             }
+        }
+    }
+
+    private suspend fun updateProviderOnce(provider: String) {
+        when (provider) {
+            "clock" -> ScallopClockFastPush.show(this@M0BenchDiagnosticsActivity)
+            "bus" -> BusLineFastPush.show(this@M0BenchDiagnosticsActivity, BusPlaceStore.get(this@M0BenchDiagnosticsActivity))
+            "polaroid" -> {
+                val done = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
+                PolaroidFastPush.show(
+                    this@M0BenchDiagnosticsActivity,
+                    shuffle = false,
+                    onOutcome = { done.complete(it) },
+                )
+                val outcome = done.await()
+                check(outcome in PUBLISHED_POLAROID_OUTCOMES) { "Polaroid provider update ended as $outcome" }
+            }
+            else -> updateGlanceProvider(provider)
         }
     }
 
@@ -272,6 +315,8 @@ class M0BenchDiagnosticsActivity : Activity() {
         return JSONObject()
             .put("iteration", iteration)
             .put("pssKb", info.totalPss)
+            .put("dalvikPssKb", info.dalvikPss)
+            .put("nativePssKb", info.nativePss)
             .put("swapPssKb", memoryStats["summary.total-swap"] ?: "unavailable")
             .put("javaUsedBytes", runtime.totalMemory() - runtime.freeMemory())
             .put("javaTotalBytes", runtime.totalMemory())
@@ -288,9 +333,17 @@ class M0BenchDiagnosticsActivity : Activity() {
                 ScallopClockFastPush.show(this@M0BenchDiagnosticsActivity)
                 BusLineFastPush.show(this@M0BenchDiagnosticsActivity, BusPlaceStore.get(this@M0BenchDiagnosticsActivity))
                 updateGlanceProviders()
-                val polaroidDone = kotlinx.coroutines.CompletableDeferred<Unit>()
-                PolaroidFastPush.show(this@M0BenchDiagnosticsActivity, shuffle = false) { polaroidDone.complete(Unit) }
-                polaroidDone.await()
+                val polaroidDone = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
+                PolaroidFastPush.show(
+                    this@M0BenchDiagnosticsActivity,
+                    shuffle = false,
+                    onOutcome = { polaroidDone.complete(it) },
+                )
+                val outcome = polaroidDone.await()
+                check(outcome in setOf(
+                    PolaroidFastPush.Outcome.PUBLISHED_SUCCESSFULLY,
+                    PolaroidFastPush.Outcome.PUBLISHED_EMPTY_PLACEHOLDER,
+                )) { "Polaroid update did not publish: $outcome" }
                 samples.put(JSONObject()
                     .put("iteration", index + 1)
                     .put("elapsedNs", SystemClock.elapsedRealtimeNanos() - started))
@@ -352,7 +405,14 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val ACTION_UPDATE_ALL = "update-all"
         const val ACTION_UPDATE_PROVIDER = "update-provider"
         const val ACTION_WIDGET_MEMORY = "widget-memory"
+        const val ACTION_EMPTY_GALLERY_CHECK = "empty-gallery-check"
         const val EXTRA_PROVIDER = "m1.provider"
+        const val EXTRA_RUN_ID = "m1.runId"
         val PROVIDERS = setOf("clock", "bus", "polaroid", "capsule", "music-card", "music-hero", "music-poster", "music-rich", "now", "weather")
+        val MEMORY_PROVIDERS = setOf("bus", "polaroid", "music-rich")
+        val PUBLISHED_POLAROID_OUTCOMES = setOf(
+            PolaroidFastPush.Outcome.PUBLISHED_SUCCESSFULLY,
+            PolaroidFastPush.Outcome.PUBLISHED_EMPTY_PLACEHOLDER,
+        )
     }
 }

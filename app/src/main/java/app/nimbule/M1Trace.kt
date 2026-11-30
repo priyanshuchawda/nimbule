@@ -20,12 +20,16 @@ object M1Trace {
     @Volatile
     private var syntheticPhotoFixtureEnabled = false
 
+    @Volatile
+    private var emptyPhotoFixtureEnabled = false
+
     fun initialize(context: Context) {
         val app = context.applicationContext
         isolatedBenchProcess = app.packageName == BENCH_PACKAGE
         syntheticPhotoFixtureEnabled = isolatedBenchProcess &&
             app.getSharedPreferences(FIXTURE_PREFS, Context.MODE_PRIVATE)
                 .getBoolean(FIXTURE_ENABLED, false)
+        emptyPhotoFixtureEnabled = false
     }
 
     fun enableSyntheticPhotoFixture(context: Context, enabled: Boolean) {
@@ -45,6 +49,17 @@ object M1Trace {
     fun usesSyntheticPhotoFixture(context: Context): Boolean =
         isolatedBenchProcess && context.applicationContext.packageName == BENCH_PACKAGE &&
             syntheticPhotoFixtureEnabled
+
+    fun enableEmptyPhotoFixture(context: Context, enabled: Boolean) {
+        check(context.applicationContext.packageName == BENCH_PACKAGE) {
+            "Empty-gallery fixtures are restricted to the isolated benchmark package"
+        }
+        emptyPhotoFixtureEnabled = enabled
+    }
+
+    fun usesEmptyPhotoFixture(context: Context): Boolean =
+        isolatedBenchProcess && context.applicationContext.packageName == BENCH_PACKAGE &&
+            emptyPhotoFixtureEnabled
 
     fun <T> section(name: String, block: () -> T): T {
         if (!active()) return block()

@@ -115,8 +115,45 @@ On the connected Redmi (Android API 36, build `BP2A.250605.031.A3`), the updated
 
 These measurements time app-side provider update calls through their return/completion boundary (including Glance `updateAll` completion or Polaroid's terminal outcome callback). They are **not** launcher-visible refresh latency, operation-scoped CPU time, or energy. The high maxima for Capsule and Weather are retained, not discarded; their cause is not established. No launcher taps were sent because MIUI Home was not foreground. No screenshot-based correctness check, photo decode workload, memory-retention run or trace was part of this batch. Raw per-iteration JSON and the run manifest are retained locally under ignored `captures/m1/device-provider-runs/20261130-131227/` and are not committed.
 
-M1.3/M1.4 remain open, as do real image decode, launcher-visible correctness/latency, wake/process-state tests, memory cooldown/retention and all M1.5 battery trials.
+M1.3/M1.4 remain open, as do real image decode, screen-wake/process-state tests, repeated memory retention and all M1.5 battery trials. The 2026-11-30 device follow-up below supersedes the earlier launcher-tap and memory-pending status.
 
 ## Next safe execution step
 
-When the phone is left on the MIUI launcher with the benchmark widget visible, first run a read-only focus and hierarchy preflight. Then execute the guarded Bus and synthetic Polaroid workloads one at a time, checking screenshots and provider counts before/after. Keep the daily app untouched, and stop immediately if the launcher loses focus or the expected benchmark resource ID is absent. Keep raw traces/screenshots in ignored `captures/m1/`; commit only redacted summaries.
+## 2026-11-30 device follow-up
+
+The empty-gallery regression was corrected. In production, a successful MediaStore query that finds no accessible images now renders and publishes the existing Polaroid placeholder; query failure still returns without replacing the prior image. An isolated M0Bench empty-gallery fixture bypasses MediaStore. The device result was `PUBLISHED_EMPTY_PLACEHOLDER`, with `personalMediaAccessed=false`. The benchmark app's image and selected-photo AppOps remained denied/ignored. The fixture and production renderer changes do not change the daily app package.
+
+The Polaroid tap target's accessibility bounds cover the entire footer rather than the small visible shuffle glyph. An initial center tap opened MIUI Gallery's App Lock screen; the test stopped and did not unlock Gallery or access photos. The launcher helper now selects a point near the visible glyph, derived from the current verified control bounds. A one-tap probe kept MIUI Home foreground and visibly changed the synthetic image. The corrected 30-tap run then passed the exact M0Bench resource/focus checks before and after every tap. A crop of the Polaroid widget itself changed on all 30 before/after pairs (30/30); this is visible state verification, not a latency measure. ADB input round-trip median was 144.533 ms and nearest-rank p95 156.727 ms (min 95.228, max 162.384 ms); hierarchy/screenshot validation is separate and dominates the run wall time. Raw captures are local and ignored at `captures/m1/home-widget-taps/20261130-140535-polaroid-shuffle-30/`.
+
+The guarded Bus launcher run completed 10 interactions. The Bus widget crop changed on all 10 pairs, but after the tenth interaction the visible widget's accessibility tree changed from the expected native `bus_cycle` control to a Glance root. The script aborted before interaction 11. No further input was sent. This is a renderer/control-tree transition to investigate, not evidence that the remaining ten taps passed. Captures are local and ignored under `captures/m1/home-widget-taps/20261130-135232-bus-cycle-20/`.
+
+The benchmark app was updated in place only after package identity and project signing configuration checks. Rebuilt and pulled installed M0Bench APK SHA-256 matched at `47076A1D0414A102A144776A1246F98072028077B17D197DD9877FAC93205F95`. `dumpsys appwidget` still showed 11 M0Bench and five daily app instances after testing. The installed daily debug package was not updated or removed.
+
+### M1.4 repeated widget-update memory sample
+
+Each workload issued 100 update requests against the isolated M0Bench provider: Bus, synthetic Polaroid, then Music Rich (two instances). Host-side `dumpsys meminfo` snapshots were recorded at request checkpoints 10/25/50/100 and after a 5-second natural cooldown. The benchmark process was absent before the run; it was not represented as a zero-PSS process. MIUI Home was already resident.
+
+| Workload / checkpoint | M0Bench PSS | RSS | Swap PSS | MIUI Home PSS |
+|---|---:|---:|---:|---:|
+| Baseline, M0Bench absent | absent | absent | absent | 256,331 KiB |
+| Bus 10 | 63,883 KiB | 171,932 KiB | 428 KiB | 248,135 KiB |
+| Bus 25 | 59,108 KiB | 172,436 KiB | 282 KiB | 242,395 KiB |
+| Bus 50 | 56,504 KiB | 168,808 KiB | 280 KiB | 242,239 KiB |
+| Bus 100 | 56,941 KiB | 168,800 KiB | 282 KiB | 242,460 KiB |
+| Bus + 5 s | 55,237 KiB | 164,264 KiB | 293 KiB | 242,302 KiB |
+| Polaroid 10 | 77,620 KiB | 185,756 KiB | 296 KiB | 241,597 KiB |
+| Polaroid 25 | 52,688 KiB | 160,388 KiB | 297 KiB | 240,565 KiB |
+| Polaroid 50 | 52,579 KiB | 160,272 KiB | 297 KiB | 239,853 KiB |
+| Polaroid 100 | 52,549 KiB | 160,212 KiB | 297 KiB | 239,837 KiB |
+| Polaroid + 5 s | 52,273 KiB | 157,532 KiB | 1,629 KiB | 239,156 KiB |
+| Music Rich 10 | 55,876 KiB | 159,304 KiB | 3,038 KiB | 250,598 KiB |
+| Music Rich 25 | 53,123 KiB | 156,552 KiB | 3,038 KiB | 239,452 KiB |
+| Music Rich 50 | 52,925 KiB | 156,356 KiB | 3,038 KiB | 239,568 KiB |
+| Music Rich 100 | 52,916 KiB | 156,344 KiB | 3,038 KiB | 239,564 KiB |
+| Music Rich + 5 s | 52,898 KiB | 156,332 KiB | 3,038 KiB | 239,562 KiB |
+
+These are single sequential runs without repeated trials. They show no rising host-side M0Bench PSS trend after warm-up in these samples, but do not prove absence of leaks or bounded long-term retention. App-internal `Debug.MemoryInfo` checkpoint PSS values differed materially from near-time host `dumpsys` values; use the host measurements above and do not combine the two series. Glance `updateAll()` records update-request completion, not confirmation that each worker finished composition/publication. Launcher PSS is whole-process MIUI Home and cannot be attributed to Nimbule. Historical aggregate widget bitmap payload (12.03 MiB across 11 instances) remains serialized payload, not resident memory. No widget-attributable memory or per-instance payload deltas were measured here.
+
+The phone reported USB power at 65%, so this is not a discharge or battery trial. The 5-second cooldown is short; longer idle retention, repeat runs, real photo decoding, screen-off/unlock behavior and controlled unplugged background trials remain open. All local measurement artifacts are ignored under `captures/m1-memory-fc9b119-followup/` and `captures/m1/home-widget-taps/`.
+
+Validation for this source/report update: 14 Python trace-analyzer tests and 9 PowerShell launcher-guard tests passed; `:app:testDebugUnitTest`, M0Bench Kotlin compilation, M0Bench lint and M0Bench assembly completed successfully. Lint reported 0 errors and 51 warnings. `git diff --check` passed; line-ending normalization notices are from Git on Windows. No GitHub Actions workflow was run.
