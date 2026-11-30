@@ -28,7 +28,6 @@ import androidx.glance.LocalContext
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.size
 import androidx.glance.layout.Box
-import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.NimbuleTime
 import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
@@ -168,7 +167,7 @@ object ClockTicker {
                                 schedule(c)
                                 PolaroidUnlock.onScreenOn(c)
                                 if (hasBus(c)) {
-                                    BusLineFastPush.show(c, BusPlaceStore.get(c))
+                                    BusLineFastPush.show(c)
                                 }
                             }
                             Intent.ACTION_USER_PRESENT -> PolaroidUnlock.onUnlocked(c)
@@ -187,7 +186,7 @@ object ClockTicker {
         showNow(app)
         schedule(app)
         if (hasBus(app) && isScreenInteractive(app)) {
-            BusLineFastPush.show(app, BusPlaceStore.get(app))
+            BusLineFastPush.show(app)
         }
     }
 

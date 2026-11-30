@@ -46,8 +46,19 @@ class BusWidgetUpdatePlanTest {
     }
 
     @Test
+    fun cycleControlGeometryMatchesClampedBitmapWhenHostAspectDiffers() {
+        val control = BusWidgetUpdatePlan.cycleControlGeometry(
+            BusWidgetPixelSize(widthPx = 930, heightPx = 459),
+        )
+
+        assertThat(control.widthPx).isWithin(0.01f).of(95f)
+        assertThat(control.heightPx).isWithin(0.1f).of(95f * (459f / 280f))
+        assertThat(control.endMarginPx).isWithin(0.01f).of(28f)
+    }
+
+    @Test
     fun onlyPlatformRefreshEventsScheduleBusPublication() {
-        assertThat(BusWidgetUpdatePlan.isSystemRefreshAction(Intent.ACTION_SCREEN_ON)).isTrue()
+        assertThat(BusWidgetUpdatePlan.isSystemRefreshAction(Intent.ACTION_SCREEN_ON)).isFalse()
         assertThat(BusWidgetUpdatePlan.isSystemRefreshAction(Intent.ACTION_TIME_CHANGED)).isTrue()
         assertThat(BusWidgetUpdatePlan.isSystemRefreshAction(Intent.ACTION_TIMEZONE_CHANGED)).isTrue()
         assertThat(BusWidgetUpdatePlan.isSystemRefreshAction(Intent.ACTION_DATE_CHANGED)).isTrue()

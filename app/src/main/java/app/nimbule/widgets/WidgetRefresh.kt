@@ -3,7 +3,6 @@ package app.nimbule.widgets
 import android.content.Context
 import androidx.glance.appwidget.updateAll
 import app.nimbule.M1Trace
-import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.MusicPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +23,7 @@ object WidgetRefresh {
         ClockTicker.showNow(app, force = true)
         ClockTicker.schedule(app)
         BusLineCache.invalidate()
-        BusLineFastPush.show(app, BusPlaceStore.get(app))
+        BusLineFastPush.show(app)
         PolaroidFastPush.show(app, shuffle = false)
         job = scope.launch {
             M1Trace.asyncSpan("WidgetRefresh.glanceFanout") {

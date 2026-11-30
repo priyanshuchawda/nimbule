@@ -13,7 +13,6 @@ import android.util.Log
 import android.widget.TextView
 import app.nimbule.M1Trace
 import app.nimbule.data.BusPlace
-import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.BusPlaces
 import app.nimbule.data.LatestPhotoReader
 import app.nimbule.data.MusicNowPlaying
@@ -329,7 +328,7 @@ class M0BenchDiagnosticsActivity : Activity() {
     private suspend fun updateProviderOnce(provider: String) {
         when (provider) {
             "clock" -> ScallopClockFastPush.show(this@M0BenchDiagnosticsActivity)
-            "bus" -> BusLineFastPush.show(this@M0BenchDiagnosticsActivity, BusPlaceStore.get(this@M0BenchDiagnosticsActivity))
+            "bus" -> BusLineFastPush.show(this@M0BenchDiagnosticsActivity)
             "polaroid" -> {
                 val done = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
                 PolaroidFastPush.show(
@@ -408,7 +407,7 @@ class M0BenchDiagnosticsActivity : Activity() {
             repeat(iterations) { index ->
                 val started = SystemClock.elapsedRealtimeNanos()
                 ScallopClockFastPush.show(this@M0BenchDiagnosticsActivity)
-                BusLineFastPush.show(this@M0BenchDiagnosticsActivity, BusPlaceStore.get(this@M0BenchDiagnosticsActivity))
+                BusLineFastPush.show(this@M0BenchDiagnosticsActivity)
                 updateGlanceProviders()
                 val polaroidDone = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
                 PolaroidFastPush.show(

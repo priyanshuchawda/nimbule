@@ -23,6 +23,7 @@ function Get-M1TargetWidgetNode {
                 Left = $left; Top = $top; Right = $right; Bottom = $bottom
                 CenterX = $centerX; CenterY = $centerY
                 Bounds = $node.GetAttribute('bounds')
+                ContentDescription = $node.GetAttribute('content-desc')
             }
         }
     }

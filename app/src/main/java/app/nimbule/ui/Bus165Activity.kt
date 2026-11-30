@@ -83,7 +83,7 @@ private fun BusPlaceList() {
     LaunchedEffect(place) {
         if (!metroHere) kind = TransitKind.BUS
         BusPlaceStore.set(context, place)
-        BusLineFastPush.show(context.applicationContext, place)
+        BusLineFastPush.show(context.applicationContext)
     }
     LaunchedEffect(place, kind, soonest) {
         val index = soonest?.let { target ->

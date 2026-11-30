@@ -25,11 +25,17 @@ object BusLineCache {
 
     fun invalidate() = synchronized(lock) { faces.evictAll() }
 
-    fun face(context: Context, place: BusPlace, width: Int, height: Int): Bitmap {
+    fun face(
+        context: Context,
+        place: BusPlace,
+        width: Int,
+        height: Int,
+        nowMinutes: Int = Bus165Schedule.minutesNow(),
+    ): Bitmap {
         // The renderer clamps dimensions; key the cache by the actual rendered size.
         val key = Key(
             place = place,
-            minute = Bus165Schedule.minutesNow(),
+            minute = nowMinutes,
             width = width.coerceIn(220, 980),
             height = height.coerceIn(88, 280),
         )
@@ -38,7 +44,7 @@ object BusLineCache {
                 return M1Trace.section("BusLineCache.hit") { cached }
             }
             val rendered = M1Trace.section("BusLineCache.miss") {
-                BusLineRenderer.render(context, width, height, BusPlaces.glance(place))
+                BusLineRenderer.render(context, key.width, key.height, BusPlaces.glance(place, nowMinutes))
             }
             faces.put(key, rendered)
             return rendered

@@ -15,7 +15,7 @@
         android:id="@+id/bus_list"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:contentDescription="@string/widget_bus_line_name" />
+        android:contentDescription="@string/widget_bus_open_timetable" />
 
     <ImageView
         android:id="@+id/bus_cycle"
@@ -23,5 +23,5 @@
         android:layout_height="28dp"
         android:layout_gravity="end|center_vertical"
         android:layout_marginEnd="8dp"
-        android:contentDescription="@string/widget_bus_line_name" />
+        android:contentDescription="@string/widget_bus_cycle_stop" />
 </FrameLayout>

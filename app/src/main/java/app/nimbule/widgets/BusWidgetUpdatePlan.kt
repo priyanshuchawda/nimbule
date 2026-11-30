@@ -10,13 +10,18 @@ internal data class BusWidgetInstanceSize(
     val maxHeightDp: Int,
 )
 
+internal data class BusCycleControlGeometry(
+    val widthPx: Float,
+    val heightPx: Float,
+    val endMarginPx: Float,
+)
+
 /** Pure planning shared by AppWidgetProvider callbacks and unit tests. */
 internal object BusWidgetUpdatePlan {
     private const val DEFAULT_WIDTH_DP = 220
     private const val DEFAULT_HEIGHT_DP = 80
 
     private val systemRefreshActions = setOf(
-        Intent.ACTION_SCREEN_ON,
         Intent.ACTION_TIME_CHANGED,
         Intent.ACTION_TIMEZONE_CHANGED,
         Intent.ACTION_DATE_CHANGED,
@@ -29,6 +34,20 @@ internal object BusWidgetUpdatePlan {
         return BusWidgetPixelSize(
             widthPx = (widthDp * safeDensity).toInt().coerceAtLeast(1),
             heightPx = (heightDp * safeDensity).toInt().coerceAtLeast(1),
+        )
+    }
+
+    /** Maps the cycle affordance into host pixels after the background bitmap is scaled to fit. */
+    fun cycleControlGeometry(hostSize: BusWidgetPixelSize): BusCycleControlGeometry {
+        val renderWidth = hostSize.widthPx.coerceIn(220, 980)
+        val renderHeight = hostSize.heightPx.coerceIn(88, 280)
+        val scaleX = hostSize.widthPx.toFloat() / renderWidth
+        val scaleY = hostSize.heightPx.toFloat() / renderHeight
+        val chipPx = (renderHeight * 0.34f).toInt().coerceAtLeast(20).toFloat()
+        return BusCycleControlGeometry(
+            widthPx = chipPx * scaleX,
+            heightPx = chipPx * scaleY,
+            endMarginPx = renderHeight * 0.10f * scaleX,
         )
     }
 

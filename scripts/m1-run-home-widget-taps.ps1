@@ -30,7 +30,15 @@ function Get-Target([string]$Id, [int]$Iteration, [string]$Suffix) {
     [xml]$hierarchy = Get-Content -LiteralPath $local -Raw
     $node = Get-M1TargetWidgetNode -Hierarchy $hierarchy -ResourceId $Id
     if ($null -eq $node) { throw "Exact benchmark control $Id not visible at $Suffix for interaction $Iteration." }
-    return $node
+    $state = $null
+    if ($Workload -eq 'bus-cycle') {
+        $stateNode = Get-M1TargetWidgetNode -Hierarchy $hierarchy -ResourceId 'app.nimbule.m0bench:id/bus_list'
+        if ($null -eq $stateNode -or $stateNode.ContentDescription -notmatch 'Current stop: (Home|Ramwadi|Ma\.Na\.Pa)$') {
+            throw "Bus stop state is not exposed by the visible benchmark widget at $Suffix for interaction $Iteration."
+        }
+        $state = $Matches[1]
+    }
+    return [pscustomobject]@{ Target = $node; State = $state }
 }
 function Save-Screenshot([int]$Iteration, [string]$Suffix) {
     $remote = "/sdcard/nimbule-m1-shot-$Iteration-$Suffix.png"
@@ -58,13 +66,17 @@ $targetId = if ($Workload -eq 'bus-cycle') {'app.nimbule.m0bench:id/bus_cycle'} 
 $runDir = Join-Path $repoRoot (Join-Path $OutputRoot ((Get-Date -Format 'yyyyMMdd-HHmmss') + "-$Workload-$Repetitions"))
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 $rows = [Collections.Generic.List[object]]::new()
+$resultsPath = Join-Path $runDir 'adb-tap-input-times.csv'
+function Save-PartialResults {
+    $rows | Export-Csv -LiteralPath $resultsPath -Encoding utf8
+}
 for ($i = 1; $i -le $Repetitions; $i++) {
     # Capture first, then inspect focus and the exact control immediately before input.
     $beforeHash = Save-Screenshot $i 'before'
     $validationClock = [Diagnostics.Stopwatch]::StartNew()
     $target = Get-Target $targetId $i 'before'
     $validationClock.Stop()
-    $tapPoint = Get-M1TapPoint -TargetNode $target -Workload $Workload
+    $tapPoint = Get-M1TapPoint -TargetNode $target.Target -Workload $Workload
     $tapX = $tapPoint.X
     $tapY = $tapPoint.Y
     $tapStrategy = $tapPoint.Strategy
@@ -72,19 +84,43 @@ for ($i = 1; $i -le $Repetitions; $i++) {
     Invoke-Adb @('shell','input','tap',[string]$tapX,[string]$tapY) | Out-Null
     $tapClock.Stop()
     if ($DelayMs -gt 0) { Start-Sleep -Milliseconds $DelayMs }
-    $afterTarget = Get-Target $targetId $i 'after'
+    try {
+        $afterTarget = Get-Target $targetId $i 'after'
+    } catch {
+        $rows.Add([pscustomobject]@{
+            workload=$Workload; iteration=$i; hostTimestamp=(Get-Date).ToString('o')
+            adbInputRoundTripMs=[math]::Round($tapClock.Elapsed.TotalMilliseconds,3)
+            targetValidationMs=[math]::Round($validationClock.Elapsed.TotalMilliseconds,3)
+            resourceId=$targetId; boundsBefore=$target.Target.Bounds; boundsAfter=$null
+            stateBefore=$target.State; stateAfter=$null; stateAdvanced=$false
+            x=$tapX; y=$tapY; tapStrategy=$tapStrategy; beforeScreenshotSha256=$beforeHash
+            afterScreenshotSha256=$null; fullScreenChanged=$null
+            targetVerifiedAfterTap=$false; outcome='target-or-launcher-lost-after-input'
+        })
+        Save-PartialResults
+        throw
+    }
     $afterHash = Save-Screenshot $i 'after'
+    $expectedNext = switch ($target.State) {
+        'Home' { 'Ramwadi' }
+        'Ramwadi' { 'Ma.Na.Pa' }
+        'Ma.Na.Pa' { 'Home' }
+        default { $null }
+    }
+    $stateAdvanced = $null -ne $expectedNext -and $afterTarget.State -eq $expectedNext
     $rows.Add([pscustomobject]@{
         workload=$Workload; iteration=$i; hostTimestamp=(Get-Date).ToString('o')
         adbInputRoundTripMs=[math]::Round($tapClock.Elapsed.TotalMilliseconds,3)
         targetValidationMs=[math]::Round($validationClock.Elapsed.TotalMilliseconds,3)
-        resourceId=$targetId; boundsBefore=$target.Bounds; boundsAfter=$afterTarget.Bounds
+        resourceId=$targetId; boundsBefore=$target.Target.Bounds; boundsAfter=$afterTarget.Target.Bounds
+        stateBefore=$target.State; stateAfter=$afterTarget.State; stateAdvanced=$stateAdvanced
         x=$tapX; y=$tapY; tapStrategy=$tapStrategy; beforeScreenshotSha256=$beforeHash
         afterScreenshotSha256=$afterHash; fullScreenChanged=($beforeHash -ne $afterHash)
         targetVerifiedAfterTap=$true
+        outcome=if($Workload -eq 'bus-cycle' -and -not $stateAdvanced){'route-did-not-advance'}else{'target-remained-visible'}
     })
+    Save-PartialResults
 }
-$rows | Export-Csv -LiteralPath (Join-Path $runDir 'adb-tap-input-times.csv') -NoTypeInformation -Encoding utf8
 [ordered]@{
     schema='nimbule-m1-home-widget-taps/v2'; capturedAtLocal=(Get-Date).ToString('o')
     workload=$Workload; repetitions=$Repetitions; delayBetweenTapsMs=$DelayMs
@@ -93,6 +129,7 @@ $rows | Export-Csv -LiteralPath (Join-Path $runDir 'adb-tap-input-times.csv') -N
     tapStrategy=if($Workload -eq 'polaroid-shuffle'){'visible shuffle glyph within current verified control bounds'}else{'current verified control center'}
     validatedImmediatelyBeforeAndAfterEveryTap=$true; screenshotsPerTap=$true
     screenshotHashChangeIsNotProofOfWidgetCorrectness=$true
+    busWidgetStateVerifiedByDynamicAccessibleStopLabel=($Workload -eq 'bus-cycle')
     timingMeaning='ADB input round-trip only; not receiver or visible-update latency. Hierarchy validation overhead is reported separately.'
     resultFile='adb-tap-input-times.csv'
 } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runDir 'run-manifest.json') -Encoding utf8
