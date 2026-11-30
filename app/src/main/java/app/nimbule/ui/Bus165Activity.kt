@@ -361,7 +361,9 @@ private fun NextDepartureCard(
                 Text(
                     text = "Scheduled timetable · not live tracking",
                     color = BusTimetablePalette.secondaryText,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -410,20 +412,22 @@ private fun DepartureRow(
                 fontSize = 13.sp,
             )
         }
-        Text(
-            text = Bus165Schedule.formatHm(minutes),
-            color = when {
-                past -> BusTimetablePalette.pastText
-                isNext -> BusTimetablePalette.selectedFill
-                else -> BusTimetablePalette.text
-            },
-            fontSize = 20.sp,
-            fontWeight = if (isNext) FontWeight.Medium else FontWeight.Normal,
-        )
-        Text(
-            text = BusDepartureCountdown.label(minutes, now),
-            color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.secondaryText,
-            fontSize = 12.sp,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = Bus165Schedule.formatHm(minutes),
+                color = when {
+                    past -> BusTimetablePalette.pastText
+                    isNext -> BusTimetablePalette.selectedFill
+                    else -> BusTimetablePalette.text
+                },
+                fontSize = 20.sp,
+                fontWeight = if (isNext) FontWeight.Medium else FontWeight.Normal,
+            )
+            Text(
+                text = BusDepartureCountdown.label(minutes, now),
+                color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.secondaryText,
+                fontSize = 12.sp,
+            )
+        }
     }
 }
