@@ -1,8 +1,11 @@
 # Nimbule M1 consolidated baseline and M2 plan
 
-**Evidence cut:** 2026-11-30  
-**Source revision:** `944e9a57156580be4cc8743179b124917ef61316` before this documentation-only update  
-**Device:** Redmi 13 5G, Android 16/API 36, HyperOS, MIUI Home  
+**Evidence cut:** 2026-11-30
+
+**Source revision:** `944e9a57156580be4cc8743179b124917ef61316` before this documentation-only update
+
+**Device:** Redmi 13 5G, Android 16/API 36, HyperOS, MIUI Home
+
 **Purpose:** authoritative summary of M1 results and the next measured optimization work. Detailed setup, traces and limitations remain in [`M1_MEASUREMENT_PLAN.md`](M1_MEASUREMENT_PLAN.md), [`M1_0_BENCHMARK_RESULTS.md`](M1_0_BENCHMARK_RESULTS.md), and [`M1_3_WIDGET_RESULTS.md`](M1_3_WIDGET_RESULTS.md).
 
 ## M1 disposition
