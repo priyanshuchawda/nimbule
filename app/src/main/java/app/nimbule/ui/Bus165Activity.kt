@@ -5,17 +5,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,8 @@ import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.BusPlaces
 import app.nimbule.data.BusRoute
+import app.nimbule.data.BusRouteFilterStore
+import app.nimbule.data.BusRouteFilters
 import app.nimbule.widgets.BusLineFastPush
 
 class Bus165Activity : ComponentActivity() {
@@ -53,26 +57,42 @@ class Bus165Activity : ComponentActivity() {
 
 private enum class TransitKind { BUS, METRO }
 
+private object BusTimetablePalette {
+    val text = Color(0xFFF4F0FA)
+    val secondaryText = Color(0xFFD0C9DA)
+    val pastText = Color(0xFFAAA3B5)
+    val selectedFill = Color(0xFFDCC6FF)
+    val selectedText = Color(0xFF241B32)
+    val unselectedFill = Color(0xFF30283A)
+}
+
 @Composable
 private fun BusPlaceList() {
     val context = LocalContext.current
     var place by remember { mutableStateOf(BusPlaceStore.get(context)) }
     var kind by remember { mutableStateOf(TransitKind.BUS) }
+    var selectedRouteFilter by remember(place) {
+        mutableStateOf(BusRouteFilterStore.get(context, place))
+    }
     val now = remember { Bus165Schedule.minutesNow() }
     val metroHere = BusPlaces.metroRoutes(place).isNotEmpty()
-    val routes = if (kind == TransitKind.METRO) {
+    val availableRoutes = if (kind == TransitKind.METRO) {
         BusPlaces.metroRoutes(place)
     } else {
         BusPlaces.busRoutes(place)
     }
-    val rows = remember(place, kind) {
-        routes.flatMap { route ->
-            route.departures.map { minutes ->
-                Triple(route.line, route.to, minutes)
-            }
-        }.sortedBy { it.third }
+    val routeFilterOptions = remember(availableRoutes) { BusRouteFilters.options(availableRoutes) }
+    val activeRouteFilter = routeFilterOptions.firstOrNull { it.id == selectedRouteFilter }
+        ?: routeFilterOptions.first()
+    val routes = if (kind == TransitKind.BUS) {
+        BusRouteFilters.filteredRoutes(availableRoutes, activeRouteFilter.id)
+    } else {
+        availableRoutes
     }
-    val nextByLine = remember(place, kind, now) {
+    val rows = remember(place, kind, activeRouteFilter.id) {
+        BusRouteFilters.departures(routes)
+    }
+    val nextByLine = remember(place, kind, activeRouteFilter.id, now) {
         routes.associate { route ->
             route.line to BusPlaces.upcoming(route, now, 1).firstOrNull()
         }
@@ -85,10 +105,10 @@ private fun BusPlaceList() {
         BusPlaceStore.set(context, place)
         BusLineFastPush.show(context.applicationContext)
     }
-    LaunchedEffect(place, kind, soonest) {
+    LaunchedEffect(place, kind, activeRouteFilter.id, soonest) {
         val index = soonest?.let { target ->
             rows.indexOfFirst { row ->
-                row.third == target && nextByLine[row.first] == target
+                row.minutes == target && nextByLine[row.line] == target
             }
         } ?: 0
         if (index > 0) listState.scrollToItem((index - 1).coerceAtLeast(0))
@@ -98,21 +118,24 @@ private fun BusPlaceList() {
         Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 48.dp, bottom = 12.dp)) {
             Text(
                 text = if (kind == TransitKind.METRO) "Metro" else "PMPML",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 22.sp,
+                color = BusTimetablePalette.text,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
             )
             Text(
                 text = place.stopName,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = BusTimetablePalette.text,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                text = routeSubtitle(routes),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
+                text = if (kind == TransitKind.BUS) activeRouteFilter.description else routeSubtitle(routes),
+                color = BusTimetablePalette.secondaryText,
+                fontSize = 13.sp,
+                maxLines = 1,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
             Row(
@@ -120,12 +143,37 @@ private fun BusPlaceList() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BusPlace.entries.forEach { option ->
-                    FilterChip(
+                    BusChoiceButton(
                         selected = place == option,
                         onClick = { place = option },
+                        label = option.title,
                         modifier = Modifier.weight(1f),
-                        label = { Text(option.title) },
                     )
+                }
+            }
+            if (kind == TransitKind.BUS) {
+                Text(
+                    text = "Filter by bus route",
+                    color = BusTimetablePalette.secondaryText,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    routeFilterOptions.forEach { option ->
+                        BusChoiceButton(
+                            selected = activeRouteFilter.id == option.id,
+                            onClick = {
+                                selectedRouteFilter = option.id
+                                BusRouteFilterStore.set(context, place, option.id)
+                            },
+                            label = option.label,
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                        )
+                    }
                 }
             }
             if (metroHere || kind == TransitKind.METRO) {
@@ -135,16 +183,18 @@ private fun BusPlaceList() {
                         .padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
+                    BusChoiceButton(
                         selected = kind == TransitKind.BUS,
                         onClick = { kind = TransitKind.BUS },
-                        label = { Text("Bus") },
+                        label = "Bus",
+                        modifier = Modifier.weight(1f),
                     )
-                    FilterChip(
+                    BusChoiceButton(
                         selected = kind == TransitKind.METRO,
                         onClick = { kind = TransitKind.METRO },
                         enabled = metroHere,
-                        label = { Text("Metro") },
+                        label = "Metro",
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -154,15 +204,53 @@ private fun BusPlaceList() {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(rows, key = { "${kind}-${it.first}-${it.second}-${it.third}" }) { (line, to, minutes) ->
+            items(rows, key = { "${kind}-${it.line}-${it.destination}-${it.minutes}" }) { row ->
                 DepartureRow(
-                    line = line,
-                    to = to,
-                    minutes = minutes,
+                    line = row.line,
+                    to = row.destination,
+                    minutes = row.minutes,
                     now = now,
-                    isNext = minutes == nextByLine[line],
+                    isNext = row.minutes == nextByLine[row.line],
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun BusChoiceButton(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(if (compact) 44.dp else 48.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) BusTimetablePalette.selectedFill else BusTimetablePalette.unselectedFill,
+        contentColor = when {
+            !enabled -> BusTimetablePalette.pastText
+            selected -> BusTimetablePalette.selectedText
+            else -> BusTimetablePalette.text
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (compact) 3.dp else 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                fontSize = if (compact) 12.sp else 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }
@@ -192,30 +280,22 @@ private fun DepartureRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = line,
-                color = if (past) {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.text,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 text = to,
-                color = if (past) {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.secondaryText,
                 fontSize = 13.sp,
             )
         }
         Text(
             text = Bus165Schedule.formatHm(minutes),
             color = when {
-                past -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                isNext -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurface
+                past -> BusTimetablePalette.pastText
+                isNext -> BusTimetablePalette.selectedFill
+                else -> BusTimetablePalette.text
             },
             fontSize = 20.sp,
             fontWeight = if (isNext) FontWeight.Medium else FontWeight.Normal,
