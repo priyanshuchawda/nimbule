@@ -156,4 +156,21 @@ These are single sequential runs without repeated trials. They show no rising ho
 
 The phone reported USB power at 65%, so this is not a discharge or battery trial. The 5-second cooldown is short; longer idle retention, repeat runs, real photo decoding, screen-off/unlock behavior and controlled unplugged background trials remain open. All local measurement artifacts are ignored under `captures/m1-memory-fc9b119-followup/` and `captures/m1/home-widget-taps/`.
 
-Validation for this source/report update: 14 Python trace-analyzer tests and 9 PowerShell launcher-guard tests passed; `:app:testDebugUnitTest`, M0Bench Kotlin compilation, M0Bench lint and M0Bench assembly completed successfully. Lint reported 0 errors and 51 warnings. `git diff --check` passed; line-ending normalization notices are from Git on Windows. No GitHub Actions workflow was run.
+### Synthetic image decode and render workload
+
+An isolated M0Bench-only, non-exported content provider served host-generated synthetic image files from the benchmark app's app-specific external directory. The diagnostic called the production `LatestPhotoReader.thumbnail()` method, which invokes `ContentResolver.loadThumbnail()`, then timed `PolaroidRenderer.render()` separately. Android documents that `loadThumbnail()` uses the provider's `openTypedAssetFile()` path and defensively resizes to the requested area ([ContentResolver API](https://developer.android.com/reference/android/content/ContentResolver#loadThumbnail(android.net.Uri,android.util.Size,android.os.CancellationSignal))). The requested area was 512 px; returned thumbnail dimensions were 640 × 360 for 1080p, 571 × 428 for 12 MP and 533 × 400 for 48 MP. No MediaStore/gallery query, personal photo access or widget publication occurred.
+
+Five sequential samples per fixture; values in milliseconds. Nearest-rank p95 for five samples is the maximum. Fixtures are synthetic, and each source file's encoded size materially affects decode work.
+
+| Fixture | Source file | Decode median / p95 | Polaroid Canvas render median / p95 | Decoded bitmap |
+|---|---:|---:|---:|---:|
+| JPEG 1080p (1920 × 1080) | 1.16 MB | 30.3 / 56.2 | 4.69 / 7.20 | 640 × 360, 0.88 MiB |
+| JPEG 12 MP (4000 × 3000) | 3.89 MB | 81.2 / 146.2 | 2.82 / 3.91 | 571 × 428, 0.93 MiB |
+| JPEG 48 MP (8000 × 6000) | 10.63 MB | 170.2 / 277.5 | 2.81 / 3.16 | 533 × 400, 0.81 MiB |
+| PNG 1080p (1920 × 1080) | 4.40 MB | 48.8 / 86.3 | 2.79 / 9.82 | 640 × 360, 0.88 MiB |
+| PNG 12 MP (4000 × 3000) | 13.19 MB | 205.7 / 308.1 | 2.65 / 2.88 | 571 × 428, 0.93 MiB |
+| PNG 48 MP (8000 × 6000) | 34.98 MB | 718.1 / 847.4 | 2.57 / 2.89 | 533 × 400, 0.81 MiB |
+
+The decoded bitmap sizes stay bounded because the provider/resolver returns a thumbnail, while source decode time varies substantially with pixel count, format and encoded bytes. The native-heap snapshot delta in the diagnostic is noisy and is not allocation attribution. These runs include provider IPC and ContentResolver thumbnail processing, but exclude MediaStore query, RemoteViews publication, launcher display, and real camera/gallery image diversity. The 48 MP PNG result identifies a plausible cost to profile; it does not justify changing accepted image formats or visual behavior by itself. Fixture files and individual output logs are local/ignored at `captures/m1/photo-fixtures/` and `captures/m1/photo-decode-20261130/`.
+
+Validation for the source/report update: 14 Python trace-analyzer tests and 9 PowerShell launcher-guard tests passed; `:app:testDebugUnitTest`, M0Bench Kotlin compilation, M0Bench lint and M0Bench assembly completed successfully. The latest lint run reported 0 errors and 51 warnings. `git diff --check` passed; line-ending normalization notices are from Git on Windows. No GitHub Actions workflow was run.

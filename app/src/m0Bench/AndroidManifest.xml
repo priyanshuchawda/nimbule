@@ -15,5 +15,10 @@
             android:permission="android.permission.DUMP"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <provider
+            android:name="app.nimbule.m0bench.M0BenchSyntheticPhotoProvider"
+            android:authorities="${applicationId}.m1synthetic"
+            android:exported="false"
+            android:grantUriPermissions="false" />
     </application>
 </manifest>
