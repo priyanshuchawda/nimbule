@@ -2,59 +2,46 @@ package app.nimbule.widgets
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.LruCache
 import app.nimbule.M1Trace
 import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.BusPlace
-import app.nimbule.data.BusPlaceGlance
 import app.nimbule.data.BusPlaces
-import kotlinx.coroutines.launch
 
-/** Keep all three stop faces ready so › can swap without waiting on Glance. */
+/** Shares bus faces across equal route, minute and per-instance dimensions. */
 object BusLineCache {
-    @Volatile var lastW: Int = 0
-        private set
-    @Volatile var lastH: Int = 0
-        private set
+    private data class Key(
+        val place: BusPlace,
+        val minute: Int,
+        val width: Int,
+        val height: Int,
+    )
 
+    private const val MAX_CACHE_BYTES = 8 * 1024 * 1024
     private val lock = Any()
-    private val faces = mutableMapOf<BusPlace, Pair<Int, Bitmap>>()
-
-    fun face(context: Context, glance: BusPlaceGlance, width: Int, height: Int): Bitmap {
-        lastW = width
-        lastH = height
-        return bitmap(context, glance.place, width, height)
+    private val faces = object : LruCache<Key, Bitmap>(MAX_CACHE_BYTES) {
+        override fun sizeOf(key: Key, value: Bitmap): Int = value.allocationByteCount
     }
 
-    fun ready(context: Context, place: BusPlace): Bitmap? {
-        val w = lastW
-        val h = lastH
-        if (w < 80 || h < 40) return null
-        return bitmap(context, place, w, h)
-    }
+    fun invalidate() = synchronized(lock) { faces.evictAll() }
 
-    fun prefetchAll(context: Context, width: Int, height: Int) {
-        lastW = width
-        lastH = height
-        val app = context.applicationContext
-        ClockTicker.scope.launch {
-            for (place in BusPlace.entries) {
-                bitmap(app, place, width, height)
+    fun face(context: Context, place: BusPlace, width: Int, height: Int): Bitmap {
+        // The renderer clamps dimensions; key the cache by the actual rendered size.
+        val key = Key(
+            place = place,
+            minute = Bus165Schedule.minutesNow(),
+            width = width.coerceIn(220, 980),
+            height = height.coerceIn(88, 280),
+        )
+        synchronized(lock) {
+            faces.get(key)?.let { cached ->
+                return M1Trace.section("BusLineCache.hit") { cached }
             }
+            val rendered = M1Trace.section("BusLineCache.miss") {
+                BusLineRenderer.render(context, width, height, BusPlaces.glance(place))
+            }
+            faces.put(key, rendered)
+            return rendered
         }
-    }
-
-    private fun bitmap(context: Context, place: BusPlace, width: Int, height: Int): Bitmap {
-        val minute = Bus165Schedule.minutesNow()
-        val cached = synchronized(lock) {
-            faces[place]?.takeIf { (cachedMinute, bmp) ->
-                cachedMinute == minute && bmp.width == width && bmp.height == height
-            }?.second
-        }
-        if (cached != null) return M1Trace.section("BusLineCache.hit") { cached }
-        val bmp = M1Trace.section("BusLineCache.miss") {
-            BusLineRenderer.render(context, width, height, BusPlaces.glance(place))
-        }
-        synchronized(lock) { faces[place] = minute to bmp }
-        return bmp
     }
 }

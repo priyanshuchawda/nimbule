@@ -23,6 +23,7 @@ object WidgetRefresh {
         AnalogScallopClockRenderer.invalidate()
         ClockTicker.showNow(app, force = true)
         ClockTicker.schedule(app)
+        BusLineCache.invalidate()
         BusLineFastPush.show(app, BusPlaceStore.get(app))
         PolaroidFastPush.show(app, shuffle = false)
         job = scope.launch {

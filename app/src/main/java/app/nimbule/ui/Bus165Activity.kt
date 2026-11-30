@@ -35,8 +35,7 @@ import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.BusPlaces
 import app.nimbule.data.BusRoute
-import app.nimbule.widgets.BusLineWidget
-import androidx.glance.appwidget.updateAll
+import app.nimbule.widgets.BusLineFastPush
 
 class Bus165Activity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,7 +83,7 @@ private fun BusPlaceList() {
     LaunchedEffect(place) {
         if (!metroHere) kind = TransitKind.BUS
         BusPlaceStore.set(context, place)
-        BusLineWidget().updateAll(context.applicationContext)
+        BusLineFastPush.show(context.applicationContext, place)
     }
     LaunchedEffect(place, kind, soonest) {
         val index = soonest?.let { target ->
