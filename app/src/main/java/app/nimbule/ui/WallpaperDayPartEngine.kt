@@ -5,6 +5,7 @@ import app.nimbule.M1Trace
 import app.nimbule.data.WallpaperScheduleStore
 import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
+import app.nimbule.widgets.WidgetRefreshReason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -38,9 +39,7 @@ object WallpaperDayPartEngine {
             val ok = NimbuleWallpaper.apply(app, option)
             if (ok) {
                 store.markApplied(part)
-                withContext(Dispatchers.Main) {
-                    WidgetRefresh.all(app)
-                }
+                WidgetRefresh.request(app, WidgetRefreshReason.WALLPAPER_APPLIED)
                 WallpaperDayPartScheduler.schedule(app)
                 ApplyResult.Applied(part, option.title, family)
             } else {
@@ -61,7 +60,7 @@ object WallpaperDayPartEngine {
                     val store = WallpaperScheduleStore(app)
                     store.markApplied(part)
                     store.setManualOverride()
-                    WidgetRefresh.all(app)
+                    WidgetRefresh.request(app, WidgetRefreshReason.WALLPAPER_APPLIED)
                     if (store.autoEnabled()) {
                         WallpaperDayPartScheduler.schedule(app)
                     } else {

@@ -59,6 +59,7 @@ import app.nimbule.data.LocationResolver
 import app.nimbule.data.WallpaperScheduleStore
 import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
+import app.nimbule.widgets.WidgetRefreshReason
 import app.nimbule.workers.CalendarRefreshWorker
 import app.nimbule.workers.WeatherRefreshWorker
 import kotlinx.coroutines.CoroutineScope
@@ -108,7 +109,7 @@ class MainActivity : ComponentActivity() {
             if (file != null && NimbuleWallpaper.applyFile(this@MainActivity, file)) {
                 title = title ?: "Wallpaper"
             }
-            WidgetRefresh.all(this@MainActivity)
+            WidgetRefresh.request(this@MainActivity, WidgetRefreshReason.WALLPAPER_APPLIED)
             val shown = title
             if (shown != null) {
                 withContext(Dispatchers.Main) {
@@ -161,13 +162,13 @@ private fun SettingsHome() {
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasBluetooth = granted || AudioDeviceReader.hasBtConnect(context)
-        if (granted) WidgetRefresh.all(context)
+        WidgetRefresh.request(context, WidgetRefreshReason.BLUETOOTH_PERMISSION_CHANGED)
     }
     val photosPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
         hasPhotos = result.values.any { it } || app.nimbule.data.LatestPhotoReader.hasPermission(context)
-        if (hasPhotos) WidgetRefresh.all(context)
+        WidgetRefresh.request(context, WidgetRefreshReason.PHOTO_PERMISSION_CHANGED)
     }
 
     Column(
@@ -278,7 +279,9 @@ private fun SettingsHome() {
                     }
                 } else {
                     Button(
-                        onClick = { WidgetRefresh.all(context) },
+                        onClick = {
+                            WidgetRefresh.request(context, WidgetRefreshReason.EARBUD_STATUS_REFRESH)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Refresh earbuds status")
@@ -342,7 +345,9 @@ private fun SettingsHome() {
                             scope.launch(Dispatchers.IO) {
                                 WallpaperScheduleStore(context).setManualOverride()
                                 val ok = NimbuleWallpaper.apply(context, option)
-                                if (ok) WidgetRefresh.all(context)
+                                if (ok) {
+                                    WidgetRefresh.request(context, WidgetRefreshReason.WALLPAPER_APPLIED)
+                                }
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(
                                         context,
@@ -363,7 +368,11 @@ private fun SettingsHome() {
                         fontSize = 12.sp,
                     )
                 }
-                TextButton(onClick = { WidgetRefresh.all(context) }) {
+                TextButton(
+                    onClick = {
+                        WidgetRefresh.request(context, WidgetRefreshReason.EXPLICIT_REFRESH_ALL)
+                    },
+                ) {
                     Text("Refresh all widgets")
                 }
             }

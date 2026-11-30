@@ -5,7 +5,6 @@ import android.app.WallpaperManager
 import android.os.Handler
 import android.os.Looper
 import app.nimbule.M1Trace
-import app.nimbule.data.MusicPublisher
 import app.nimbule.data.WallpaperScheduleStore
 import app.nimbule.ui.DayPart
 import app.nimbule.ui.WallpaperDayPartEngine
@@ -13,6 +12,7 @@ import app.nimbule.widgets.ClockTicker
 import app.nimbule.widgets.MusicTicker
 import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
+import app.nimbule.widgets.WidgetRefreshReason
 import app.nimbule.workers.CalendarRefreshWorker
 import app.nimbule.workers.WeatherRefreshWorker
 import kotlinx.coroutines.CoroutineScope
@@ -29,18 +29,18 @@ class NimbuleApp : Application() {
         WallpaperManager.getInstance(this).addOnColorsChangedListener(
             { _, _ ->
                 M1Trace.section("Wallpaper.colorsChanged") {
-                    WidgetRefresh.all(this@NimbuleApp)
+                    WidgetRefresh.request(
+                        this@NimbuleApp,
+                        WidgetRefreshReason.WALLPAPER_COLORS_CHANGED,
+                    )
                 }
             },
             Handler(Looper.getMainLooper()),
         )
         ClockTicker.attach(this)
         MusicTicker.attach(this)
-        if (app.nimbule.widgets.hasPolaroidWidget(this)) {
-            app.nimbule.widgets.PolaroidFastPush.show(this, shuffle = false)
-        }
+        WidgetRefresh.request(this, WidgetRefreshReason.APPLICATION_INITIALIZATION)
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            MusicPublisher.pushNow(this@NimbuleApp, force = true)
             val store = WallpaperScheduleStore(this@NimbuleApp)
             if (store.pinSunsetDefault()) {
                 WallpaperDayPartScheduler.cancel(this@NimbuleApp)

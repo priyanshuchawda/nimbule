@@ -31,6 +31,8 @@ import app.nimbule.widgets.PolaroidFastPush
 import app.nimbule.widgets.PolaroidRenderer
 import app.nimbule.widgets.ScallopClockFastPush
 import app.nimbule.widgets.WeatherBubbleWidget
+import app.nimbule.widgets.WidgetRefresh
+import app.nimbule.widgets.WidgetRefreshReason
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +81,8 @@ class M0BenchDiagnosticsActivity : Activity() {
                 intent.getIntExtra(EXTRA_ITERATIONS, 5).coerceIn(1, 20),
                 intent.getStringExtra(EXTRA_FIXTURE),
             )
-            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check, photo-decode")
+            ACTION_REFRESH_BURST -> runRefreshBurst(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
+            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check, photo-decode, refresh-burst")
         }
     }
 
@@ -105,6 +108,26 @@ class M0BenchDiagnosticsActivity : Activity() {
             }, mainHandler, 0, null, null)
         }
         next()
+    }
+
+    private fun runRefreshBurst(iterations: Int) {
+        repeat(iterations) {
+            WidgetRefresh.request(this, WidgetRefreshReason.WALLPAPER_APPLIED)
+            WidgetRefresh.request(this, WidgetRefreshReason.WALLPAPER_COLORS_CHANGED)
+        }
+        ioScope.launch {
+            kotlinx.coroutines.delay(6_000L)
+            mainHandler.post {
+                finishWith(
+                    JSONObject()
+                        .put("scenario", "simulated-wallpaper-refresh-burst")
+                        .put("simulatedEvents", iterations * 2)
+                        .put("iterations", iterations)
+                        .put("waitedMs", 6_000)
+                        .put("note", "No wallpaper was changed. Inspect WidgetRefresh.request and WidgetRefresh.target trace spans for coalescing and executed targets."),
+                )
+            }
+        }
     }
 
     private fun runPolaroidShuffle(iterations: Int) {
@@ -483,6 +506,7 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val ACTION_WIDGET_MEMORY = "widget-memory"
         const val ACTION_EMPTY_GALLERY_CHECK = "empty-gallery-check"
         const val ACTION_PHOTO_DECODE = "photo-decode"
+        const val ACTION_REFRESH_BURST = "refresh-burst"
         const val EXTRA_PROVIDER = "m1.provider"
         const val EXTRA_FIXTURE = "m1.fixture"
         const val EXTRA_RUN_ID = "m1.runId"
