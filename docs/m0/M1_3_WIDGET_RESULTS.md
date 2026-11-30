@@ -94,7 +94,28 @@ After commit `09d1c55`, the local harness was tightened before collecting anothe
 - Bus fast publication uses an asynchronous trace slice, avoiding a synchronous same-thread slice around a potentially cross-thread caller.
 - M0Bench has direct isolated-provider update and actual Bus widget-publication memory workloads. Those actions have not yet been run on the phone.
 
-Local checks on 2026-11-30: 10 Python analyzer tests and 7 PowerShell launcher-guard checks passed; the tap script parsed successfully; `:app:assembleM0Bench :app:testDebugUnitTest --offline --no-configuration-cache` and `:app:lint --offline --no-configuration-cache` passed. Lint reported 0 errors and 50 warnings. The updated M0Bench APK was installed in place only after its signing certificate matched the installed package. The installed APK SHA-256 is `AE55FE8CF8382828951B8D8854E732EBFA5B7491DD232E38D0602EB8D6C42FC7` and matches the local artifact. The five daily debug widgets and all 11 M0Bench widgets remained registered; the daily debug APK SHA-256 remained `8EE5335FABBB9A53FE64E1040E75802EB48DFAA9C89D2DA9A64CBD06EEFCFCFD`. No new device workload was captured in this follow-up. MIUI Home was not foreground during the check, so no launcher input was sent. M1.3/M1.4 remain open, as do real image decode, per-provider device runs, visible-result verification, memory cooldown and all M1.5 battery trials.
+Local checks on 2026-11-30: 10 Python analyzer tests and 7 PowerShell launcher-guard checks passed; the tap script parsed successfully; `:app:assembleM0Bench :app:testDebugUnitTest --offline --no-configuration-cache` and `:app:lint --offline --no-configuration-cache` passed. Lint reported 0 errors and 50 warnings. The updated M0Bench APK was installed in place only after its signing certificate matched the installed package. The installed APK SHA-256 is `AE55FE8CF8382828951B8D8854E732EBFA5B7491DD232E38D0602EB8D6C42FC7` and matches the local artifact. The five daily debug widgets and all 11 M0Bench widgets remained registered; the daily debug APK SHA-256 remained `8EE5335FABBB9A53FE64E1040E75802EB48DFAA9C89D2DA9A64CBD06EEFCFCFD`.
+
+### Direct provider update run
+
+On the connected Redmi (Android API 36, build `BP2A.250605.031.A3`), the updated M0Bench activity completed 20 sequential direct update iterations for each of the ten widget provider types. Polaroid used the isolated synthetic fixture. The `music-rich` provider update targets both installed M0Bench instances. The phone was USB-powered at 62% battery and reported 35.0 °C battery temperature; this was a widget-operation timing run, not a battery trial. The previous foreground conversation app was restored after each temporary no-history benchmark activity.
+
+| Provider | Iterations | Median | P95 | Maximum |
+|---|---:|---:|---:|---:|
+| Bus | 20 | 25.64 ms | 82.68 ms | 102.63 ms |
+| Clock | 20 | 9.88 ms | 72.59 ms | 75.63 ms |
+| Polaroid, synthetic | 20 | 22.59 ms | 56.98 ms | 63.33 ms |
+| Capsule | 20 | 5.65 ms | 21.97 ms | 168.01 ms |
+| Music Card | 20 | 2.71 ms | 9.92 ms | 10.88 ms |
+| Music Hero | 20 | 8.17 ms | 16.62 ms | 19.37 ms |
+| Music Poster | 20 | 3.17 ms | 10.54 ms | 11.43 ms |
+| Music Rich, two instances | 20 | 9.49 ms | 31.45 ms | 43.07 ms |
+| Now | 20 | 9.99 ms | 13.99 ms | 15.84 ms |
+| Weather | 20 | 4.35 ms | 18.79 ms | 156.51 ms |
+
+These measurements time app-side provider update calls through their return/completion boundary (including Glance `updateAll` completion or Polaroid's terminal outcome callback). They are **not** launcher-visible refresh latency, operation-scoped CPU time, or energy. The high maxima for Capsule and Weather are retained, not discarded; their cause is not established. No launcher taps were sent because MIUI Home was not foreground. No screenshot-based correctness check, photo decode workload, memory-retention run or trace was part of this batch. Raw per-iteration JSON and the run manifest are retained locally under ignored `captures/m1/device-provider-runs/20261130-131227/` and are not committed.
+
+M1.3/M1.4 remain open, as do real image decode, launcher-visible correctness/latency, wake/process-state tests, memory cooldown/retention and all M1.5 battery trials.
 
 ## Next safe execution step
 
