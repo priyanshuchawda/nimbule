@@ -15,11 +15,11 @@ import app.nimbule.ui.Bus165Activity
 
 object BusLineFastPush {
     fun show(context: Context, place: BusPlace) {
-        M1Trace.section("BusLineFastPush.show") {
+        M1Trace.asyncSection("BusLineFastPush.show") {
         val app = context.applicationContext
         val mgr = AppWidgetManager.getInstance(app)
         val ids = mgr.getAppWidgetIds(ComponentName(app, BusLineReceiver::class.java))
-        if (ids.isEmpty()) return@section
+        if (ids.isEmpty()) return@asyncSection
         val density = app.resources.displayMetrics.density
         val opts = mgr.getAppWidgetOptions(ids[0])
         val w = ((opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH).takeIf { it > 0 }

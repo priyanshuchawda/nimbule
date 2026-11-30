@@ -77,6 +77,33 @@ object M1Trace {
         if (span != null) Trace.endAsyncSection(span.name, span.cookie)
     }
 
+    fun <T> relatedAsync(name: String, parent: Span?, block: () -> T): T {
+        if (!active() || parent == null) return block()
+        val safeName = "NimbuleM1.$name"
+        Trace.beginAsyncSection(safeName, parent.cookie)
+        try {
+            return block()
+        } finally {
+            Trace.endAsyncSection(safeName, parent.cookie)
+        }
+    }
+
+    fun <T> asyncSection(name: String, block: () -> T): T {
+        val span = beginAsync(name)
+        try {
+            return block()
+        } finally {
+            endAsync(span)
+        }
+    }
+
+    fun markRelated(name: String, parent: Span?) {
+        if (parent == null || !active()) return
+        val safeName = "NimbuleM1.$name"
+        Trace.beginAsyncSection(safeName, parent.cookie)
+        Trace.endAsyncSection(safeName, parent.cookie)
+    }
+
     fun syntheticPhoto(sizePx: Int, sequence: Int): Bitmap {
         val size = sizePx.coerceIn(96, 1024)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

@@ -84,6 +84,18 @@ Not yet measured with controlled, accepted evidence:
 
 The 100-render Bus memory diagnostic performs renderer-only bitmap allocation and recycling; it is useful as a harness smoke test but cannot substitute for actual widget-update retention, process-absent comparison, or a controlled cooldown protocol.
 
+## 2026-11-30 harness follow-up (source verified; device run pending)
+
+After commit `09d1c55`, the local harness was tightened before collecting another device sample:
+
+- The launcher interaction runner now rechecks launcher focus and the exact `app.nimbule.m0bench` control before every tap, derives the tap center from the current accessibility bounds, checks the target again after the tap, and captures per-interaction before/after screenshots. It records hierarchy-validation time separately from the ADB input round trip. Screenshot hashes are retained as evidence of screen change only; they do not certify expected widget content or visible-update latency.
+- Polaroid operation, publication and terminal-outcome trace slices share a cookie. The analyzer uses that cookie for one-to-one publication correlation and rejects missing/duplicate outcomes, duplicate publications and unmatched markers. Its tests include overlapping operations.
+- Polaroid now reports terminal outcomes for successful publication, coalescing, superseding, rejection, absent widgets, empty gallery, query/decode/render/publication failures. Receiver completion remains exactly once regardless of outcome.
+- Bus fast publication uses an asynchronous trace slice, avoiding a synchronous same-thread slice around a potentially cross-thread caller.
+- M0Bench has direct isolated-provider update and actual Bus widget-publication memory workloads. Those actions have not yet been run on the phone.
+
+Local checks on 2026-11-30: 10 Python analyzer tests and 7 PowerShell launcher-guard checks passed; the tap script parsed successfully; `:app:assembleM0Bench :app:testDebugUnitTest --offline --no-configuration-cache` and `:app:lint --offline --no-configuration-cache` passed. Lint reported 0 errors and 50 warnings. The updated M0Bench APK was installed in place only after its signing certificate matched the installed package. The installed APK SHA-256 is `AE55FE8CF8382828951B8D8854E732EBFA5B7491DD232E38D0602EB8D6C42FC7` and matches the local artifact. The five daily debug widgets and all 11 M0Bench widgets remained registered; the daily debug APK SHA-256 remained `8EE5335FABBB9A53FE64E1040E75802EB48DFAA9C89D2DA9A64CBD06EEFCFCFD`. No new device workload was captured in this follow-up. MIUI Home was not foreground during the check, so no launcher input was sent. M1.3/M1.4 remain open, as do real image decode, per-provider device runs, visible-result verification, memory cooldown and all M1.5 battery trials.
+
 ## Next safe execution step
 
 When the phone is left on the MIUI launcher with the benchmark widget visible, first run a read-only focus and hierarchy preflight. Then execute the guarded Bus and synthetic Polaroid workloads one at a time, checking screenshots and provider counts before/after. Keep the daily app untouched, and stop immediately if the launcher loses focus or the expected benchmark resource ID is absent. Keep raw traces/screenshots in ignored `captures/m1/`; commit only redacted summaries.

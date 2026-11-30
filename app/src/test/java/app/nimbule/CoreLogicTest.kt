@@ -1019,4 +1019,18 @@ class PolaroidRequestPolicyTest {
         completion.finish()
         assertThat(calls).isEqualTo(1)
     }
+
+    @Test
+    fun completionReportsOneTerminalOutcomeExactlyOnce() {
+        var completionCalls = 0
+        val outcomes = mutableListOf<PolaroidFastPush.Outcome>()
+        val completion = PolaroidFastPush.Completion(
+            { completionCalls++ },
+            { outcomes += it },
+        )
+        completion.finish(PolaroidFastPush.Outcome.SUPERSEDED)
+        completion.finish(PolaroidFastPush.Outcome.PUBLISHED_SUCCESSFULLY)
+        assertThat(completionCalls).isEqualTo(1)
+        assertThat(outcomes).containsExactly(PolaroidFastPush.Outcome.SUPERSEDED)
+    }
 }

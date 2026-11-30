@@ -20,3 +20,13 @@ Assert-GuardResult 'benchmark Bus target inside bounds' $busNode $bus 419 1692 $
 Assert-GuardResult 'reject unrelated M0Bench widget' $wrongWidget $polaroid 698 1355 $false
 Assert-GuardResult 'reject daily app with matching coordinates' $dailyApp $polaroid 698 1355 $false
 Assert-GuardResult 'reject target outside widget bounds' $polaroidNode $polaroid 800 1355 $false
+$dynamicNode = Get-M1TargetWidgetNode -Hierarchy ([xml]$polaroidNode) -ResourceId $polaroid
+if ($null -eq $dynamicNode -or $dynamicNode.CenterX -ne 540 -or $dynamicNode.CenterY -ne 1178) {
+    throw 'Dynamic target center was not derived from current accessibility bounds.'
+}
+Write-Output 'PASS derive tap center from current target bounds'
+$changedPage = '<hierarchy><node package="app.nimbule.m0bench" resource-id="app.nimbule.m0bench:id/glance_view_id_006" bounds="[329,949][751,1408]" /></hierarchy>'
+if ($null -ne (Get-M1TargetWidgetNode -Hierarchy ([xml]$changedPage) -ResourceId $polaroid)) {
+    throw 'Changed launcher page unexpectedly resolved the Polaroid target.'
+}
+Write-Output 'PASS stop when launcher page changes and target disappears'

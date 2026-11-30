@@ -20,6 +20,7 @@ def summarize_operations(
     operation_name: str,
     expected_count: int | None = None,
     publish_name: str | None = None,
+    outcome_prefix: str | None = None,
 ) -> dict[str, Any]:
     all_rows = list(rows)
     operations = [row for row in all_rows if row.get("name") == operation_name]
@@ -30,6 +31,13 @@ def summarize_operations(
     missing_cookie = 0
     published = 0
     publish_missing = 0
+    duplicate_publications = 0
+    unmatched_publications = 0
+    outcomes: dict[str, list[str]] = {}
+    outcome_counts: dict[str, int] = {}
+    outcome_missing = 0
+    outcome_duplicates = 0
+    outcomePublicationMismatch = 0
     duplicate_cookie_operations = 0
 
     for operation in operations:
@@ -47,20 +55,48 @@ def summarize_operations(
             continue
         durations.append(duration)
 
-        if publish_name:
-            end = start + duration
-            has_publish = any(
-                (pub_start := _as_int(pub.get("ts"))) is not None
-                and (pub_duration := _as_int(pub.get("dur"))) is not None
-                and pub_duration >= 0
-                and pub_start >= start
-                and pub_start + pub_duration <= end
-                for pub in publications
-            )
-            if has_publish:
-                published += 1
-            else:
-                publish_missing += 1
+    if publish_name:
+        operation_cookies = {
+            str(row.get("cookie")) for row in operations if row.get("cookie") not in (None, "")
+        }
+        publication_counts: dict[str, int] = {}
+        for publication in publications:
+            cookie = publication.get("cookie")
+            if cookie in (None, ""):
+                unmatched_publications += 1
+                continue
+            key = str(cookie)
+            publication_counts[key] = publication_counts.get(key, 0) + 1
+        duplicate_publications = sum(count - 1 for count in publication_counts.values() if count > 1)
+        unmatched_publications += sum(
+            count for cookie, count in publication_counts.items() if cookie not in operation_cookies
+        )
+        published = sum(1 for cookie in operation_cookies if publication_counts.get(cookie, 0) == 1)
+        publish_missing = sum(1 for cookie in operation_cookies if publication_counts.get(cookie, 0) == 0)
+
+    if outcome_prefix:
+        for row in all_rows:
+            name = str(row.get("name", ""))
+            if not name.startswith(outcome_prefix):
+                continue
+            cookie = row.get("cookie")
+            if cookie in (None, ""):
+                outcome_missing += 1
+                continue
+            outcome = name[len(outcome_prefix):]
+            outcomes.setdefault(str(cookie), []).append(outcome)
+            outcome_counts[outcome] = outcome_counts.get(outcome, 0) + 1
+        for cookie in cookie_counts:
+            count = len(outcomes.get(cookie, []))
+            if count == 0:
+                outcome_missing += 1
+            elif count > 1:
+                outcome_duplicates += count - 1
+            if count == 1 and publish_name:
+                has_publication = publication_counts.get(cookie, 0) == 1
+                is_published = outcomes[cookie][0] == "PUBLISHED_SUCCESSFULLY"
+                if has_publication != is_published:
+                    outcomePublicationMismatch += 1
 
     duplicate_cookie_operations = sum(count - 1 for count in cookie_counts.values() if count > 1)
     sorted_durations = sorted(durations)
@@ -77,12 +113,24 @@ def summarize_operations(
         "publishMarkerName": publish_name,
         "publishedCount": published if publish_name else None,
         "publishMarkerMissingCount": publish_missing if publish_name else None,
+        "duplicatePublicationCount": duplicate_publications if publish_name else None,
+        "unmatchedPublicationCount": unmatched_publications if publish_name else None,
+        "outcomePrefix": outcome_prefix,
+        "outcomeCounts": outcome_counts if outcome_prefix else None,
+        "missingOutcomeCount": outcome_missing if outcome_prefix else None,
+        "duplicateOutcomeCount": outcome_duplicates if outcome_prefix else None,
+        "outcomePublicationMismatchCount": outcomePublicationMismatch if outcome_prefix else None,
         "durationMs": _distribution(sorted_durations),
         "valid": (
             incomplete == 0
             and missing_cookie == 0
             and duplicate_cookie_operations == 0
-            and (publish_name is None or publish_missing == 0)
+            and (publish_name is None or (
+                duplicate_publications == 0
+                and unmatched_publications == 0
+                and (outcome_prefix is not None or publish_missing == 0)
+            ))
+            and (outcome_prefix is None or (outcome_missing == 0 and outcome_duplicates == 0 and outcomePublicationMismatch == 0))
             and (expected_count is None or len(operations) == expected_count)
         ),
     }
@@ -156,7 +204,8 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     rows, processor_stderr = _read_trace(args.trace_processor, args.trace)
-    operation = summarize_operations(rows, args.operation, args.expected, args.publish_marker)
+    outcome_prefix = "NimbuleM1.Polaroid.outcome." if args.operation == "NimbuleM1.Polaroid.operation" else None
+    operation = summarize_operations(rows, args.operation, args.expected, args.publish_marker, outcome_prefix)
     output = {
         "schema": "nimbule-m1-trace-report/v1",
         "trace": args.trace.name,

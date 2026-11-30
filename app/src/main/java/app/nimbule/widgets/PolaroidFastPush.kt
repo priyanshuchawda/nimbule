@@ -21,6 +21,10 @@ import java.lang.ref.WeakReference
 
 /** Single active render and at most one coalesced pending request. */
 object PolaroidFastPush {
+    enum class Outcome {
+        PUBLISHED_SUCCESSFULLY, COALESCED, SUPERSEDED, REJECTED, NO_WIDGET_INSTANCES,
+        EMPTY_GALLERY, QUERY_FAILURE, DECODE_FAILURE, RENDER_FAILURE, PUBLICATION_FAILURE,
+    }
     private val syntheticSequence = AtomicInteger()
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "nimbule-polaroid").apply { isDaemon = true }
@@ -38,10 +42,13 @@ object PolaroidFastPush {
 
     internal class Completion(
         private val callback: (() -> Unit)?,
+        private val outcomeCallback: ((Outcome) -> Unit)?,
         private val operationSpan: M1Trace.Span?,
         private val queueSpan: M1Trace.Span?,
     ) {
-        constructor(callback: () -> Unit) : this(callback, null, null)
+        constructor(callback: () -> Unit) : this(callback, null, null, null)
+        constructor(callback: () -> Unit, outcomeCallback: (Outcome) -> Unit) :
+            this(callback, outcomeCallback, null, null)
 
         private val completed = AtomicBoolean(false)
         private val queueFinished = AtomicBoolean(false)
@@ -50,23 +57,34 @@ object PolaroidFastPush {
             if (queueFinished.compareAndSet(false, true)) M1Trace.endAsync(queueSpan)
         }
 
-        fun finish() {
+        fun <T> publication(block: () -> T): T =
+            M1Trace.relatedAsync("Polaroid.remoteViewsPublish", operationSpan, block)
+
+        fun finish(outcome: Outcome = Outcome.REJECTED) {
             if (completed.compareAndSet(false, true)) {
                 queueStarted()
+                M1Trace.markRelated("Polaroid.outcome.${outcome.name}", operationSpan)
                 M1Trace.endAsync(operationSpan)
                 runCatching { callback?.invoke() }
                     .onFailure { android.util.Log.e("NimbulePolaroid", "Receiver completion failed", it) }
+                runCatching { outcomeCallback?.invoke(outcome) }
+                    .onFailure { android.util.Log.e("NimbulePolaroid", "Outcome callback failed", it) }
             }
         }
     }
 
-    fun show(context: Context, shuffle: Boolean = false, onComplete: (() -> Unit)? = null) {
+    fun show(
+        context: Context,
+        shuffle: Boolean = false,
+        onComplete: (() -> Unit)? = null,
+        onOutcome: ((Outcome) -> Unit)? = null,
+    ) {
         val operationSpan = M1Trace.beginAsync("Polaroid.operation")
         val queueSpan = M1Trace.beginAsync("Polaroid.queueWait")
         val request = Request(
             WeakReference(context.applicationContext),
             shuffle,
-            Completion(onComplete, operationSpan, queueSpan),
+            Completion(onComplete, onOutcome, operationSpan, queueSpan),
         )
         var superseded: Request? = null
         var rejected: Request? = null
@@ -95,8 +113,8 @@ object PolaroidFastPush {
                 }
             }
         }
-        superseded?.complete?.finish()
-        rejected?.complete?.finish()
+        superseded?.complete?.finish(Outcome.SUPERSEDED)
+        rejected?.complete?.finish(Outcome.REJECTED)
     }
 
     internal fun shouldReplacePending(queuedIsShuffle: Boolean?, incomingIsShuffle: Boolean): Boolean =
@@ -114,31 +132,36 @@ object PolaroidFastPush {
 
             try {
                 request.complete.queueStarted()
-                renderAndPublish(request)
+                request.complete.finish(renderAndPublish(request))
             } catch (error: Exception) {
                 android.util.Log.e("NimbulePolaroid", "Photo render failed", error)
+                request.complete.finish(Outcome.RENDER_FAILURE)
             } finally {
-                request.complete.finish()
                 synchronized(lock) { active = null }
             }
         }
     }
 
-    private fun renderAndPublish(request: Request) {
-        val app = request.context.get()?.applicationContext ?: return
+    private fun renderAndPublish(request: Request): Outcome {
+        val app = request.context.get()?.applicationContext ?: return Outcome.REJECTED
         val manager = AppWidgetManager.getInstance(app)
         val ids = manager.getAppWidgetIds(ComponentName(app, PolaroidReceiver::class.java))
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) return Outcome.NO_WIDGET_INSTANCES
 
         // Benchmark fixture mode never queries MediaStore, even when the user has
         // granted access. This keeps M0Bench deterministic and avoids personal media.
         val syntheticFixture = M1Trace.usesSyntheticPhotoFixture(app)
-        val pool = if (syntheticFixture) {
-            LatestPhotoReader.PhotoQuery(emptyList(), succeeded = true)
-        } else {
-            M1Trace.section("Polaroid.mediaQuery") { LatestPhotoReader.queryRecent(app) }
+        val pool = try {
+            if (syntheticFixture) {
+                LatestPhotoReader.PhotoQuery(emptyList(), succeeded = true)
+            } else {
+                M1Trace.section("Polaroid.mediaQuery") { LatestPhotoReader.queryRecent(app) }
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("NimbulePolaroid", "Photo query failed", error)
+            return Outcome.QUERY_FAILURE
         }
-        if (!pool.succeeded) return
+        if (!pool.succeeded) return Outcome.QUERY_FAILURE
         val currentId = LatestPhotoReader.lastDisplayedId(app)
         val alternatives = if (request.shuffle) pool.photos.filterNot { it.first.id == currentId } else pool.photos
         val selected = when {
@@ -156,6 +179,7 @@ object PolaroidFastPush {
         val sizePx = (minSide * density).toInt().coerceIn(280, 640)
         var photo: android.graphics.Bitmap? = null
         var displayed: Pair<LatestPhoto, Uri>? = null
+        if (selected == null && !syntheticFixture) return Outcome.EMPTY_GALLERY
         val candidates = selected?.let { first ->
             listOf(first) + pool.photos.filterNot {
                 it.first.id == first.first.id || (request.shuffle && it.first.id == currentId)
@@ -172,7 +196,7 @@ object PolaroidFastPush {
         }
         if (candidates.isNotEmpty() && photo == null) {
             android.util.Log.w("NimbulePolaroid", "No thumbnail decoded; preserving current widget image")
-            return
+            return Outcome.DECODE_FAILURE
         }
         if (candidates.isEmpty() && syntheticFixture) {
             photo = M1Trace.syntheticPhoto(sizePx, syntheticSequence.getAndIncrement())
@@ -181,12 +205,15 @@ object PolaroidFastPush {
         val stamp = displayed?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()
         val bitmap = try {
             M1Trace.section("Polaroid.renderer") { PolaroidRenderer.render(app, photo, stamp, sizePx) }
+        } catch (error: Exception) {
+            android.util.Log.e("NimbulePolaroid", "Photo renderer failed", error)
+            return Outcome.RENDER_FAILURE
         } finally {
             photo?.takeIf { !it.isRecycled }?.recycle()
         }
         try {
             synchronized(lock) {
-                if (!request.shuffle && pending?.shuffle == true) return
+                if (!request.shuffle && pending?.shuffle == true) return Outcome.COALESCED
                 val views = RemoteViews(app.packageName, R.layout.polaroid_fast).apply {
                     setImageViewBitmap(R.id.polaroid_face, bitmap)
                     val whiteHeight = sizePx * 0.23f
@@ -212,9 +239,15 @@ object PolaroidFastPush {
                         ),
                     )
                 }
-                M1Trace.section("Polaroid.remoteViewsPublish") { manager.updateAppWidget(ids, views) }
+                request.complete.publication {
+                    manager.updateAppWidget(ids, views)
+                }
                 LatestPhotoReader.rememberDisplayed(app, displayed?.first)
             }
+            return Outcome.PUBLISHED_SUCCESSFULLY
+        } catch (error: Exception) {
+            android.util.Log.e("NimbulePolaroid", "Widget publication failed", error)
+            return Outcome.PUBLICATION_FAILURE
         } finally {
             bitmap.recycle()
         }

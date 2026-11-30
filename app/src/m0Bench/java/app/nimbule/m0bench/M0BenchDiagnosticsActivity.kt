@@ -63,7 +63,12 @@ class M0BenchDiagnosticsActivity : Activity() {
             ACTION_MEMORY -> runMemory(intent.getIntExtra(EXTRA_ITERATIONS, 100).coerceIn(1, 500))
             ACTION_MUSIC_SYNTHETIC -> runSyntheticMusic(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
             ACTION_UPDATE_ALL -> runProviderUpdates(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
-            else -> finishWith("unknown action; use one of: fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all")
+            ACTION_UPDATE_PROVIDER -> runIsolatedProviderUpdates(
+                intent.getStringExtra(EXTRA_PROVIDER).orEmpty(),
+                intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100),
+            )
+            ACTION_WIDGET_MEMORY -> runWidgetUpdateMemory(intent.getIntExtra(EXTRA_ITERATIONS, 100).coerceIn(1, 100))
+            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory")
         }
     }
 
@@ -94,6 +99,7 @@ class M0BenchDiagnosticsActivity : Activity() {
     private fun runPolaroidShuffle(iterations: Int) {
         M1Trace.enableSyntheticPhotoFixture(this, true)
         val samples = ArrayList<Long>(iterations)
+        val outcomes = JSONArray()
         fun next() {
             if (samples.size == iterations) {
                 M1Trace.enableSyntheticPhotoFixture(this, false)
@@ -101,14 +107,14 @@ class M0BenchDiagnosticsActivity : Activity() {
                     "polaroid-synthetic-shuffle-direct",
                     samples,
                     "Direct app-call elapsed realtime through renderer and RemoteViews update request callback; not launcher-tap or visible-update latency.",
-                ))
+                ).put("terminalOutcomes", outcomes))
                 return
             }
             val startNs = SystemClock.elapsedRealtimeNanos()
-            PolaroidFastPush.show(this, shuffle = true) {
+            PolaroidFastPush.show(this, shuffle = true, onComplete = {
                 samples += SystemClock.elapsedRealtimeNanos() - startNs
                 mainHandler.post(::next)
-            }
+            }, onOutcome = { outcomes.put(it.name) })
         }
         next()
     }
@@ -154,6 +160,80 @@ class M0BenchDiagnosticsActivity : Activity() {
             .put("iterations", iterations)
             .put("checkpoints", checkpoints)
             .put("note", "Explicit-GC snapshot is a diagnostic endpoint; compare it separately from natural idle behavior."))
+    }
+
+    private fun runWidgetUpdateMemory(iterations: Int) {
+        ioScope.launch {
+            val checkpoints = JSONArray()
+            val checkpointsAt = setOf(10, 25, 50, 100).filter { it <= iterations }.toSet() + iterations
+            val place = BusPlaceStore.get(this@M0BenchDiagnosticsActivity)
+            for (i in 1..iterations) {
+                M1Trace.asyncSection("Memory.actualBusWidgetUpdate") {
+                    BusLineFastPush.show(this@M0BenchDiagnosticsActivity, place)
+                }
+                if (i in checkpointsAt) checkpoints.put(memorySnapshot(i))
+            }
+            mainHandler.post {
+                finishWith(JSONObject()
+                    .put("scenario", "actual-m0bench-bus-widget-publication-memory")
+                    .put("iterations", iterations)
+                    .put("checkpoints", checkpoints)
+                    .put("note", "Updates the isolated M0Bench Bus widget. App heap/PSS snapshots are not launcher memory attribution; compare MIUI Home separately with external dumpsys meminfo."))
+            }
+        }
+    }
+
+    private fun runIsolatedProviderUpdates(provider: String, iterations: Int) {
+        if (provider !in PROVIDERS) {
+            finishWith("invalid provider '$provider'; allowed: ${PROVIDERS.joinToString()}")
+            return
+        }
+        if (provider == "polaroid") M1Trace.enableSyntheticPhotoFixture(this, true)
+        ioScope.launch {
+            val samples = JSONArray()
+            repeat(iterations) { index ->
+                val started = SystemClock.elapsedRealtimeNanos()
+                when (provider) {
+                    "clock" -> ScallopClockFastPush.show(this@M0BenchDiagnosticsActivity)
+                    "bus" -> BusLineFastPush.show(this@M0BenchDiagnosticsActivity, BusPlaceStore.get(this@M0BenchDiagnosticsActivity))
+                    "polaroid" -> {
+                        val done = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
+                        PolaroidFastPush.show(
+                            this@M0BenchDiagnosticsActivity,
+                            shuffle = false,
+                            onOutcome = { done.complete(it) },
+                        )
+                        val terminalOutcome = done.await()
+                        if (terminalOutcome != PolaroidFastPush.Outcome.PUBLISHED_SUCCESSFULLY) {
+                            throw IllegalStateException("Polaroid provider update ended as $terminalOutcome")
+                        }
+                    }
+                    else -> updateGlanceProvider(provider)
+                }
+                samples.put(JSONObject().put("iteration", index + 1).put("elapsedNs", SystemClock.elapsedRealtimeNanos() - started))
+            }
+            mainHandler.post {
+                if (provider == "polaroid") M1Trace.enableSyntheticPhotoFixture(this@M0BenchDiagnosticsActivity, false)
+                finishWith(JSONObject()
+                    .put("scenario", "isolated-provider-update-direct")
+                    .put("provider", provider)
+                    .put("iterations", iterations)
+                    .put("samples", samples)
+                    .put("note", "Direct provider update request elapsed time, not confirmed visible launcher latency. Music Rich updateAll targets both installed M0Bench instances."))
+            }
+        }
+    }
+
+    private suspend fun updateGlanceProvider(provider: String) {
+        when (provider) {
+            "capsule" -> M1Trace.asyncSpan("Glance.update.Capsule") { GlanceCapsuleWidget().updateAll(this) }
+            "music-card" -> M1Trace.asyncSpan("Glance.update.MusicCard") { MusicCardWidget().updateAll(this) }
+            "music-hero" -> M1Trace.asyncSpan("Glance.update.MusicHero") { MusicHeroWidget().updateAll(this) }
+            "music-poster" -> M1Trace.asyncSpan("Glance.update.MusicPoster") { MusicPosterWidget().updateAll(this) }
+            "music-rich" -> M1Trace.asyncSpan("Glance.update.MusicRich") { MusicRichWidget().updateAll(this) }
+            "now" -> M1Trace.asyncSpan("Glance.update.Now") { NowWidget().updateAll(this) }
+            "weather" -> M1Trace.asyncSpan("Glance.update.Weather") { WeatherBubbleWidget().updateAll(this) }
+        }
     }
 
     private fun runSyntheticMusic(iterations: Int) {
@@ -270,5 +350,9 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val ACTION_MEMORY = "memory"
         const val ACTION_MUSIC_SYNTHETIC = "music-synthetic"
         const val ACTION_UPDATE_ALL = "update-all"
+        const val ACTION_UPDATE_PROVIDER = "update-provider"
+        const val ACTION_WIDGET_MEMORY = "widget-memory"
+        const val EXTRA_PROVIDER = "m1.provider"
+        val PROVIDERS = setOf("clock", "bus", "polaroid", "capsule", "music-card", "music-hero", "music-poster", "music-rich", "now", "weather")
     }
 }
