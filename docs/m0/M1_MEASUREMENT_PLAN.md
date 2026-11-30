@@ -92,6 +92,8 @@ Use the same device and test package/layout for the baseline and each later chan
 
 These repetitions are an initial protocol, not evidence that a workload has run. If UI automation cannot reliably address launcher widgets, use scripted manual interactions and mark timing precision accordingly.
 
+> **Authoritative current status:** see [M1 consolidated baseline and M2 plan](M1_BASELINE_AND_M2_PLAN.md), evidence cut 2026-11-30. Older phase notes below are historical snapshots and are superseded where they report previous tap, memory, or photo-decode status.
+
 ## M1.1–M1.6 capture method
 
 1. **Identity/build:**
