@@ -424,6 +424,7 @@ class M0BenchDiagnosticsActivity : Activity() {
     private fun runMediaStoreShuffle(iterations: Int) {
         M1Trace.enableSyntheticPhotoFixture(this, false)
         M1Trace.enableEmptyPhotoFixture(this, false)
+        M1Trace.enableMediaStorePhotoFixture(this, true)
         ioScope.launch {
             val rows = ArrayList<JSONObject>(iterations)
             try {
@@ -456,10 +457,12 @@ class M0BenchDiagnosticsActivity : Activity() {
                         .put("iterations", iterations)
                         .put("results", JSONArray(rows))
                         .put("personalMediaAccessed", false)
-                        .put("note", "Requires OS-level selected-photo access restricted to the three NimbuleM23Synthetic fixtures. Every accepted result means app publication succeeded and its saved MediaStore identity changed; visible rendering still requires screenshot confirmation."))
+                        .put("note", "M0Bench temporarily constrains production queryRecent to the NimbuleM23Synthetic filename prefix and dedicated fixture folder, regardless of whether Android grants full or selected-photo access. Every accepted result means app publication succeeded and its saved MediaStore identity changed; visible rendering still requires screenshot confirmation."))
                 }
             } catch (error: Exception) {
                 mainHandler.post { finishWith("Selected synthetic MediaStore shuffle failed: ${error.message}") }
+            } finally {
+                M1Trace.enableMediaStorePhotoFixture(this@M0BenchDiagnosticsActivity, false)
             }
         }
     }

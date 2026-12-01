@@ -15,6 +15,7 @@ import android.provider.MediaStore.MediaColumns
 import android.util.Size
 import android.util.Log
 import androidx.core.content.ContextCompat
+import app.nimbule.M1Trace
 
 object LatestPhotoReader {
     private const val PREFS = "nimbule_polaroid"
@@ -160,10 +161,21 @@ object LatestPhotoReader {
             MediaColumns.VOLUME_NAME,
         )
         val sort = "${MediaStore.Images.Media.DATE_TAKEN} DESC"
+        val fixtureOnly = M1Trace.usesMediaStorePhotoFixture(context)
+        val selection = if (fixtureOnly) {
+            "${MediaStore.Images.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Images.Media.RELATIVE_PATH} = ? AND ${MediaStore.Images.Media.IS_PENDING} = 0"
+        } else {
+            null
+        }
+        val selectionArgs = if (fixtureOnly) {
+            arrayOf("NimbuleM23Synthetic_%", "Pictures/NimbuleM23Fixtures/")
+        } else {
+            null
+        }
         val out = ArrayList<Pair<LatestPhoto, Uri>>(limit)
         try {
         recordMediaQuery()
-        val cursor = context.contentResolver.query(collection, projection, null, null, sort)
+        val cursor = context.contentResolver.query(collection, projection, selection, selectionArgs, sort)
             ?: return PhotoQuery(emptyList(), succeeded = false)
         cursor.use {
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)

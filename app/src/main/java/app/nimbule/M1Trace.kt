@@ -21,6 +21,9 @@ object M1Trace {
     private var syntheticPhotoFixtureEnabled = false
 
     @Volatile
+    private var mediaStorePhotoFixtureEnabled = false
+
+    @Volatile
     private var emptyPhotoFixtureEnabled = false
 
     fun initialize(context: Context) {
@@ -29,6 +32,7 @@ object M1Trace {
         syntheticPhotoFixtureEnabled = isolatedBenchProcess &&
             app.getSharedPreferences(FIXTURE_PREFS, Context.MODE_PRIVATE)
                 .getBoolean(FIXTURE_ENABLED, false)
+        mediaStorePhotoFixtureEnabled = false
         emptyPhotoFixtureEnabled = false
     }
 
@@ -49,6 +53,18 @@ object M1Trace {
     fun usesSyntheticPhotoFixture(context: Context): Boolean =
         isolatedBenchProcess && context.applicationContext.packageName == BENCH_PACKAGE &&
             syntheticPhotoFixtureEnabled
+
+    /** Restricts MediaStore-backed Polaroid selection to generated M2.3 test images in M0Bench. */
+    fun enableMediaStorePhotoFixture(context: Context, enabled: Boolean) {
+        check(context.applicationContext.packageName == BENCH_PACKAGE) {
+            "MediaStore photo fixtures are restricted to the isolated benchmark package"
+        }
+        mediaStorePhotoFixtureEnabled = enabled
+    }
+
+    fun usesMediaStorePhotoFixture(context: Context): Boolean =
+        isolatedBenchProcess && context.applicationContext.packageName == BENCH_PACKAGE &&
+            mediaStorePhotoFixtureEnabled
 
     fun enableEmptyPhotoFixture(context: Context, enabled: Boolean) {
         check(context.applicationContext.packageName == BENCH_PACKAGE) {
