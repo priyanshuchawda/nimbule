@@ -24,6 +24,7 @@ An in-flight `MusicPublisher.pushNow()` could observe a placed widget, then fini
 
 - `MusicTicker.schedule()` now rechecks current widget placement while holding the same lock used for receiver registration changes. It cancels instead of scheduling when the last widget is gone.
 - `MusicPublisher.pushNow()` checks placement before reading MediaSession/audio-device state or persisting music state. With no dedicated music widget, it skips that work and cancels any stale fallback.
+- A repository-wide Kotlin reference search found `MusicRepository` is only written by `MusicPublisher` and has no current `.latest()` consumer. Widget initialization uses the separate Glance state path in `writeStateFor()`, and optimistic media-control actions continue to persist and publish their snapshot. No observed Capsule/Now/settings consumer depends on the skipped no-widget `pushNow()` persistence path.
 - Provider `onDisabled()` callbacks run the Glance superclass lifecycle before reconciling registration.
 - Tests cover fallback eligibility for no track, non-interactive screen, no widget, and an active placed widget.
 
@@ -50,7 +51,9 @@ Result after the initial change: `BUILD SUCCESSFUL` in 5m37s; 125 unit tests pas
 
 After changing the fallback alarm to non-wakeup, the same command completed successfully in 7m33s. All 127 unit tests passed with 0 failures, 0 errors, and 0 skipped; M0Bench lint completed with 0 errors and 56 warnings. The new policy test asserts `ELAPSED_REALTIME`.
 
-The candidate APK SHA-256 is `D02CA699235868C35B1725375551407B3153745A1865A4755F14E41EBE9E18E4`. Before installation, `apksigner` reported the same signer digest for the installed and candidate M0Bench APKs: `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`. `adb install -r` succeeded for `app.nimbule.m0bench`; package version remained `0.9.20-m0bench` / version code 52. The read-only widget-host snapshot still listed the 11 existing M0Bench instances, and `READ_MEDIA_IMAGES` remained `allow`. No daily-app APK was installed. The device disconnected before a post-install `dumpsys alarm` inspection, so actual scheduled alarm type was not device-verified.
+The candidate APK SHA-256 is `D02CA699235868C35B1725375551407B3153745A1865A4755F14E41EBE9E18E4`. Before installation, `apksigner` reported the same signer digest for the installed and candidate M0Bench APKs: `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`. `adb install -r` succeeded for `app.nimbule.m0bench`; package version remained `0.9.20-m0bench` / version code 52. The read-only widget-host snapshot still listed the 11 existing M0Bench instances, and `READ_MEDIA_IMAGES` remained `allow`. No daily-app APK was installed.
+
+After reconnecting USB ADB at 2026-12-01 17:31:37 IST, a filtered AlarmManager inspection showed the M0Bench `CLOCK_TICK` pending as `RTC` and no currently pending `MUSIC_TICK`. Alarm history contained prior `ELAPSED_WAKEUP` music entries, which are historical and do not establish the current APK's pending type or a present wakeup. Since no fallback was pending, this device snapshot cannot verify the new alarm type in AlarmManager. The phone was USB-powered; `settings global low_power` returned `0` in this charging snapshot. This does not alter the earlier unplugged Battery-Saver-on smoke result and is not a battery measurement. No permissions or settings were changed.
 
 ## Wireless battery-saver idle smoke — 2026-12-01
 
