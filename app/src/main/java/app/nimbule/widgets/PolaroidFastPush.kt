@@ -153,10 +153,10 @@ object PolaroidFastPush {
         val syntheticFixture = M1Trace.usesSyntheticPhotoFixture(app)
         val emptyGalleryFixture = M1Trace.usesEmptyPhotoFixture(app)
         val pool = try {
-            if (syntheticFixture || emptyGalleryFixture) {
-                LatestPhotoReader.PhotoQuery(emptyList(), succeeded = true)
-            } else {
+            if (request.shuffle && !syntheticFixture && !emptyGalleryFixture) {
                 M1Trace.section("Polaroid.mediaQuery") { LatestPhotoReader.queryRecent(app) }
+            } else {
+                LatestPhotoReader.PhotoQuery(emptyList(), succeeded = true)
             }
         } catch (error: Exception) {
             android.util.Log.w("NimbulePolaroid", "Photo query failed", error)
@@ -164,11 +164,16 @@ object PolaroidFastPush {
         }
         if (!pool.succeeded) return Outcome.QUERY_FAILURE
         val currentId = LatestPhotoReader.lastDisplayedId(app)
-        val alternatives = if (request.shuffle) pool.photos.filterNot { it.first.id == currentId } else pool.photos
+        val restore = if (!request.shuffle && !syntheticFixture && !emptyGalleryFixture) {
+            M1Trace.section("Polaroid.restoreLookup") { LatestPhotoReader.currentForRestore(app) }
+        } else null
+        if (restore != null && !restore.succeeded) return Outcome.QUERY_FAILURE
+        val alternatives = if (request.shuffle) pool.photos.filterNot { it.first.id == currentId } else emptyList()
         val selected = when {
+            restore != null -> restore.photo
             pool.photos.isEmpty() -> null
             request.shuffle -> alternatives.ifEmpty { pool.photos }.random()
-            else -> pool.photos.firstOrNull { it.first.id == currentId } ?: pool.photos.first()
+            else -> null
         }
 
         val density = app.resources.displayMetrics.density
@@ -180,11 +185,12 @@ object PolaroidFastPush {
         val sizePx = (minSide * density).toInt().coerceIn(280, 640)
         var photo: android.graphics.Bitmap? = null
         var displayed: Pair<LatestPhoto, Uri>? = null
-        val emptyPlaceholder = selected == null && (!syntheticFixture || emptyGalleryFixture)
+        var emptyPlaceholder = selected == null && (!syntheticFixture || emptyGalleryFixture) &&
+            (restore?.galleryEmpty ?: pool.photos.isEmpty())
         val candidates = selected?.let { first ->
-            listOf(first) + pool.photos.filterNot {
-                it.first.id == first.first.id || (request.shuffle && it.first.id == currentId)
-            }.shuffled().take(2)
+            if (request.shuffle) listOf(first) + pool.photos.filterNot {
+                it.first.id == first.first.id || it.first.id == currentId
+            }.shuffled().take(2) else listOf(first)
         }.orEmpty()
         for (candidate in candidates) {
             photo = M1Trace.section("Polaroid.thumbnailDecode") {
@@ -195,7 +201,26 @@ object PolaroidFastPush {
                 break
             }
         }
-        if (candidates.isNotEmpty() && photo == null) {
+        if (!request.shuffle && selected != null && photo == null) {
+            val fallback = try {
+                M1Trace.section("Polaroid.mediaQueryFallback") { LatestPhotoReader.queryRecent(app) }
+            } catch (error: Exception) {
+                android.util.Log.w("NimbulePolaroid", "Photo fallback query failed", error)
+                return Outcome.QUERY_FAILURE
+            }
+            if (!fallback.succeeded) return Outcome.QUERY_FAILURE
+            if (fallback.photos.isEmpty()) emptyPlaceholder = true
+            for (candidate in fallback.photos.filterNot { it.first.id == selected.first.id }.shuffled().take(2)) {
+                photo = M1Trace.section("Polaroid.thumbnailDecode") {
+                    LatestPhotoReader.thumbnail(app, candidate.second, sizePx, candidate.first)
+                }
+                if (photo != null) {
+                    displayed = candidate
+                    break
+                }
+            }
+        }
+        if (candidates.isNotEmpty() && photo == null && !emptyPlaceholder) {
             android.util.Log.w("NimbulePolaroid", "No thumbnail decoded; preserving current widget image")
             return Outcome.DECODE_FAILURE
         }
@@ -215,6 +240,12 @@ object PolaroidFastPush {
         try {
             synchronized(lock) {
                 if (!request.shuffle && pending?.shuffle == true) return Outcome.COALESCED
+                val mediaPhoto = displayed
+                if (mediaPhoto != null &&
+                    !LatestPhotoReader.isPhotoStillAccessible(app, mediaPhoto.second, mediaPhoto.first)
+                ) {
+                    return Outcome.DECODE_FAILURE
+                }
                 val views = RemoteViews(app.packageName, R.layout.polaroid_fast).apply {
                     setImageViewBitmap(R.id.polaroid_face, bitmap)
                     val whiteHeight = sizePx * 0.23f

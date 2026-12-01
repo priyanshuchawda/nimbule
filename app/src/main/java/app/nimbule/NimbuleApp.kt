@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import app.nimbule.M1Trace
 import app.nimbule.data.WallpaperScheduleStore
+import app.nimbule.data.LatestPhotoReader
 import app.nimbule.ui.DayPart
 import app.nimbule.ui.WallpaperDayPartEngine
 import app.nimbule.widgets.ClockTicker
@@ -21,6 +22,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class NimbuleApp : Application() {
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Levels 10 and 15 are RUNNING_LOW/CRITICAL; 40+ are background trim levels.
+        // Avoid clearing the small cache for UI_HIDDEN (20) alone.
+        if (level == 10 || level == 15 || level >= 40) LatestPhotoReader.trimMemory()
+    }
+
     override fun onCreate() {
         super.onCreate()
         M1Trace.initialize(this)

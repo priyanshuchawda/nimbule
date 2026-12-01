@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat
 object LatestPhotoReader {
     private const val PREFS = "nimbule_polaroid"
     private const val KEY_ID = "photo_id"
+    private const val KEY_VOLUME = "photo_volume"
+    private const val KEY_POOL_TOKEN = "photo_pool_token"
     private const val POOL = 80
     private const val THUMBNAIL_CACHE_MAX_BYTES = 2 * 1024 * 1024
     private val thumbnailCache = object : LinkedHashMap<PhotoThumbnailCacheKey, Bitmap>(8, 0.75f, true) {}
@@ -38,20 +40,18 @@ object LatestPhotoReader {
     )
 
     data class PhotoQuery(val photos: List<Pair<LatestPhoto, Uri>>, val succeeded: Boolean)
+    data class CurrentPhotoQuery(val photo: Pair<LatestPhoto, Uri>?, val succeeded: Boolean, val galleryEmpty: Boolean)
 
-    fun hasPermission(context: Context): Boolean {
-        if (ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_MEDIA_IMAGES,
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            return true
-        }
-        return ContextCompat.checkSelfPermission(
+    fun accessLevel(context: Context): PhotoAccessLevel = classifyPhotoAccess(
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) ==
+            PackageManager.PERMISSION_GRANTED,
+        ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-        ) == PackageManager.PERMISSION_GRANTED
-    }
+        ) == PackageManager.PERMISSION_GRANTED,
+    )
+
+    fun hasPermission(context: Context): Boolean = accessLevel(context) != PhotoAccessLevel.DENIED
 
     fun permissionsToRequest(): Array<String> = arrayOf(
         Manifest.permission.READ_MEDIA_IMAGES,
@@ -59,11 +59,30 @@ object LatestPhotoReader {
     )
 
     fun current(context: Context): Pair<LatestPhoto, Uri>? {
+        return currentForRestore(context).photo
+    }
+
+    fun currentForRestore(context: Context): CurrentPhotoQuery {
         val id = lastId(context)
-        if (id > 0L) {
-            lookup(context, id)?.let { return it }
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val savedToken = prefs.getString(KEY_POOL_TOKEN, null)
+        val access = accessLevel(context)
+        val token = mediaStoreSnapshot(context)?.token
+        if (id > 0L && canReuseRecentPool(access, savedToken, token)) {
+            when (val result = lookup(context, id, prefs.getString(KEY_VOLUME, null), token)) {
+                is LookupResult.Found -> {
+                    if (token == mediaStoreSnapshot(context)?.token) {
+                        return CurrentPhotoQuery(result.photo, succeeded = true, galleryEmpty = false)
+                    }
+                }
+                LookupResult.ProviderFailure -> return CurrentPhotoQuery(null, succeeded = false, galleryEmpty = false)
+                LookupResult.Missing -> Unit
+            }
         }
-        return nextRandom(context)
+        val query = queryRecent(context)
+        if (!query.succeeded) return CurrentPhotoQuery(null, succeeded = false, galleryEmpty = false)
+        val selected = query.photos.firstOrNull { it.first.id == id } ?: query.photos.firstOrNull()
+        return CurrentPhotoQuery(selected, succeeded = true, galleryEmpty = query.photos.isEmpty())
     }
 
     /** Selects the next photo without advancing the displayed-photo marker until rendering succeeds. */
@@ -84,6 +103,8 @@ object LatestPhotoReader {
             clearThumbnailCache()
             return PhotoQuery(emptyList(), succeeded = true)
         }
+        val snapshotBefore = mediaStoreSnapshot(context)
+        val volumeVersions = snapshotBefore?.versions.orEmpty()
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
@@ -92,30 +113,38 @@ object LatestPhotoReader {
             MediaStore.Images.Media.RELATIVE_PATH,
             MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.GENERATION_MODIFIED,
+            MediaStore.MediaColumns.VOLUME_NAME,
         )
         val sort = "${MediaStore.Images.Media.DATE_TAKEN} DESC"
         val out = ArrayList<Pair<LatestPhoto, Uri>>(limit)
         try {
-        context.contentResolver.query(collection, projection, null, null, sort)?.use { cursor ->
+        val cursor = context.contentResolver.query(collection, projection, null, null, sort)
+            ?: return PhotoQuery(emptyList(), succeeded = false)
+        cursor.use {
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
             val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
             val pathCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.RELATIVE_PATH)
             val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
             val generationCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_MODIFIED)
+            val volumeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
             while (cursor.moveToNext() && out.size < limit) {
                 val path = cursor.getString(pathCol).orEmpty()
                 if (LatestPhotoCopy.isScreenshotPath(path)) continue
                 val id = cursor.getLong(idCol)
                 val taken = cursor.getLong(takenCol).takeIf { it > 0L }
                     ?: cursor.getLong(addedCol) * 1000L
-                val uri = ContentUris.withAppendedId(collection, id)
+                val volumeName = cursor.getString(volumeCol).orEmpty()
+                if (volumeName.isBlank()) continue
+                val uri = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(volumeName), id)
                 out.add(
                     LatestPhoto(
                         id = id,
                         takenEpochMs = taken,
                         generationModified = cursor.getLong(generationCol),
                         modifiedAtEpochSec = cursor.getLong(modifiedCol),
+                        volumeName = volumeName,
+                        mediaStoreVersion = volumeVersions[volumeName],
                     ) to uri,
                 )
             }
@@ -128,44 +157,135 @@ object LatestPhotoReader {
             Log.w("NimbulePolaroid", "Media provider photo query failed", error)
             return PhotoQuery(emptyList(), succeeded = false)
         }
-        return PhotoQuery(out, succeeded = true)
+        val snapshotAfter = mediaStoreSnapshot(context)
+        val stableToken = snapshotBefore?.token?.takeIf { it == snapshotAfter?.token }
+        if (stableToken != null) pruneThumbnailCache(out.associate { (photo, uri) -> uri.toString() to photo })
+        return PhotoQuery(out.map { (photo, uri) -> photo.copy(recentPoolToken = stableToken) to uri }, succeeded = true)
     }
 
-    private fun lookup(context: Context, id: Long): Pair<LatestPhoto, Uri>? {
-        if (!hasPermission(context)) return null
-        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val uri = ContentUris.withAppendedId(collection, id)
+    private sealed interface LookupResult {
+        data class Found(val photo: Pair<LatestPhoto, Uri>) : LookupResult
+        data object Missing : LookupResult
+        data object ProviderFailure : LookupResult
+    }
+
+    private fun lookup(context: Context, id: Long, volumeName: String?, poolToken: String?): LookupResult {
+        if (accessLevel(context) == PhotoAccessLevel.DENIED || volumeName.isNullOrBlank()) {
+            return LookupResult.Missing
+        }
+        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(volumeName), id)
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DATE_TAKEN,
             MediaStore.Images.Media.DATE_ADDED,
             MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.GENERATION_MODIFIED,
+            MediaStore.MediaColumns.VOLUME_NAME,
         )
         try {
             context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-                if (!cursor.moveToFirst()) return null
+                if (!cursor.moveToFirst()) return LookupResult.Missing
                 val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
                 val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
                 val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
                 val generationCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_MODIFIED)
+                val volumeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
+                val actualVolume = cursor.getString(volumeCol).orEmpty()
+                if (actualVolume != volumeName) return LookupResult.Missing
                 val taken = cursor.getLong(takenCol).takeIf { it > 0L }
                     ?: cursor.getLong(addedCol) * 1000L
-                return LatestPhoto(
+                val photo = LatestPhoto(
                     id = id,
                     takenEpochMs = taken,
                     generationModified = cursor.getLong(generationCol),
                     modifiedAtEpochSec = cursor.getLong(modifiedCol),
-                ) to uri
+                    volumeName = actualVolume,
+                    mediaStoreVersion = runCatching { MediaStore.getVersion(context, actualVolume) }.getOrNull(),
+                    recentPoolToken = poolToken,
+                )
+                return LookupResult.Found(photo to uri)
             }
         } catch (error: SecurityException) {
             Log.w("NimbulePolaroid", "Media access was revoked during photo lookup", error)
             clearThumbnailCache()
+            return LookupResult.ProviderFailure
         } catch (error: RuntimeException) {
             Log.w("NimbulePolaroid", "Media provider photo lookup failed", error)
+            return LookupResult.ProviderFailure
         }
-        return null
+        return LookupResult.Missing
     }
+
+    private data class MediaStoreSnapshot(val token: String, val versions: Map<String, String>)
+
+    private fun mediaStoreSnapshot(context: Context): MediaStoreSnapshot? = runCatching {
+        val volumes = MediaStore.getExternalVolumeNames(context).sorted()
+        val versions = LinkedHashMap<String, String>(volumes.size)
+        val values = volumes.map { volume ->
+            val version = MediaStore.getVersion(context, volume)
+            versions[volume] = version
+            Triple(volume, version, MediaStore.getGeneration(context, volume))
+        }
+        photoPoolSnapshotToken(values)?.let { MediaStoreSnapshot(it, versions) }
+    }.getOrNull()
+
+    private fun pruneThumbnailCache(allowedPhotos: Map<String, LatestPhoto>) {
+        synchronized(thumbnailCache) {
+            var removed = false
+            val iterator = thumbnailCache.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                val photo = allowedPhotos[entry.key.source]
+                if (photo == null || entry.key.photoId != photo.id ||
+                    entry.key.volumeName != photo.volumeName ||
+                    entry.key.mediaStoreVersion != photo.mediaStoreVersion ||
+                    entry.key.generationModified != photo.generationModified ||
+                    entry.key.modifiedAtEpochSec != photo.modifiedAtEpochSec
+                ) {
+                    thumbnailCacheBytes -= entry.value.allocationByteCount
+                    if (!entry.value.isRecycled) entry.value.recycle()
+                    iterator.remove()
+                    removed = true
+                }
+            }
+            if (removed) thumbnailCacheGeneration++
+        }
+    }
+
+    private fun mediaItemStillValid(context: Context, uri: Uri, photo: LatestPhoto): Boolean {
+        if (uri.authority != MediaStore.AUTHORITY) return true
+        if (accessLevel(context) == PhotoAccessLevel.DENIED) return false
+        return try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    MediaStore.MediaColumns.GENERATION_MODIFIED,
+                    MediaStore.MediaColumns.DATE_MODIFIED,
+                    MediaStore.MediaColumns.VOLUME_NAME,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return false
+                val generation = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_MODIFIED))
+                val modified = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED))
+                val volume = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME))
+                val version = runCatching { MediaStore.getVersion(context, volume) }.getOrNull()
+                volume == photo.volumeName && version == photo.mediaStoreVersion &&
+                    generation == photo.generationModified && modified == photo.modifiedAtEpochSec
+            } ?: false
+        } catch (error: SecurityException) {
+            clearThumbnailCache()
+            false
+        } catch (error: RuntimeException) {
+            Log.w("NimbulePolaroid", "Media item validation failed", error)
+            false
+        }
+    }
+
+    fun isPhotoStillAccessible(context: Context, uri: Uri, photo: LatestPhoto): Boolean =
+        mediaItemStillValid(context.applicationContext, uri, photo)
 
     fun viewIntent(context: Context, uri: Uri?): Intent {
         val target = uri ?: MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -216,8 +336,12 @@ object LatestPhotoReader {
             clearThumbnailCache()
             return null
         }
+        if (uri.authority == MediaStore.AUTHORITY && (photo == null || !mediaItemStillValid(app, uri, photo))) {
+            evictThumbnailSource(uri.toString())
+            return null
+        }
         val key = photo?.let { photoThumbnailCacheKey(uri.toString(), it, sizePx) }
-        val cacheGeneration = if (key == null) 0L else synchronized(thumbnailCache) {
+        val cacheGeneration = synchronized(thumbnailCache) {
             thumbnailCacheGeneration
         }
         if (key != null) {
@@ -228,6 +352,17 @@ object LatestPhotoReader {
                         cached.copy(cached.config ?: Bitmap.Config.ARGB_8888, false)
                     }.getOrNull()
                     if (copy != null) {
+                        val stillCurrent = synchronized(thumbnailCache) {
+                            cacheGeneration == thumbnailCacheGeneration
+                        }
+                        if (!stillCurrent || (uri.authority == MediaStore.AUTHORITY &&
+                                (accessLevel(app) == PhotoAccessLevel.DENIED ||
+                                    !mediaItemStillValid(app, uri, photo)))
+                        ) {
+                            copy.recycle()
+                            if (uri.authority == MediaStore.AUTHORITY) evictThumbnailSource(uri.toString())
+                            return null
+                        }
                         if (thumbnailCacheMetricsEnabled) thumbnailCacheHits++
                         return copy
                     }
@@ -249,9 +384,15 @@ object LatestPhotoReader {
             if (uri.authority == MediaStore.AUTHORITY) clearThumbnailCache()
             return null
         }
-        val cacheAllowed = uri.authority != MediaStore.AUTHORITY || hasPermission(app)
+        val cacheAllowed = uri.authority != MediaStore.AUTHORITY ||
+            (hasPermission(app) && photo != null && mediaItemStillValid(app, uri, photo))
         val generationIsCurrent = synchronized(thumbnailCache) {
             cacheGeneration == thumbnailCacheGeneration
+        }
+        if (uri.authority == MediaStore.AUTHORITY && (!cacheAllowed || !generationIsCurrent)) {
+            decoded.recycle()
+            evictThumbnailSource(uri.toString())
+            return null
         }
         if (key != null && cacheAllowed && generationIsCurrent) {
             retainThumbnail(key, decoded, cacheGeneration)
@@ -260,10 +401,12 @@ object LatestPhotoReader {
     }
 
     private fun retainThumbnail(key: PhotoThumbnailCacheKey, bitmap: Bitmap, cacheGeneration: Long) {
-        val bytes = bitmap.allocationByteCount
-        if (!shouldRetainPhotoThumbnail(bytes, THUMBNAIL_CACHE_MAX_BYTES)) return
         val copy = runCatching { bitmap.copy(bitmap.config ?: Bitmap.Config.ARGB_8888, false) }
             .getOrNull() ?: return
+        if (!shouldRetainPhotoThumbnail(copy.allocationByteCount, THUMBNAIL_CACHE_MAX_BYTES)) {
+            copy.recycle()
+            return
+        }
         synchronized(thumbnailCache) {
             if (cacheGeneration != thumbnailCacheGeneration) {
                 copy.recycle()
@@ -307,6 +450,23 @@ object LatestPhotoReader {
         }
     }
 
+    private fun evictThumbnailSource(source: String) {
+        synchronized(thumbnailCache) {
+            var removed = false
+            val iterator = thumbnailCache.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key.source == source) {
+                    thumbnailCacheBytes -= entry.value.allocationByteCount
+                    if (!entry.value.isRecycled) entry.value.recycle()
+                    iterator.remove()
+                    removed = true
+                }
+            }
+            if (removed) thumbnailCacheGeneration++
+        }
+    }
+
     /** Resets only benchmark counters; it does not change production cache invalidation. */
     fun resetThumbnailCacheStats() {
         synchronized(thumbnailCache) {
@@ -321,18 +481,20 @@ object LatestPhotoReader {
         thumbnailCacheMetricsEnabled = false
     }
 
+    fun trimMemory() = clearThumbnailCache()
+
     fun rememberDisplayed(context: Context, photo: LatestPhoto?) {
-        if (photo != null) saveId(context, photo.id)
+        if (photo != null) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(KEY_ID, photo.id)
+                .putString(KEY_VOLUME, photo.volumeName)
+                .putString(KEY_POOL_TOKEN, photo.recentPoolToken)
+                .apply()
+        }
     }
 
     private fun lastId(context: Context): Long =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getLong(KEY_ID, 0L)
 
-    private fun saveId(context: Context, id: Long) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putLong(KEY_ID, id)
-            .apply()
-    }
 }

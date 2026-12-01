@@ -811,7 +811,10 @@ class LatestPhotoCopyTest {
 
     @Test
     fun thumbnailCacheKeyIncludesSourceVersionAndTargetSize() {
-        val photo = app.nimbule.data.LatestPhoto(7L, 100L, generationModified = 3L, modifiedAtEpochSec = 20L)
+        val photo = app.nimbule.data.LatestPhoto(
+            7L, 100L, generationModified = 3L, modifiedAtEpochSec = 20L,
+            volumeName = "external_primary", mediaStoreVersion = "db-v1",
+        )
         val key = requireNotNull(app.nimbule.data.photoThumbnailCacheKey("content://media/7", photo, 512))
         assertThat(key).isEqualTo(
             app.nimbule.data.photoThumbnailCacheKey("content://media/7", photo, 512),
@@ -821,6 +824,20 @@ class LatestPhotoCopyTest {
             app.nimbule.data.photoThumbnailCacheKey(
                 "content://media/7",
                 photo.copy(generationModified = 4L),
+                512,
+            ),
+        ).isNotEqualTo(key)
+        assertThat(
+            app.nimbule.data.photoThumbnailCacheKey(
+                "content://media/7",
+                photo.copy(mediaStoreVersion = "db-v2"),
+                512,
+            ),
+        ).isNotEqualTo(key)
+        assertThat(
+            app.nimbule.data.photoThumbnailCacheKey(
+                "content://media/7",
+                photo.copy(volumeName = "1234-5678"),
                 512,
             ),
         ).isNotEqualTo(key)
@@ -841,6 +858,32 @@ class LatestPhotoCopyTest {
         assertThat(app.nimbule.data.shouldRetainPhotoThumbnail(100, 100)).isTrue()
         assertThat(app.nimbule.data.shouldRetainPhotoThumbnail(101, 100)).isFalse()
         assertThat(app.nimbule.data.shouldRetainPhotoThumbnail(0, 100)).isFalse()
+    }
+
+    @Test
+    fun recentPoolReuseRequiresFullAccessAndUnchangedSnapshot() {
+        assertThat(app.nimbule.data.canReuseRecentPool(app.nimbule.data.PhotoAccessLevel.FULL, "v1", "v1")).isTrue()
+        assertThat(app.nimbule.data.canReuseRecentPool(app.nimbule.data.PhotoAccessLevel.PARTIAL_OR_TRANSIENT, "v1", "v1")).isFalse()
+        assertThat(app.nimbule.data.canReuseRecentPool(app.nimbule.data.PhotoAccessLevel.FULL, "v1", "v2")).isFalse()
+        assertThat(app.nimbule.data.canReuseRecentPool(app.nimbule.data.PhotoAccessLevel.FULL, null, "v1")).isFalse()
+    }
+
+    @Test
+    fun partialSelectionPermissionIsTreatedConservatively() {
+        assertThat(app.nimbule.data.classifyPhotoAccess(false, false)).isEqualTo(app.nimbule.data.PhotoAccessLevel.DENIED)
+        assertThat(app.nimbule.data.classifyPhotoAccess(false, true)).isEqualTo(app.nimbule.data.PhotoAccessLevel.PARTIAL_OR_TRANSIENT)
+        assertThat(app.nimbule.data.classifyPhotoAccess(true, true)).isEqualTo(app.nimbule.data.PhotoAccessLevel.PARTIAL_OR_TRANSIENT)
+        assertThat(app.nimbule.data.classifyPhotoAccess(true, false)).isEqualTo(app.nimbule.data.PhotoAccessLevel.FULL)
+    }
+
+    @Test
+    fun mediaStoreSnapshotIsOrderIndependentAndIncludesVolumeVersionAndGeneration() {
+        val first = listOf(Triple("external_primary", "v1", 10L), Triple("ABCD-1234", "v2", 4L))
+        val token = app.nimbule.data.photoPoolSnapshotToken(first)
+        assertThat(token).isEqualTo(app.nimbule.data.photoPoolSnapshotToken(first.reversed()))
+        assertThat(token).isNotEqualTo(app.nimbule.data.photoPoolSnapshotToken(first.map {
+            if (it.first == "external_primary") it.copy(third = 11L) else it
+        }))
     }
 }
 

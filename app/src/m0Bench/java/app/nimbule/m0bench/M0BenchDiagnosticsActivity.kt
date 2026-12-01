@@ -216,6 +216,8 @@ class M0BenchDiagnosticsActivity : Activity() {
                         takenEpochMs = 1L,
                         generationModified = 1L,
                         modifiedAtEpochSec = 1L,
+                        volumeName = "m0bench-synthetic",
+                        mediaStoreVersion = "fixture-v1",
                     )
                     val samples = JSONArray()
                     val cacheDecodeSamples = JSONArray()
