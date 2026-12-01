@@ -26,6 +26,7 @@ object MusicTicker {
     private const val FALLBACK_DELAY_MS = 5 * 60_000L
     private const val FALLBACK_WINDOW_MS = 10 * 60_000L
     private const val REQ = 77
+    internal const val FALLBACK_ALARM_TYPE = AlarmManager.ELAPSED_REALTIME
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var screenWatch: BroadcastReceiver? = null
@@ -100,7 +101,7 @@ object MusicTicker {
                 return
             }
             am.setWindow(
-                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                FALLBACK_ALARM_TYPE,
                 SystemClock.elapsedRealtime() + FALLBACK_DELAY_MS,
                 FALLBACK_WINDOW_MS,
                 pi,

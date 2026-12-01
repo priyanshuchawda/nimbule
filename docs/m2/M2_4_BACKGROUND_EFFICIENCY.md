@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-This is the first narrowly scoped M2.4 source change on top of `a03a8a7`. It gates the dynamic music screen receiver on actual music-widget placement. It does not change the five-minute music fallback, clock scheduling, weather/calendar freshness, wallpaper alarms, or photo wake behavior.
+This report tracks M2.4 background-efficiency changes on top of `a03a8a7`. It gates the dynamic music screen receiver on actual music-widget placement and changes the music fallback to a non-wakeup alarm. Clock scheduling, weather/calendar freshness, wallpaper alarms, and photo wake behavior are unchanged.
 
 ## Change
 
@@ -11,6 +11,12 @@ This is the first narrowly scoped M2.4 source change on top of `a03a8a7`. It gat
 All four music provider lifecycle callbacks reconcile this registration on `onEnabled()` and `onDisabled()`. The application-start call remains safe: it registers only when a music widget exists. Screen-on refresh behavior remains unchanged when at least one music widget is placed.
 
 Pure policy tests cover no placed widgets, one placed widget, multiple widget types, and the conditions required to keep a fallback alarm. They do not replace launcher lifecycle verification.
+
+## Non-wakeup music fallback
+
+The five-minute music safety-net now uses `AlarmManager.ELAPSED_REALTIME` instead of `ELAPSED_REALTIME_WAKEUP`. The alarm can still run while the device is awake, but Android documents that if it expires while asleep it is delivered only after the device wakes; it does not wake the device itself. The existing dynamic screen-on callback also requests a fresh media snapshot when the process is alive. This intentionally trades a potentially delayed fallback during sleep for avoiding an alarm-induced wake. Music control taps and media callbacks remain event-driven and are unchanged. Battery impact and HyperOS delivery behavior have not yet been measured.
+
+The fallback alarm type is covered by a unit test. Device-side alarm inspection and a matched unplugged comparison remain future validation.
 
 ## Follow-up: last-widget removal race
 
@@ -42,6 +48,10 @@ Command:
 
 Result after the initial change: `BUILD SUCCESSFUL` in 5m37s; 125 unit tests passed with 0 failures, 0 errors, and 0 skipped. After the race fix: `BUILD SUCCESSFUL` in 7m44s; 126 unit tests passed with 0 failures, 0 errors, and 0 skipped. M0Bench lint completed with 0 errors and 56 warnings. `git diff --check` passed.
 
+After changing the fallback alarm to non-wakeup, the same command completed successfully in 7m33s. All 127 unit tests passed with 0 failures, 0 errors, and 0 skipped; M0Bench lint completed with 0 errors and 56 warnings. The new policy test asserts `ELAPSED_REALTIME`.
+
+The candidate APK SHA-256 is `D02CA699235868C35B1725375551407B3153745A1865A4755F14E41EBE9E18E4`. Before installation, `apksigner` reported the same signer digest for the installed and candidate M0Bench APKs: `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`. `adb install -r` succeeded for `app.nimbule.m0bench`; package version remained `0.9.20-m0bench` / version code 52. The read-only widget-host snapshot still listed the 11 existing M0Bench instances, and `READ_MEDIA_IMAGES` remained `allow`. No daily-app APK was installed. The device disconnected before a post-install `dumpsys alarm` inspection, so actual scheduled alarm type was not device-verified.
+
 ## Wireless battery-saver idle smoke — 2026-12-01
 
 The owner confirmed battery saver is normally enabled. It was left enabled as the test condition; saver-off behavior was not compared.
@@ -62,3 +72,7 @@ This completes only the short idle smoke. Matched two-hour screen-off trials and
 - Capture a matched unplugged trial over wireless ADB before claiming battery impact.
 - Audit clock Handler/alarm callback duplication, periodic WorkManager registration, and application-initialization refresh frequency before changing those behaviors.
 - Preserve the intentional user-enabled wallpaper `RTC_WAKEUP` schedule until a matched correctness and power comparison justifies a change.
+
+## Android API reference
+
+- [AlarmManager `ELAPSED_REALTIME`](https://developer.android.com/reference/android/app/AlarmManager#ELAPSED_REALTIME): elapsed-realtime alarm that does not wake the device; delivery is deferred until the next wake if it expires during sleep. Retrieved 2026-12-01.
