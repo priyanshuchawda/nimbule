@@ -2,6 +2,7 @@ package app.nimbule
 
 import android.app.Application
 import android.app.WallpaperManager
+import android.content.ComponentCallbacks2
 import android.os.Handler
 import android.os.Looper
 import app.nimbule.M1Trace
@@ -24,9 +25,9 @@ import kotlinx.coroutines.launch
 class NimbuleApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // Levels 10 and 15 are RUNNING_LOW/CRITICAL; 40+ are background trim levels.
-        // Avoid clearing the small cache for UI_HIDDEN (20) alone.
-        if (level == 10 || level == 15 || level >= 40) LatestPhotoReader.trimMemory()
+        // Android 14+ no longer sends the legacy running-low/critical levels.
+        // Retain the cache through UI_HIDDEN; clear it once the process enters the background LRU.
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) LatestPhotoReader.trimMemory()
     }
 
     override fun onCreate() {

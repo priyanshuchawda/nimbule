@@ -71,6 +71,19 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    override fun onResume() {
+        super.onResume()
+        // Selected-photo access can change in Settings without changing the permission grant bits.
+        app.nimbule.data.LatestPhotoReader.clearThumbnailCache()
+        ioScope.launch {
+            if (app.nimbule.data.LatestPhotoReader.storedPhotoAccess(this@MainActivity) ==
+                app.nimbule.data.LatestPhotoReader.StoredPhotoAccess.UNAVAILABLE
+            ) {
+                WidgetRefresh.request(this@MainActivity, WidgetRefreshReason.PHOTO_PERMISSION_CHANGED)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyWallpaperExtra(intent)

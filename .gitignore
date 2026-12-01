@@ -6,6 +6,7 @@
 /build/
 /app/build/
 /macrobenchmark/build/
+/mediafixture/build/
 /captures/
 .externalNativeBuild/
 .cxx/

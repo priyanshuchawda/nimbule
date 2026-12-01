@@ -13,6 +13,7 @@ import app.nimbule.R
 import app.nimbule.data.LatestPhoto
 import app.nimbule.data.LatestPhotoCopy
 import app.nimbule.data.LatestPhotoReader
+import app.nimbule.data.identity
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
@@ -163,12 +164,12 @@ object PolaroidFastPush {
             return Outcome.QUERY_FAILURE
         }
         if (!pool.succeeded) return Outcome.QUERY_FAILURE
-        val currentId = LatestPhotoReader.lastDisplayedId(app)
+        val currentIdentity = LatestPhotoReader.lastDisplayedIdentity(app)
         val restore = if (!request.shuffle && !syntheticFixture && !emptyGalleryFixture) {
             M1Trace.section("Polaroid.restoreLookup") { LatestPhotoReader.currentForRestore(app) }
         } else null
         if (restore != null && !restore.succeeded) return Outcome.QUERY_FAILURE
-        val alternatives = if (request.shuffle) pool.photos.filterNot { it.first.id == currentId } else emptyList()
+        val alternatives = if (request.shuffle) pool.photos.filterNot { it.first.identity() == currentIdentity } else emptyList()
         val selected = when {
             restore != null -> restore.photo
             pool.photos.isEmpty() -> null
@@ -189,7 +190,7 @@ object PolaroidFastPush {
             (restore?.galleryEmpty ?: pool.photos.isEmpty())
         val candidates = selected?.let { first ->
             if (request.shuffle) listOf(first) + pool.photos.filterNot {
-                it.first.id == first.first.id || it.first.id == currentId
+                it.first.identity() == first.first.identity() || it.first.identity() == currentIdentity
             }.shuffled().take(2) else listOf(first)
         }.orEmpty()
         for (candidate in candidates) {
@@ -210,7 +211,9 @@ object PolaroidFastPush {
             }
             if (!fallback.succeeded) return Outcome.QUERY_FAILURE
             if (fallback.photos.isEmpty()) emptyPlaceholder = true
-            for (candidate in fallback.photos.filterNot { it.first.id == selected.first.id }.shuffled().take(2)) {
+            for (candidate in fallback.photos.filterNot {
+                it.first.identity() == selected.first.identity()
+            }.shuffled().take(2)) {
                 photo = M1Trace.section("Polaroid.thumbnailDecode") {
                     LatestPhotoReader.thumbnail(app, candidate.second, sizePx, candidate.first)
                 }
@@ -274,7 +277,8 @@ object PolaroidFastPush {
                 request.complete.publication {
                     manager.updateAppWidget(ids, views)
                 }
-                LatestPhotoReader.rememberDisplayed(app, displayed?.first)
+                if (displayed != null) LatestPhotoReader.rememberDisplayed(app, displayed.first)
+                else if (emptyPlaceholder) LatestPhotoReader.clearDisplayed(app)
             }
             return if (emptyPlaceholder) Outcome.PUBLISHED_EMPTY_PLACEHOLDER else Outcome.PUBLISHED_SUCCESSFULLY
         } catch (error: Exception) {

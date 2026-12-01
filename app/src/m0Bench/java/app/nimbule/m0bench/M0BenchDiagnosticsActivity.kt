@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.ContentUris
+import android.provider.MediaStore
 import android.os.Bundle
 import android.os.Debug
 import android.os.Handler
@@ -88,8 +90,12 @@ class M0BenchDiagnosticsActivity : Activity() {
                 intent.getStringExtra(EXTRA_FIXTURE),
                 useThumbnailCache = true,
             )
+            ACTION_MEDIA_STORE_PHOTO -> runMediaStorePhotoValidation()
+            ACTION_MEDIA_STORE_SHUFFLE -> runMediaStoreShuffle(
+                intent.getIntExtra(EXTRA_ITERATIONS, 3).coerceIn(1, 10),
+            )
             ACTION_REFRESH_BURST -> runRefreshBurst(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
-            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check, photo-decode, photo-cache, refresh-burst")
+            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check, photo-decode, photo-cache, media-store-photo, media-store-shuffle, refresh-burst")
         }
     }
 
@@ -305,6 +311,155 @@ class M0BenchDiagnosticsActivity : Activity() {
             } catch (error: Exception) {
                 LatestPhotoReader.disableThumbnailCacheStats()
                 mainHandler.post { finishWith("synthetic photo decode failed: ${error.message}") }
+            }
+        }
+    }
+
+    /** Queries only the three named synthetic fixtures; it never enumerates personal gallery items. */
+    private fun runMediaStorePhotoValidation() {
+        ioScope.launch {
+            try {
+                LatestPhotoReader.clearThumbnailCache()
+                LatestPhotoReader.resetThumbnailCacheStats()
+                LatestPhotoReader.resetMediaQueryStats()
+                val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
+                val collection = MediaStore.Images.Media.getContentUri(volume)
+                val rows = ArrayList<Pair<LatestPhoto, android.net.Uri>>()
+                val queryStarted = SystemClock.elapsedRealtimeNanos()
+                val cursor = contentResolver.query(
+                    collection,
+                    arrayOf(
+                        MediaStore.Images.Media._ID,
+                        MediaStore.Images.Media.DATE_TAKEN,
+                        MediaStore.Images.Media.DATE_ADDED,
+                        MediaStore.MediaColumns.DATE_MODIFIED,
+                        MediaStore.MediaColumns.GENERATION_MODIFIED,
+                        MediaStore.MediaColumns.VOLUME_NAME,
+                    ),
+                    "${MediaStore.Images.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Images.Media.RELATIVE_PATH} = ? AND ${MediaStore.Images.Media.IS_PENDING} = 0",
+                    arrayOf("NimbuleM23Synthetic_%", "Pictures/NimbuleM23Fixtures/"),
+                    "${MediaStore.Images.Media.DATE_TAKEN} ASC",
+                ) ?: error("MediaStore returned a null cursor for the synthetic fixture selection")
+                cursor.use {
+                    val idIndex = it.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                    val takenIndex = it.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
+                    val addedIndex = it.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+                    val modifiedIndex = it.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+                    val generationIndex = it.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_MODIFIED)
+                    val volumeIndex = it.getColumnIndexOrThrow(MediaStore.MediaColumns.VOLUME_NAME)
+                    while (it.moveToNext()) {
+                        val id = it.getLong(idIndex)
+                        val actualVolume = it.getString(volumeIndex).orEmpty()
+                        check(actualVolume == volume) { "Fixture resolved from unexpected MediaStore volume" }
+                        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(actualVolume), id)
+                        rows += LatestPhoto(
+                            id = id,
+                            takenEpochMs = it.getLong(takenIndex).takeIf { taken -> taken > 0L }
+                                ?: it.getLong(addedIndex) * 1000L,
+                            generationModified = it.getLong(generationIndex),
+                            modifiedAtEpochSec = it.getLong(modifiedIndex),
+                            volumeName = actualVolume,
+                            mediaStoreVersion = MediaStore.getVersion(this@M0BenchDiagnosticsActivity, actualVolume),
+                        ) to uri
+                    }
+                }
+                val selectionElapsedNs = SystemClock.elapsedRealtimeNanos() - queryStarted
+                check(rows.isNotEmpty()) {
+                    "No synthetic fixtures are visible. Grant M0Bench access to the three NimbuleM23Synthetic images only."
+                }
+
+                val outputs = JSONArray()
+                rows.forEach { (photo, uri) ->
+                    LatestPhotoReader.clearThumbnailCache()
+                    val coldStarted = SystemClock.elapsedRealtimeNanos()
+                    val cold = requireNotNull(LatestPhotoReader.thumbnail(this@M0BenchDiagnosticsActivity, uri, 384, photo))
+                    val coldNs = SystemClock.elapsedRealtimeNanos() - coldStarted
+                    val width = cold.width
+                    val height = cold.height
+                    val bytes = cold.allocationByteCount
+                    cold.recycle()
+
+                    val warmStarted = SystemClock.elapsedRealtimeNanos()
+                    val warm = requireNotNull(LatestPhotoReader.thumbnail(this@M0BenchDiagnosticsActivity, uri, 384, photo))
+                    val warmNs = SystemClock.elapsedRealtimeNanos() - warmStarted
+                    warm.recycle()
+                    outputs.put(JSONObject()
+                        .put("photoId", photo.id)
+                        .put("volume", photo.volumeName)
+                        .put("coldElapsedNs", coldNs)
+                        .put("warmElapsedNs", warmNs)
+                        .put("thumbnailWidth", width)
+                        .put("thumbnailHeight", height)
+                        .put("callerBitmapBytes", bytes))
+                }
+                val cache = LatestPhotoReader.thumbnailCacheStats()
+                val queryStats = LatestPhotoReader.mediaQueryStats()
+                LatestPhotoReader.disableThumbnailCacheStats()
+                LatestPhotoReader.disableMediaQueryStats()
+                mainHandler.post {
+                    finishWith(JSONObject()
+                        .put("scenario", "real-mediastore-owned-synthetic-fixtures")
+                        .put("fixtureCount", rows.size)
+                        .put("fixtureSelectionElapsedNs", selectionElapsedNs)
+                        .put("validationQueryCount", queryStats.count)
+                        .put("fixtures", outputs)
+                        .put("cacheHits", cache.hits)
+                        .put("cacheMisses", cache.misses)
+                        .put("cacheEvictions", cache.evictions)
+                        .put("cacheRetainedBytes", cache.retainedBytes)
+                        .put("cacheBudgetBytes", cache.maxBytes)
+                        .put("personalMediaQueried", false)
+                        .put("widgetPublicationPerformed", false)
+                        .put("note", "Fixture selection is constrained by generated DISPLAY_NAME prefix and dedicated relative path; retrieval uses the app's actual MediaStore URI, loadThumbnail and metadata revalidation path."))
+                }
+            } catch (error: Exception) {
+                LatestPhotoReader.disableThumbnailCacheStats()
+                LatestPhotoReader.disableMediaQueryStats()
+                mainHandler.post { finishWith("MediaStore synthetic fixture validation failed: ${error.message}") }
+            }
+        }
+    }
+
+    /** Publishes only from the OS-selected synthetic media set and records the displayed fixture id. */
+    private fun runMediaStoreShuffle(iterations: Int) {
+        M1Trace.enableSyntheticPhotoFixture(this, false)
+        M1Trace.enableEmptyPhotoFixture(this, false)
+        ioScope.launch {
+            val rows = ArrayList<JSONObject>(iterations)
+            try {
+                repeat(iterations) { index ->
+                    val previous = LatestPhotoReader.lastDisplayedIdentity(this@M0BenchDiagnosticsActivity)
+                    val outcome = kotlinx.coroutines.withTimeout(20_000L) {
+                        val result = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
+                        PolaroidFastPush.show(
+                            this@M0BenchDiagnosticsActivity,
+                            shuffle = true,
+                            onOutcome = { result.complete(it) },
+                        )
+                        result.await()
+                    }
+                    val current = LatestPhotoReader.lastDisplayedIdentity(this@M0BenchDiagnosticsActivity)
+                    val expected = outcome == PolaroidFastPush.Outcome.PUBLISHED_SUCCESSFULLY &&
+                        current != null && (previous == null || current != previous)
+                    rows += JSONObject()
+                        .put("iteration", index + 1)
+                        .put("outcome", outcome.name)
+                        .put("fixtureId", current?.id)
+                        .put("volume", current?.volumeName)
+                        .put("changedFromPrevious", previous == null || current != previous)
+                        .put("accepted", expected)
+                    check(expected) { "MediaStore shuffle $index did not publish a different selected synthetic photo: $outcome" }
+                }
+                mainHandler.post {
+                    finishWith(JSONObject()
+                        .put("scenario", "media-store-selected-synthetic-widget-shuffle")
+                        .put("iterations", iterations)
+                        .put("results", JSONArray(rows))
+                        .put("personalMediaAccessed", false)
+                        .put("note", "Requires OS-level selected-photo access restricted to the three NimbuleM23Synthetic fixtures. Every accepted result means app publication succeeded and its saved MediaStore identity changed; visible rendering still requires screenshot confirmation."))
+                }
+            } catch (error: Exception) {
+                mainHandler.post { finishWith("Selected synthetic MediaStore shuffle failed: ${error.message}") }
             }
         }
     }
@@ -567,6 +722,8 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val ACTION_EMPTY_GALLERY_CHECK = "empty-gallery-check"
         const val ACTION_PHOTO_DECODE = "photo-decode"
         const val ACTION_PHOTO_CACHE = "photo-cache"
+        const val ACTION_MEDIA_STORE_PHOTO = "media-store-photo"
+        const val ACTION_MEDIA_STORE_SHUFFLE = "media-store-shuffle"
         const val ACTION_REFRESH_BURST = "refresh-burst"
         const val EXTRA_PROVIDER = "m1.provider"
         const val EXTRA_FIXTURE = "m1.fixture"

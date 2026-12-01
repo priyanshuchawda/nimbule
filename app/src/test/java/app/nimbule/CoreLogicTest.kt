@@ -17,6 +17,7 @@ import app.nimbule.data.MusicFormatter
 import app.nimbule.data.MusicIdleCopy
 import app.nimbule.data.MusicNowPlaying
 import app.nimbule.data.MusicSessionReader
+import app.nimbule.data.identity
 import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaces
@@ -885,6 +886,19 @@ class LatestPhotoCopyTest {
             if (it.first == "external_primary") it.copy(third = 11L) else it
         }))
     }
+
+    @Test
+    fun photoIdentityIncludesVolumeAlongsideMediaId() {
+        val primary = app.nimbule.data.LatestPhoto(
+            7L, 100L, volumeName = "external_primary",
+        ).identity()
+        val removable = app.nimbule.data.LatestPhoto(
+            7L, 100L, volumeName = "ABCD-1234",
+        ).identity()
+        assertThat(primary.id).isEqualTo(removable.id)
+        assertThat(primary).isNotEqualTo(removable)
+    }
+
 }
 
 class AnalogScallopClockRendererTest {

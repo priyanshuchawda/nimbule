@@ -10,6 +10,10 @@ data class LatestPhoto(
     val recentPoolToken: String? = null,
 )
 
+data class PhotoIdentity(val volumeName: String, val id: Long)
+
+internal fun LatestPhoto.identity(): PhotoIdentity = PhotoIdentity(volumeName, id)
+
 internal data class PhotoThumbnailCacheKey(
     val source: String,
     val photoId: Long,
