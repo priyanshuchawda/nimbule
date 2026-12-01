@@ -42,6 +42,19 @@ Command:
 
 Result after the initial change: `BUILD SUCCESSFUL` in 5m37s; 125 unit tests passed with 0 failures, 0 errors, and 0 skipped. After the race fix: `BUILD SUCCESSFUL` in 7m44s; 126 unit tests passed with 0 failures, 0 errors, and 0 skipped. M0Bench lint completed with 0 errors and 56 warnings. `git diff --check` passed.
 
+## Wireless battery-saver idle smoke — 2026-12-01
+
+The owner confirmed battery saver is normally enabled. It was left enabled as the test condition; saver-off behavior was not compared.
+
+- Wireless ADB connected successfully. At both captures the phone reported `USB powered=false`, `AC powered=false`, and `status=3` (discharging); global `low_power=1`.
+- A 15m38s screen-off idle interval ran from 15:52:33 to 16:08:11 local time. No continuous ADB polling was used. The owner began waking the phone at the end of the interval, so the end capture may include a brief screen-wake transition.
+- Battery level remained 80%. The reported charge counter changed from 3,369,505 µAh to 3,351,352 µAh (−18,153 µAh, approximately −18.2 mAh). Voltage changed from 4,059 mV to 4,089 mV; reported temperature changed from 31.0 °C to 29.0 °C. These are single whole-device readings, not an Nimbule energy measurement or a reliable battery-life estimate.
+- The filtered pending-alarm view showed one `RTC` alarm for each installed Nimbule package at both ends. These are non-wakeup clock alarms; no Nimbule wakeup alarm appeared in the filtered pending entries. Alarm history was not used as a count of executions.
+- JobScheduler records were present for both app variants, but the snapshot cannot establish that those jobs executed during this interval. No start/end per-app Batterystats delta or CPU-runtime delta was captured.
+- Local redacted start/end snapshots are in ignored build outputs: `app/build/m2_4_wifi_smoke_start.txt` and `app/build/m2_4_wifi_smoke_end.txt`. No trace or personal content was collected.
+
+This completes only the short idle smoke. Matched two-hour screen-off trials and longer daily-use comparisons remain open. The sample is too short and too noisy to claim a battery improvement or app-attributed energy use.
+
 ## Remaining M2.4 work
 
 - Verify add/remove receiver registration on a test layout without changing the owner's daily widgets or the 11-widget benchmark layout.
