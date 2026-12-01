@@ -5,6 +5,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import app.nimbule.M1Trace
 
 /** One new Polaroid when the phone is unlocked. No timers, no lock-screen alarm. */
 object PolaroidUnlock {
@@ -18,15 +19,27 @@ object PolaroidUnlock {
 
     fun onUnlocked(context: Context) {
         val app = context.applicationContext
-        if (app.getSystemService(PowerManager::class.java)?.isInteractive == false) return
+        if (app.getSystemService(PowerManager::class.java)?.isInteractive == false) {
+            M1Trace.benchEvent(app, "polaroid_unlock", "result=screen_not_interactive")
+            return
+        }
         if (AppWidgetManager.getInstance(app)
                 .getAppWidgetIds(ComponentName(app, PolaroidReceiver::class.java)).isEmpty()
-        ) return
+        ) {
+            M1Trace.benchEvent(app, "polaroid_unlock", "result=no_widget_instances")
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val last = prefs.getLong(KEY_LAST, 0L)
-        if (!UnlockDebounce.shouldShuffle(last, now, DEBOUNCE_MS)) return
-        PolaroidFastPush.show(app, shuffle = true)
+        if (!UnlockDebounce.shouldShuffle(last, now, DEBOUNCE_MS)) {
+            M1Trace.benchEvent(app, "polaroid_unlock", "result=debounced")
+            return
+        }
+        M1Trace.benchEvent(app, "polaroid_unlock", "result=shuffle_requested")
+        PolaroidFastPush.show(app, shuffle = true, onOutcome = { outcome ->
+            M1Trace.benchEvent(app, "polaroid_unlock", "result=${outcome.name}")
+        })
         prefs.edit().putLong(KEY_LAST, now).apply()
     }
 }

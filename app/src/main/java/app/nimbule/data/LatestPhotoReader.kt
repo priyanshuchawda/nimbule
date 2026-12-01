@@ -74,7 +74,8 @@ object LatestPhotoReader {
         val savedToken = prefs.getString(KEY_POOL_TOKEN, null)
         val access = accessLevel(context)
         val token = mediaStoreSnapshot(context)?.token
-        if (id > 0L && canReuseRecentPool(access, savedToken, token)) {
+        val fixtureOnly = M1Trace.usesMediaStorePhotoFixture(context)
+        if (id > 0L && !fixtureOnly && canReuseRecentPool(access, savedToken, token)) {
             when (val result = lookup(context, id, savedVolume, token)) {
                 is LookupResult.Found -> {
                     if (token == mediaStoreSnapshot(context)?.token) {
@@ -98,6 +99,17 @@ object LatestPhotoReader {
         val id = lastId(app)
         if (id <= 0L) return StoredPhotoAccess.NO_SELECTION
         if (accessLevel(app) == PhotoAccessLevel.DENIED) return StoredPhotoAccess.UNAVAILABLE
+        if (M1Trace.usesMediaStorePhotoFixture(app)) {
+            val fixtures = queryRecent(app)
+            if (!fixtures.succeeded) return StoredPhotoAccess.UNKNOWN
+            val volume = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_VOLUME, null)
+            return if (fixtures.photos.any { (photo, _) -> photo.id == id && photo.volumeName == volume }) {
+                StoredPhotoAccess.AVAILABLE
+            } else {
+                StoredPhotoAccess.UNAVAILABLE
+            }
+        }
         val volume = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_VOLUME, null)
             ?: return StoredPhotoAccess.UNKNOWN
         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(volume), id)
@@ -162,6 +174,7 @@ object LatestPhotoReader {
         )
         val sort = "${MediaStore.Images.Media.DATE_TAKEN} DESC"
         val fixtureOnly = M1Trace.usesMediaStorePhotoFixture(context)
+        M1Trace.benchEvent(context, "media_query", "fixtureOnly=$fixtureOnly")
         val selection = if (fixtureOnly) {
             "${MediaStore.Images.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Images.Media.RELATIVE_PATH} = ? AND ${MediaStore.Images.Media.IS_PENDING} = 0"
         } else {

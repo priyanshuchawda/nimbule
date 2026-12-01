@@ -32,7 +32,9 @@ object M1Trace {
         syntheticPhotoFixtureEnabled = isolatedBenchProcess &&
             app.getSharedPreferences(FIXTURE_PREFS, Context.MODE_PRIVATE)
                 .getBoolean(FIXTURE_ENABLED, false)
-        mediaStorePhotoFixtureEnabled = false
+        mediaStorePhotoFixtureEnabled = isolatedBenchProcess &&
+            app.getSharedPreferences(FIXTURE_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(MEDIA_STORE_FIXTURE_ENABLED, false)
         emptyPhotoFixtureEnabled = false
     }
 
@@ -56,15 +58,26 @@ object M1Trace {
 
     /** Restricts MediaStore-backed Polaroid selection to generated M2.3 test images in M0Bench. */
     fun enableMediaStorePhotoFixture(context: Context, enabled: Boolean) {
-        check(context.applicationContext.packageName == BENCH_PACKAGE) {
+        val app = context.applicationContext
+        check(app.packageName == BENCH_PACKAGE) {
             "MediaStore photo fixtures are restricted to the isolated benchmark package"
         }
         mediaStorePhotoFixtureEnabled = enabled
+        check(app.getSharedPreferences(FIXTURE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(MEDIA_STORE_FIXTURE_ENABLED, enabled)
+            .commit()) { "Unable to persist isolated MediaStore fixture mode" }
     }
 
     fun usesMediaStorePhotoFixture(context: Context): Boolean =
         isolatedBenchProcess && context.applicationContext.packageName == BENCH_PACKAGE &&
             mediaStorePhotoFixtureEnabled
+
+    fun benchEvent(context: Context, event: String, detail: String) {
+        if (isolatedBenchProcess && context.applicationContext.packageName == BENCH_PACKAGE) {
+            android.util.Log.i("NimbuleM1", "M1_EVENT event=$event detail=$detail")
+        }
+    }
 
     fun enableEmptyPhotoFixture(context: Context, enabled: Boolean) {
         check(context.applicationContext.packageName == BENCH_PACKAGE) {
@@ -162,4 +175,5 @@ object M1Trace {
     private const val BENCH_PACKAGE = "app.nimbule.m0bench"
     private const val FIXTURE_PREFS = "m1_benchmark_only"
     private const val FIXTURE_ENABLED = "synthetic_photo_fixture"
+    private const val MEDIA_STORE_FIXTURE_ENABLED = "media_store_photo_fixture"
 }

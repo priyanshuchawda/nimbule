@@ -94,8 +94,20 @@ class M0BenchDiagnosticsActivity : Activity() {
             ACTION_MEDIA_STORE_SHUFFLE -> runMediaStoreShuffle(
                 intent.getIntExtra(EXTRA_ITERATIONS, 3).coerceIn(1, 10),
             )
+            ACTION_MEDIA_STORE_RESTORE -> runMediaStoreRestore()
+            ACTION_MEDIA_STORE_FIXTURE_MODE -> {
+                val enabled = intent.getBooleanExtra(EXTRA_ENABLED, false)
+                M1Trace.enableMediaStorePhotoFixture(this, enabled)
+                finishWith("media-store-fixture-only=${enabled}")
+            }
+            ACTION_PHOTO_STATE -> finishWith(JSONObject()
+                .put("scenario", "benchmark-photo-state")
+                .put("displayedIdentity", LatestPhotoReader.lastDisplayedIdentity(this)?.let {
+                    JSONObject().put("volume", it.volumeName).put("id", it.id)
+                })
+                .put("mediaStoreFixtureOnly", M1Trace.usesMediaStorePhotoFixture(this)))
             ACTION_REFRESH_BURST -> runRefreshBurst(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
-            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check, photo-decode, photo-cache, media-store-photo, media-store-shuffle, refresh-burst")
+            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check, photo-decode, photo-cache, media-store-photo, media-store-shuffle, media-store-restore, media-store-fixture-mode, photo-state, refresh-burst")
         }
     }
 
@@ -422,6 +434,7 @@ class M0BenchDiagnosticsActivity : Activity() {
 
     /** Publishes only from the OS-selected synthetic media set and records the displayed fixture id. */
     private fun runMediaStoreShuffle(iterations: Int) {
+        val restoreFixtureMode = M1Trace.usesMediaStorePhotoFixture(this)
         M1Trace.enableSyntheticPhotoFixture(this, false)
         M1Trace.enableEmptyPhotoFixture(this, false)
         M1Trace.enableMediaStorePhotoFixture(this, true)
@@ -462,7 +475,57 @@ class M0BenchDiagnosticsActivity : Activity() {
             } catch (error: Exception) {
                 mainHandler.post { finishWith("Selected synthetic MediaStore shuffle failed: ${error.message}") }
             } finally {
-                M1Trace.enableMediaStorePhotoFixture(this@M0BenchDiagnosticsActivity, false)
+                M1Trace.enableMediaStorePhotoFixture(this@M0BenchDiagnosticsActivity, restoreFixtureMode)
+            }
+        }
+    }
+
+    /** Exercises the production non-shuffle restore path against only generated MediaStore fixtures. */
+    private fun runMediaStoreRestore() {
+        val restoreFixtureMode = M1Trace.usesMediaStorePhotoFixture(this)
+        M1Trace.enableMediaStorePhotoFixture(this, true)
+        LatestPhotoReader.resetThumbnailCacheStats()
+        LatestPhotoReader.resetMediaQueryStats()
+        ioScope.launch {
+            val before = LatestPhotoReader.lastDisplayedIdentity(this@M0BenchDiagnosticsActivity)
+            val started = SystemClock.elapsedRealtimeNanos()
+            try {
+                val outcome = kotlinx.coroutines.withTimeout(20_000L) {
+                    val result = kotlinx.coroutines.CompletableDeferred<PolaroidFastPush.Outcome>()
+                    PolaroidFastPush.show(
+                        this@M0BenchDiagnosticsActivity,
+                        shuffle = false,
+                        onOutcome = { result.complete(it) },
+                    )
+                    result.await()
+                }
+                val elapsedNs = SystemClock.elapsedRealtimeNanos() - started
+                val after = LatestPhotoReader.lastDisplayedIdentity(this@M0BenchDiagnosticsActivity)
+                val cache = LatestPhotoReader.thumbnailCacheStats()
+                val queries = LatestPhotoReader.mediaQueryStats()
+                mainHandler.post {
+                    finishWith(JSONObject()
+                        .put("scenario", "mediastore-synthetic-fixture-restore")
+                        .put("outcome", outcome.name)
+                        .put("elapsedNs", elapsedNs)
+                        .put("identityBefore", before?.let { JSONObject().put("volume", it.volumeName).put("id", it.id) })
+                        .put("identityAfter", after?.let { JSONObject().put("volume", it.volumeName).put("id", it.id) })
+                        .put("mediaStoreQueryCount", queries.count)
+                        .put("cacheHits", cache.hits)
+                        .put("cacheMisses", cache.misses)
+                        .put("cacheEvictions", cache.evictions)
+                        .put("cacheRetainedBytes", cache.retainedBytes)
+                        .put("personalMediaAccessed", false))
+                }
+            } catch (error: Exception) {
+                mainHandler.post { finishWith("Synthetic MediaStore restore failed: ${error.message}") }
+            } finally {
+                LatestPhotoReader.disableThumbnailCacheStats()
+                LatestPhotoReader.disableMediaQueryStats()
+                M1Trace.enableMediaStorePhotoFixture(
+                    this@M0BenchDiagnosticsActivity,
+                    restoreFixtureMode,
+                )
             }
         }
     }
@@ -727,7 +790,11 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val ACTION_PHOTO_CACHE = "photo-cache"
         const val ACTION_MEDIA_STORE_PHOTO = "media-store-photo"
         const val ACTION_MEDIA_STORE_SHUFFLE = "media-store-shuffle"
+        const val ACTION_MEDIA_STORE_RESTORE = "media-store-restore"
+        const val ACTION_MEDIA_STORE_FIXTURE_MODE = "media-store-fixture-mode"
+        const val ACTION_PHOTO_STATE = "photo-state"
         const val ACTION_REFRESH_BURST = "refresh-burst"
+        const val EXTRA_ENABLED = "m1.enabled"
         const val EXTRA_PROVIDER = "m1.provider"
         const val EXTRA_FIXTURE = "m1.fixture"
         const val EXTRA_RUN_ID = "m1.runId"

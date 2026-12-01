@@ -162,6 +162,7 @@ object ClockTicker {
             val watch = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) {
                     M1Trace.section("ClockTicker.screenEvent") {
+                        M1Trace.benchEvent(c, "screen_receiver", intent.action.orEmpty())
                         when (intent.action) {
                             Intent.ACTION_SCREEN_OFF -> cancel(c)
                             Intent.ACTION_SCREEN_ON -> {
