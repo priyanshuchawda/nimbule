@@ -160,7 +160,7 @@ private fun loadFrame(context: android.content.Context, shuffle: Boolean): Photo
     } else {
         LatestPhotoReader.current(context)
     }
-    val thumb = picked?.second?.let { LatestPhotoReader.thumbnail(context, it, 1080) }
+    val thumb = picked?.let { (photo, uri) -> LatestPhotoReader.thumbnail(context, uri, 1080, photo) }
     val displayed = picked?.takeIf { thumb != null }
     if (displayed != null) LatestPhotoReader.rememberDisplayed(context, displayed.first)
     val stamp = displayed?.first?.let { LatestPhotoCopy.dateStamp(it.takenEpochMs) }.orEmpty()

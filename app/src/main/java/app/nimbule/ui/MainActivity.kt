@@ -167,6 +167,7 @@ private fun SettingsHome() {
     val photosPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
+        app.nimbule.data.LatestPhotoReader.clearThumbnailCache()
         hasPhotos = result.values.any { it } || app.nimbule.data.LatestPhotoReader.hasPermission(context)
         WidgetRefresh.request(context, WidgetRefreshReason.PHOTO_PERMISSION_CHANGED)
     }

@@ -14,6 +14,7 @@ import android.widget.TextView
 import app.nimbule.M1Trace
 import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaces
+import app.nimbule.data.LatestPhoto
 import app.nimbule.data.LatestPhotoReader
 import app.nimbule.data.MusicNowPlaying
 import app.nimbule.data.MusicPublisher
@@ -80,9 +81,15 @@ class M0BenchDiagnosticsActivity : Activity() {
             ACTION_PHOTO_DECODE -> runPhotoDecode(
                 intent.getIntExtra(EXTRA_ITERATIONS, 5).coerceIn(1, 20),
                 intent.getStringExtra(EXTRA_FIXTURE),
+                useThumbnailCache = false,
+            )
+            ACTION_PHOTO_CACHE -> runPhotoDecode(
+                intent.getIntExtra(EXTRA_ITERATIONS, 10).coerceIn(2, 20),
+                intent.getStringExtra(EXTRA_FIXTURE),
+                useThumbnailCache = true,
             )
             ACTION_REFRESH_BURST -> runRefreshBurst(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
-            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check, photo-decode, refresh-burst")
+            else -> finishWith("unknown action; use fixture-on, fixture-off, bus-cycle, polaroid-shuffle, bus-render, memory, music-synthetic, update-all, update-provider, widget-memory, empty-gallery-check, photo-decode, photo-cache, refresh-burst")
         }
     }
 
@@ -187,10 +194,12 @@ class M0BenchDiagnosticsActivity : Activity() {
         }
     }
 
-    private fun runPhotoDecode(iterations: Int, fixtureFilter: String?) {
+    private fun runPhotoDecode(iterations: Int, fixtureFilter: String?, useThumbnailCache: Boolean) {
         ioScope.launch {
             val fixtures = JSONArray()
             try {
+                LatestPhotoReader.clearThumbnailCache()
+                LatestPhotoReader.resetThumbnailCacheStats()
                 val requestedFixtures = fixtureFilter?.let { listOf(it) }
                     ?: M0BenchSyntheticPhotoProvider.fixtureIds()
                 require(requestedFixtures.all { it in M0BenchSyntheticPhotoProvider.fixtureIds() }) {
@@ -201,18 +210,36 @@ class M0BenchDiagnosticsActivity : Activity() {
                     val fixtureFile = File(requireNotNull(getExternalFilesDir("m1-fixtures")), metadata.fileName)
                     check(fixtureFile.isFile) { "Missing fixture file ${metadata.fileName}" }
                     val uri = M0BenchSyntheticPhotoProvider.uri(this@M0BenchDiagnosticsActivity, fixtureId)
+                    val cacheStart = LatestPhotoReader.thumbnailCacheStats()
+                    val photo = LatestPhoto(
+                        id = fixtureId.hashCode().toLong(),
+                        takenEpochMs = 1L,
+                        generationModified = 1L,
+                        modifiedAtEpochSec = 1L,
+                    )
                     val samples = JSONArray()
+                    val cacheDecodeSamples = JSONArray()
                     repeat(iterations) { index ->
                         val nativeBefore = Debug.getNativeHeapAllocatedSize()
                         val decodeStarted = SystemClock.elapsedRealtimeNanos()
-                        val decoded = requireNotNull(LatestPhotoReader.thumbnail(this@M0BenchDiagnosticsActivity, uri, 512)) {
-                            "Thumbnail decode returned null for $fixtureId"
-                        }
+                        val decoded = requireNotNull(
+                            LatestPhotoReader.thumbnail(
+                                this@M0BenchDiagnosticsActivity,
+                                uri,
+                                512,
+                                photo.takeIf { useThumbnailCache },
+                            ),
+                        ) { "Thumbnail decode returned null for $fixtureId" }
                         val decodeNs = SystemClock.elapsedRealtimeNanos() - decodeStarted
+                        if (useThumbnailCache) cacheDecodeSamples.put(decodeNs)
                         val decodedWidth = decoded.width
                         val decodedHeight = decoded.height
                         val decodedBytes = decoded.allocationByteCount
                         val nativeAfterDecode = Debug.getNativeHeapAllocatedSize()
+                        val cacheStats = LatestPhotoReader.thumbnailCacheStats()
+                        check(cacheStats.retainedBytes <= cacheStats.maxBytes) {
+                            "Thumbnail cache exceeded its byte budget: ${cacheStats.retainedBytes}/${cacheStats.maxBytes}"
+                        }
                         val renderStarted = SystemClock.elapsedRealtimeNanos()
                         val rendered = PolaroidRenderer.render(
                             this@M0BenchDiagnosticsActivity,
@@ -221,14 +248,17 @@ class M0BenchDiagnosticsActivity : Activity() {
                             512,
                         )
                         val renderNs = SystemClock.elapsedRealtimeNanos() - renderStarted
-                        samples.put(JSONObject()
+                        if (!useThumbnailCache) samples.put(JSONObject()
                             .put("iteration", index + 1)
                             .put("decodeElapsedNs", decodeNs)
                             .put("renderElapsedNs", renderNs)
                             .put("decodedWidth", decodedWidth)
                             .put("decodedHeight", decodedHeight)
                             .put("decodedBitmapBytes", decodedBytes)
-                            .put("nativeHeapSnapshotDeltaThroughDecodeBytes", nativeAfterDecode - nativeBefore))
+                            .put("nativeHeapSnapshotDeltaThroughDecodeBytes", nativeAfterDecode - nativeBefore)
+                            .put("cacheHits", cacheStats.hits)
+                            .put("cacheMisses", cacheStats.misses)
+                            .put("cacheRetainedBytes", cacheStats.retainedBytes))
                         decoded.recycle()
                         rendered.recycle()
                     }
@@ -240,18 +270,38 @@ class M0BenchDiagnosticsActivity : Activity() {
                         .put("sourcePixels", metadata.width.toLong() * metadata.height)
                         .put("sourceBytes", fixtureFile.length())
                         .put("targetThumbnailPx", 512)
-                        .put("samples", samples))
+                        .put("thumbnailCacheEnabled", useThumbnailCache)
+                        .put("thumbnailCache", LatestPhotoReader.thumbnailCacheStats().let { stats ->
+                            JSONObject()
+                                .put("hits", stats.hits - cacheStart.hits)
+                                .put("misses", stats.misses - cacheStart.misses)
+                                .put("evictions", stats.evictions - cacheStart.evictions)
+                                .put("retainedBytes", stats.retainedBytes)
+                                .put("entryCount", stats.entryCount)
+                                .put("maxBytes", stats.maxBytes)
+                        })
+                        .put("samples", if (useThumbnailCache) cacheDecodeSamples else samples))
                 }
-                mainHandler.post {
-                    finishWith(JSONObject()
-                        .put("scenario", "synthetic-contentresolver-thumbnail-and-polaroid-render")
-                        .put("iterationsPerFixture", iterations)
-                        .put("fixtures", fixtures)
-                        .put("personalMediaAccessed", false)
-                        .put("widgetPublicationPerformed", false)
-                        .put("note", "LatestPhotoReader.thumbnail uses ContentResolver.loadThumbnail. Decode and software Canvas render are timed separately; native heap deltas are noisy snapshots, not allocation attribution."))
-                }
+                val summary = JSONObject()
+                    .put("scenario", if (useThumbnailCache) "synthetic-contentresolver-thumbnail-cache" else "synthetic-contentresolver-thumbnail-and-polaroid-render")
+                    .put("iterationsPerFixture", iterations)
+                    .put("fixtures", fixtures)
+                    .put("finalThumbnailCache", LatestPhotoReader.thumbnailCacheStats().let { stats ->
+                        JSONObject()
+                            .put("hits", stats.hits)
+                            .put("misses", stats.misses)
+                            .put("evictions", stats.evictions)
+                            .put("retainedBytes", stats.retainedBytes)
+                            .put("entryCount", stats.entryCount)
+                            .put("maxBytes", stats.maxBytes)
+                    })
+                    .put("personalMediaAccessed", false)
+                    .put("widgetPublicationPerformed", false)
+                    .put("note", "LatestPhotoReader.thumbnail uses ContentResolver.loadThumbnail. Decode and software Canvas render are timed separately; native heap deltas are noisy snapshots, not allocation attribution.")
+                LatestPhotoReader.disableThumbnailCacheStats()
+                mainHandler.post { finishWith(summary) }
             } catch (error: Exception) {
+                LatestPhotoReader.disableThumbnailCacheStats()
                 mainHandler.post { finishWith("synthetic photo decode failed: ${error.message}") }
             }
         }
@@ -514,6 +564,7 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val ACTION_WIDGET_MEMORY = "widget-memory"
         const val ACTION_EMPTY_GALLERY_CHECK = "empty-gallery-check"
         const val ACTION_PHOTO_DECODE = "photo-decode"
+        const val ACTION_PHOTO_CACHE = "photo-cache"
         const val ACTION_REFRESH_BURST = "refresh-burst"
         const val EXTRA_PROVIDER = "m1.provider"
         const val EXTRA_FIXTURE = "m1.fixture"

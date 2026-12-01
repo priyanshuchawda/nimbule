@@ -808,6 +808,40 @@ class LatestPhotoCopyTest {
         assertThat(app.nimbule.data.LatestPhotoCopy.isScreenshotPath("DCIM/Screenshots/1.png")).isTrue()
         assertThat(app.nimbule.data.LatestPhotoCopy.isScreenshotPath("DCIM/Camera/IMG_001.jpg")).isFalse()
     }
+
+    @Test
+    fun thumbnailCacheKeyIncludesSourceVersionAndTargetSize() {
+        val photo = app.nimbule.data.LatestPhoto(7L, 100L, generationModified = 3L, modifiedAtEpochSec = 20L)
+        val key = requireNotNull(app.nimbule.data.photoThumbnailCacheKey("content://media/7", photo, 512))
+        assertThat(key).isEqualTo(
+            app.nimbule.data.photoThumbnailCacheKey("content://media/7", photo, 512),
+        )
+        assertThat(app.nimbule.data.photoThumbnailCacheKey("content://media/8", photo, 512)).isNotEqualTo(key)
+        assertThat(
+            app.nimbule.data.photoThumbnailCacheKey(
+                "content://media/7",
+                photo.copy(generationModified = 4L),
+                512,
+            ),
+        ).isNotEqualTo(key)
+        assertThat(app.nimbule.data.photoThumbnailCacheKey("content://media/7", photo, 256)).isNotEqualTo(key)
+    }
+
+    @Test
+    fun thumbnailsWithoutModificationMetadataOrAboveWidgetSizeAreNotCached() {
+        val unversioned = app.nimbule.data.LatestPhoto(7L, 100L)
+        val versioned = unversioned.copy(modifiedAtEpochSec = 1L)
+        assertThat(app.nimbule.data.photoThumbnailCacheKey("content://media/7", unversioned, 512)).isNull()
+        assertThat(app.nimbule.data.photoThumbnailCacheKey("content://media/7", versioned, 1080)).isNull()
+    }
+
+    @Test
+    fun thumbnailCacheRetainsOnlyPositiveEntriesWithinBudget() {
+        assertThat(app.nimbule.data.shouldRetainPhotoThumbnail(1, 100)).isTrue()
+        assertThat(app.nimbule.data.shouldRetainPhotoThumbnail(100, 100)).isTrue()
+        assertThat(app.nimbule.data.shouldRetainPhotoThumbnail(101, 100)).isFalse()
+        assertThat(app.nimbule.data.shouldRetainPhotoThumbnail(0, 100)).isFalse()
+    }
 }
 
 class AnalogScallopClockRendererTest {

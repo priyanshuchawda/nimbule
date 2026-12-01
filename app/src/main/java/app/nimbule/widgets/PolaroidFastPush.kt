@@ -188,7 +188,7 @@ object PolaroidFastPush {
         }.orEmpty()
         for (candidate in candidates) {
             photo = M1Trace.section("Polaroid.thumbnailDecode") {
-                LatestPhotoReader.thumbnail(app, candidate.second, sizePx)
+                LatestPhotoReader.thumbnail(app, candidate.second, sizePx, candidate.first)
             }
             if (photo != null) {
                 displayed = candidate
