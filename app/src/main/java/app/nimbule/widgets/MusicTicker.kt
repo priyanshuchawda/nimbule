@@ -3,6 +3,8 @@ package app.nimbule.widgets
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -27,28 +29,58 @@ object MusicTicker {
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var screenWatch: BroadcastReceiver? = null
+    private val registrationLock = Any()
 
     fun attach(context: Context) {
         val app = context.applicationContext
-        if (screenWatch != null) return
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                M1Trace.section("MusicTicker.screenEvent") {
-                    when (intent.action) {
-                        Intent.ACTION_SCREEN_OFF -> cancel(c)
-                        Intent.ACTION_SCREEN_ON -> scope.launch {
-                            MusicPublisher.pushNow(c.applicationContext, force = true)
+        synchronized(registrationLock) {
+            if (!hasAnyMusicWidget(app)) {
+                detachLocked(app)
+                return
+            }
+            if (screenWatch != null) return
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, intent: Intent) {
+                    M1Trace.section("MusicTicker.screenEvent") {
+                        when (intent.action) {
+                            Intent.ACTION_SCREEN_OFF -> cancel(c)
+                            Intent.ACTION_SCREEN_ON -> scope.launch {
+                                MusicPublisher.pushNow(c.applicationContext, force = true)
+                            }
                         }
                     }
                 }
             }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            screenWatch = receiver
         }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
+    }
+
+    /** Reconcile dynamic screen-event registration after a music widget is added or removed. */
+    fun onWidgetPlacementChanged(context: Context) {
+        attach(context)
+    }
+
+    private fun detachLocked(context: Context) {
+        screenWatch?.let { receiver ->
+            runCatching { context.unregisterReceiver(receiver) }
+            screenWatch = null
         }
-        app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        screenWatch = receiver
+        cancel(context)
+    }
+
+    private fun hasAnyMusicWidget(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        return shouldRegisterMusicScreenReceiver(
+            manager.getAppWidgetIds(ComponentName(context, MusicCardReceiver::class.java)).size,
+            manager.getAppWidgetIds(ComponentName(context, MusicHeroReceiver::class.java)).size,
+            manager.getAppWidgetIds(ComponentName(context, MusicPosterReceiver::class.java)).size,
+            manager.getAppWidgetIds(ComponentName(context, MusicRichReceiver::class.java)).size,
+        )
     }
 
     fun schedule(context: Context, keepAlive: Boolean) {
@@ -84,3 +116,6 @@ object MusicTicker {
     private fun isScreenInteractive(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java)?.isInteractive == true
 }
+
+internal fun shouldRegisterMusicScreenReceiver(vararg widgetInstanceCounts: Int): Boolean =
+    widgetInstanceCounts.any { it > 0 }

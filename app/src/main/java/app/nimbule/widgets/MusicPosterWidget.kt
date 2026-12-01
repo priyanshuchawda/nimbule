@@ -269,7 +269,13 @@ class MusicPosterReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
+        MusicTicker.onWidgetPlacementChanged(context)
         MusicTicker.scope.launch { MusicPublisher.pushNow(context, force = true) }
+    }
+
+    override fun onDisabled(context: Context) {
+        MusicTicker.onWidgetPlacementChanged(context)
+        super.onDisabled(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
