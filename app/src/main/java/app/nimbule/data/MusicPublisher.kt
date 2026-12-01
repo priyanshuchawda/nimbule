@@ -82,6 +82,10 @@ object MusicPublisher {
         M1Trace.asyncSpan("MusicPublisher.pushNow") {
         mutex.withLock {
             val app = context.applicationContext
+            if (!MusicTicker.hasAnyMusicWidget(app)) {
+                MusicTicker.schedule(app, keepAlive = false)
+                return@withLock
+            }
             val snap = capture(app)
             val fingerprint = snap.fingerprint
             if (!force && fingerprint == lastFingerprint) {

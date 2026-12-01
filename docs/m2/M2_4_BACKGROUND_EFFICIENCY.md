@@ -8,9 +8,18 @@ This is the first narrowly scoped M2.4 source change on top of `a03a8a7`. It gat
 
 `MusicTicker.attach()` now checks the `AppWidgetManager` instance IDs for Music Card, Hero, Poster, and Rich. It registers the process-local screen-on/off receiver only if at least one of those providers has a hosted widget. If none are present, it unregisters any existing listener and cancels the fallback alarm.
 
-All four music provider lifecycle callbacks reconcile this registration on `onEnabled()` and `onDisabled()`. The application-start call remains safe: it registers only when a music widget exists. The existing `MusicPublisher.pushNow()` behavior, including screen-on refresh when a music widget is placed, is unchanged.
+All four music provider lifecycle callbacks reconcile this registration on `onEnabled()` and `onDisabled()`. The application-start call remains safe: it registers only when a music widget exists. Screen-on refresh behavior remains unchanged when at least one music widget is placed.
 
-Pure policy tests cover no placed widgets, one placed widget, and multiple widget types. They do not replace launcher lifecycle verification.
+Pure policy tests cover no placed widgets, one placed widget, multiple widget types, and the conditions required to keep a fallback alarm. They do not replace launcher lifecycle verification.
+
+## Follow-up: last-widget removal race
+
+An in-flight `MusicPublisher.pushNow()` could observe a placed widget, then finish after the final instance was removed and recreate the fallback alarm after `onDisabled()` had canceled it. The follow-up change closes this race:
+
+- `MusicTicker.schedule()` now rechecks current widget placement while holding the same lock used for receiver registration changes. It cancels instead of scheduling when the last widget is gone.
+- `MusicPublisher.pushNow()` checks placement before reading MediaSession/audio-device state or persisting music state. With no dedicated music widget, it skips that work and cancels any stale fallback.
+- Provider `onDisabled()` callbacks run the Glance superclass lifecycle before reconciling registration.
+- Tests cover fallback eligibility for no track, non-interactive screen, no widget, and an active placed widget.
 
 ## Evidence and limits
 
@@ -19,7 +28,9 @@ Pure policy tests cover no placed widgets, one placed widget, and multiple widge
 - The filtered AlarmManager output showed a pending `CLOCK_TICK` using `AlarmManager.RTC` for the daily package. This is a non-wakeup alarm. Alarm history was not counted as currently pending work.
 - The filtered JobScheduler output contained three WorkManager/SystemJobScheduler records for each installed Nimbule package. Some records reported unmet network or charging constraints. Scheduler records do not establish that a worker ran or how often it ran.
 - The device's current music-widget placement set includes benchmark widgets; consequently, this device session did not exercise the no-music-widget branch. The branch is unit-tested but not yet launcher-verified.
-- No unplugged trial, CPU comparison, per-app energy attribution, or battery improvement was measured. No app was installed or replaced during this M2.4 change.
+- A candidate APK was built and its signer SHA-256 matched the installed M0Bench signer (`b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`). It was installed in place over USB. The 11 M0Bench widget instances remained, and `READ_MEDIA_IMAGES` stayed granted with AppOps `allow`. The daily app remains `0.9.20-debug`, version code 52; it was not installed or changed.
+- Candidate M0Bench APK SHA-256: `F5B71E6C5C65B6786CCF509F7693516614E9E55072BA932D32FE0D3F36348A6D`.
+- No unplugged trial, CPU comparison, per-app energy attribution, or battery improvement was measured. The no-music-widget branch has not been device-tested because the benchmark layout contains music widgets and its 11 instances were preserved.
 
 ## Verification
 
@@ -29,7 +40,7 @@ Command:
 .\gradlew.bat :app:testDebugUnitTest :app:assembleM0Bench :app:lintM0Bench --no-daemon
 ```
 
-Result: `BUILD SUCCESSFUL` in 5m37s; 125 unit tests passed with 0 failures, 0 errors, and 0 skipped. M0Bench lint completed with 0 errors and 56 warnings. `git diff --check` passed.
+Result after the initial change: `BUILD SUCCESSFUL` in 5m37s; 125 unit tests passed with 0 failures, 0 errors, and 0 skipped. After the race fix: `BUILD SUCCESSFUL` in 7m44s; 126 unit tests passed with 0 failures, 0 errors, and 0 skipped. M0Bench lint completed with 0 errors and 56 warnings. `git diff --check` passed.
 
 ## Remaining M2.4 work
 

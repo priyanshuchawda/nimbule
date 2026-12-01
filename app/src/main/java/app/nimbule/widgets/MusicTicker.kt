@@ -73,9 +73,12 @@ object MusicTicker {
         cancel(context)
     }
 
-    private fun hasAnyMusicWidget(context: Context): Boolean {
+    internal fun hasAnyMusicWidget(context: Context): Boolean =
+        shouldRegisterMusicScreenReceiver(*musicWidgetInstanceCounts(context))
+
+    private fun musicWidgetInstanceCounts(context: Context): IntArray {
         val manager = AppWidgetManager.getInstance(context)
-        return shouldRegisterMusicScreenReceiver(
+        return intArrayOf(
             manager.getAppWidgetIds(ComponentName(context, MusicCardReceiver::class.java)).size,
             manager.getAppWidgetIds(ComponentName(context, MusicHeroReceiver::class.java)).size,
             manager.getAppWidgetIds(ComponentName(context, MusicPosterReceiver::class.java)).size,
@@ -84,18 +87,25 @@ object MusicTicker {
     }
 
     fun schedule(context: Context, keepAlive: Boolean) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val pi = pending(context)
-        if (!keepAlive || !isScreenInteractive(context)) {
-            am.cancel(pi)
-            return
+        synchronized(registrationLock) {
+            val am = context.getSystemService(AlarmManager::class.java) ?: return
+            val pi = pending(context)
+            if (!shouldScheduleMusicFallback(
+                    keepAlive = keepAlive,
+                    screenInteractive = isScreenInteractive(context),
+                    widgetInstanceCounts = musicWidgetInstanceCounts(context),
+                )
+            ) {
+                am.cancel(pi)
+                return
+            }
+            am.setWindow(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + FALLBACK_DELAY_MS,
+                FALLBACK_WINDOW_MS,
+                pi,
+            )
         }
-        am.setWindow(
-            AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            SystemClock.elapsedRealtime() + FALLBACK_DELAY_MS,
-            FALLBACK_WINDOW_MS,
-            pi,
-        )
     }
 
     fun cancel(context: Context) {
@@ -119,3 +129,9 @@ object MusicTicker {
 
 internal fun shouldRegisterMusicScreenReceiver(vararg widgetInstanceCounts: Int): Boolean =
     widgetInstanceCounts.any { it > 0 }
+
+internal fun shouldScheduleMusicFallback(
+    keepAlive: Boolean,
+    screenInteractive: Boolean,
+    widgetInstanceCounts: IntArray,
+): Boolean = keepAlive && screenInteractive && shouldRegisterMusicScreenReceiver(*widgetInstanceCounts)
