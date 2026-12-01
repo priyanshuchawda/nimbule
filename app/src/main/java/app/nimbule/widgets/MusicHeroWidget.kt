@@ -31,7 +31,6 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import app.nimbule.R
 import app.nimbule.data.AlbumArtPalette
-import app.nimbule.data.MusicArtLoader
 import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicPublisher
 import app.nimbule.ui.WallpaperTone
@@ -59,7 +58,13 @@ class MusicHeroWidget : GlanceAppWidget() {
             @Suppress("UNUSED_VARIABLE")
             val artHash = prefs[MusicPublisher.artHashKey].orEmpty()
             val title = prefs[MusicPublisher.titleKey].orEmpty()
-            val resolvedArt = MusicArtStore.load(context, expectedTitle = title.takeIf { it.isNotBlank() })
+val resolvedArt = MusicArtStore.load(
+                context,
+                setOfNotNull(
+                    prefs[MusicPublisher.artIdentityKey],
+                    prefs[MusicPublisher.artFallbackIdentityKey],
+                ),
+            )
             val palette = AlbumArtPalette.from(resolvedArt)
             val artist = prefs[MusicPublisher.artistKey].orEmpty()
             val playing = prefs[MusicPublisher.playingKey] ?: false

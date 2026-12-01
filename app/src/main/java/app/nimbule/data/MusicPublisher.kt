@@ -1,6 +1,7 @@
 package app.nimbule.data
 
 import android.content.Context
+import android.os.SystemClock
 import app.nimbule.M1Trace
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -11,6 +12,7 @@ import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
+import android.graphics.Bitmap
 import app.nimbule.widgets.MusicCardWidget
 import app.nimbule.widgets.MusicHeroWidget
 import app.nimbule.widgets.MusicPosterWidget
@@ -40,7 +42,10 @@ object MusicPublisher {
     val deviceDetailKey = stringPreferencesKey("music_device_detail")
     val deviceBatteryKey = intPreferencesKey("music_device_battery")
     val packageKey = stringPreferencesKey("music_package")
+    val mediaIdKey = stringPreferencesKey("music_media_id")
     val artHashKey = stringPreferencesKey("music_art_hash")
+    val artIdentityKey = stringPreferencesKey("music_art_identity")
+    val artFallbackIdentityKey = stringPreferencesKey("music_art_fallback_identity")
     val revisionKey = intPreferencesKey("music_revision")
 
     private val musicWidgets: List<GlanceAppWidget> = listOf(
@@ -54,14 +59,20 @@ object MusicPublisher {
     private val mutex = Mutex()
     private val publicationGate = MusicPublicationGate()
     private var debounceJob: Job? = null
-    private var lastFingerprint: String? = null
+    private var preparedSnapshot: PreparedSnapshot? = null
+    private data class PreparedSnapshot(
+        val generation: Long,
+        val capturedAtElapsedMs: Long,
+        val snapshot: Snapshot,
+    )
 
     fun request(context: Context, force: Boolean = false, immediate: Boolean = false) {
         val app = context.applicationContext
+        val generation = publicationGate.begin()
         debounceJob?.cancel()
         debounceJob = scope.launch {
             if (!immediate) delay(50)
-            pushNow(app, force = force)
+            pushNow(app, force = force, generation = generation)
         }
     }
 
@@ -70,23 +81,24 @@ object MusicPublisher {
         val app = context.applicationContext
         mutex.withLock {
             val generation = publicationGate.current()
-            val snap = capture(app)
+            val snap = cachedSnapshot(generation)
+                ?: prepareForWidgetInitialization(app, generation)
+                ?: return@withLock
             if (!publicationGate.isCurrent(generation)) return@withLock
-            persistRepo(app, snap)
-            if (!publicationGate.isCurrent(generation)) return@withLock
+            if (publicationGate.shouldPublish(generation, snap.fingerprint, force = false)) {
+                publicationGate.markDirty(generation)
+            }
             updateAppWidgetState(app, glanceId) { prefs ->
                 writeSnapshot(prefs, snap)
             }
-            MusicTicker.schedule(
-                app,
-                keepAlive = snap.track != null,
-            )
         }
     }
 
     suspend fun pushNow(context: Context, force: Boolean = false) =
+        pushNow(context, force, publicationGate.begin())
+
+    private suspend fun pushNow(context: Context, force: Boolean, generation: Long) =
         M1Trace.asyncSpan("MusicPublisher.pushNow") {
-        val generation = publicationGate.begin()
         mutex.withLock {
             if (!publicationGate.isCurrent(generation)) return@withLock
             val app = context.applicationContext
@@ -94,15 +106,21 @@ object MusicPublisher {
                 MusicTicker.schedule(app, keepAlive = false)
                 return@withLock
             }
-            val snap = capture(app)
+            val captured = capture(app)
             if (!publicationGate.isCurrent(generation)) return@withLock
-            val fingerprint = snap.fingerprint
-            if (!force && fingerprint == lastFingerprint) {
-                MusicTicker.schedule(app, keepAlive = snap.track != null)
+            val fingerprint = captured.fingerprint
+            if (!publicationGate.shouldPublish(generation, fingerprint, force)) {
+                rememberSnapshot(generation, captured.copy(artwork = null))
+                MusicTicker.schedule(app, keepAlive = captured.track != null)
                 return@withLock
             }
+            if (!publicationGate.markDirty(generation)) return@withLock
+            val snap = publicationGate.runIfCurrent(generation) {
+                prepareSnapshot(app, captured)
+            } ?: return@withLock
             persistRepo(app, snap)
-            ensureArt(app, snap.track)
+            if (!publicationGate.isCurrent(generation)) return@withLock
+            rememberSnapshot(generation, snap)
 
             val manager = GlanceAppWidgetManager(app)
             var anyPlaced = false
@@ -119,7 +137,8 @@ object MusicPublisher {
                 }
             }
             if (!publicationGate.isCurrent(generation)) return@withLock
-            lastFingerprint = fingerprint
+            if (!publicationGate.complete(generation, fingerprint)) return@withLock
+            rememberSnapshot(generation, snap)
             MusicTicker.schedule(
                 app,
                 keepAlive = anyPlaced && snap.track != null,
@@ -181,9 +200,10 @@ object MusicPublisher {
                 track = adjusted,
                 device = device,
             )
-            lastFingerprint = null
+            if (!publicationGate.markDirty(generation)) return@withLock
             persistRepo(app, snap)
             if (!publicationGate.isCurrent(generation)) return@withLock
+            rememberSnapshot(generation, snap)
             val manager = GlanceAppWidgetManager(app)
             for (widget in musicWidgets) {
                 if (!publicationGate.isCurrent(generation)) return@withLock
@@ -194,6 +214,9 @@ object MusicPublisher {
                         widget.update(app, id)
                     }
                 }
+            }
+            if (publicationGate.complete(generation, null, rememberFingerprint = false)) {
+                rememberSnapshot(generation, snap)
             }
         }
     }
@@ -215,6 +238,7 @@ object MusicPublisher {
         val mode: String,
         val track: MusicNowPlaying?,
         val device: ConnectedAudioDevice?,
+        val artwork: Bitmap? = null,
     ) {
         val fingerprint: String
             get() = listOf(
@@ -222,6 +246,7 @@ object MusicPublisher {
                 track?.title.orEmpty(),
                 track?.artist.orEmpty(),
                 track?.packageName.orEmpty(),
+                track?.mediaId.orEmpty(),
                 track?.isPlaying?.toString().orEmpty(),
                 track?.artUri.orEmpty(),
                 track?.artHash.orEmpty(),
@@ -231,14 +256,65 @@ object MusicPublisher {
     }
 
     private fun capture(app: Context): Snapshot {
-        val track = MusicSessionReader.readActive(app)
+        val media = MusicSessionReader.readActiveSnapshot(app)
+        val track = media?.track
         val device = AudioDeviceReader.connectedHeadset(app)
         val mode = when {
             track != null && track.isPlaying -> "playing"
             track != null -> "paused"
             else -> "bare"
         }
-        return Snapshot(mode, track, device)
+        return Snapshot(mode, track, device, media?.artwork)
+    }
+
+    private fun prepareSnapshot(app: Context, captured: Snapshot): Snapshot {
+        val track = captured.track
+        if (track == null) return captured.copy(artwork = null)
+        val artwork = captured.artwork
+        if (artwork != null) {
+            val hash = MusicArtStore.save(
+                app,
+                artwork,
+                identity = MusicArtIdentity.forTrack(track),
+                fallbackIdentity = MusicArtIdentity.forNotification(
+                    track.packageName,
+                    track.title,
+                    track.artist,
+                ),
+            )
+            return captured.copy(track = track.copy(artHash = hash), artwork = null)
+        }
+        ensureArt(app, track)
+        return captured.copy(artwork = null)
+    }
+
+    private fun cachedSnapshot(generation: Long): Snapshot? {
+        val cached = preparedSnapshot ?: return null
+        return cached.snapshot.takeIf {
+            cached.generation == generation &&
+                SystemClock.elapsedRealtime() - cached.capturedAtElapsedMs <= SNAPSHOT_REUSE_WINDOW_MS
+        }
+    }
+
+    private suspend fun prepareForWidgetInitialization(app: Context, generation: Long): Snapshot? {
+        val captured = capture(app)
+        if (!publicationGate.isCurrent(generation)) return null
+        val prepared = publicationGate.runIfCurrent(generation) {
+            prepareSnapshot(app, captured)
+        } ?: return null
+        persistRepo(app, prepared)
+        if (!publicationGate.isCurrent(generation)) return null
+        rememberSnapshot(generation, prepared)
+        MusicTicker.schedule(app, keepAlive = prepared.track != null)
+        return prepared
+    }
+
+    private fun rememberSnapshot(generation: Long, snapshot: Snapshot) {
+        preparedSnapshot = PreparedSnapshot(
+            generation = generation,
+            capturedAtElapsedMs = SystemClock.elapsedRealtime(),
+            snapshot = snapshot.copy(artwork = null),
+        )
     }
 
     private suspend fun persistRepo(app: Context, snap: Snapshot) {
@@ -254,10 +330,21 @@ object MusicPublisher {
 
     private fun ensureArt(app: Context, track: MusicNowPlaying?) {
         if (track == null) return
-        if (MusicArtStore.load(app) != null) return
+        if (MusicArtStore.load(app, MusicArtIdentity.acceptableFor(track)) != null) return
         // Last resort only — never overwrite a real thumbnail with the app icon.
         val pkg = track.packageName.ifBlank { return }
-        MusicArtLoader.appIcon(app, pkg)?.let { MusicArtStore.save(app, it) }
+        MusicArtLoader.appIcon(app, pkg)?.let {
+            MusicArtStore.save(
+                app,
+                it,
+                identity = MusicArtIdentity.forTrack(track),
+                fallbackIdentity = MusicArtIdentity.forNotification(
+                    track.packageName,
+                    track.title,
+                    track.artist,
+                ),
+            )
+        }
     }
 
     private fun writeSnapshot(prefs: MutablePreferences, snap: Snapshot) {
@@ -271,14 +358,24 @@ object MusicPublisher {
             prefs[appKey] = track.appLabel
             prefs[playingKey] = track.isPlaying
             prefs[packageKey] = track.packageName
+            prefs[mediaIdKey] = track.mediaId
             prefs[artHashKey] = track.artHash
+            prefs[artIdentityKey] = MusicArtIdentity.forTrack(track)
+            prefs[artFallbackIdentityKey] = MusicArtIdentity.forNotification(
+                track.packageName,
+                track.title,
+                track.artist,
+            )
         } else {
             prefs.remove(titleKey)
             prefs.remove(artistKey)
             prefs.remove(appKey)
             prefs.remove(playingKey)
             prefs.remove(packageKey)
+            prefs.remove(mediaIdKey)
             prefs.remove(artHashKey)
+            prefs.remove(artIdentityKey)
+            prefs.remove(artFallbackIdentityKey)
         }
         writeDevice(prefs, snap.device)
     }
@@ -299,4 +396,6 @@ object MusicPublisher {
             prefs.remove(deviceBatteryKey)
         }
     }
+
+    private const val SNAPSHOT_REUSE_WINDOW_MS = 5_000L
 }

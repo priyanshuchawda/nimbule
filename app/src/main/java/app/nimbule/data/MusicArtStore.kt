@@ -3,79 +3,68 @@ package app.nimbule.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color as AndroidColor
+import android.util.AtomicFile
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.io.File
-import java.io.FileOutputStream
 
-/** Latest album art on disk — unique filename per hash so Glance cannot reuse a stale bitmap. */
+/** Latest album art on disk, bound to a track identity through one atomic manifest. */
 object MusicArtStore {
-    private const val POINTER = "nimbule_album_art_pointer.txt"
-    private const val TITLE_POINTER = "nimbule_album_art_title.txt"
-    private const val LEGACY = "nimbule_album_art.jpg"
+    private const val STATE = "nimbule_album_art_state.txt"
+    private const val LEGACY_POINTER = "nimbule_album_art_pointer.txt"
+    private const val LEGACY_TITLE = "nimbule_album_art_title.txt"
+    private const val LEGACY_ART = "nimbule_album_art.jpg"
     @Volatile private var cachedName: String? = null
     @Volatile private var cachedBitmap: Bitmap? = null
 
+    private data class StoredArt(
+        val fileName: String,
+        val identity: String?,
+        val fallbackIdentity: String? = null,
+    )
+
     @Synchronized
-    fun save(context: Context, bitmap: Bitmap?, title: String? = null): String {
+    fun save(
+        context: Context,
+        bitmap: Bitmap?,
+        identity: String? = null,
+        fallbackIdentity: String? = null,
+    ): String {
         if (bitmap == null) {
             clear(context)
             return ""
         }
         val hash = fingerprint(bitmap)
         val dest = File(context.filesDir, "nimbule_art_$hash.jpg")
-        val alreadyCurrent = currentFile(context)?.name == dest.name &&
-            (title.isNullOrBlank() || boundTitle(context) == title)
-        if (alreadyCurrent && dest.exists()) return hash
-        if (!dest.exists()) {
-            val scaled = if (bitmap.width > 512 || bitmap.height > 512) {
-                val s = 512f / maxOf(bitmap.width, bitmap.height)
-                Bitmap.createScaledBitmap(
-                    bitmap,
-                    (bitmap.width * s).toInt().coerceAtLeast(1),
-                    (bitmap.height * s).toInt().coerceAtLeast(1),
-                    true,
-                )
-            } else {
-                bitmap
-            }
-            FileOutputStream(dest).use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
-            }
-            if (scaled !== bitmap) scaled.recycle()
+        val current = readStoredArt(context)
+        val boundIdentity = identity ?: current?.takeIf { it.fileName == dest.name }?.identity
+        val boundFallbackIdentity = fallbackIdentity
+            ?: current?.takeIf { it.fileName == dest.name }?.fallbackIdentity
+        if (current?.fileName == dest.name && current.identity == boundIdentity &&
+            current.fallbackIdentity == boundFallbackIdentity && dest.exists()
+        ) {
+            return hash
         }
-        pointerFile(context).writeText(dest.name)
-        if (!title.isNullOrBlank()) bindTitle(context, title)
-        File(context.filesDir, LEGACY).delete()
+        if (!dest.exists()) writeBitmapAtomically(dest, bitmap)
+        writeStateAtomically(context, StoredArt(dest.name, boundIdentity, boundFallbackIdentity))
+        File(context.filesDir, LEGACY_POINTER).delete()
+        File(context.filesDir, LEGACY_TITLE).delete()
+        File(context.filesDir, LEGACY_ART).delete()
         pruneOld(context, keep = dest.name)
         if (cachedName != dest.name) clearCache()
         return hash
     }
 
-    fun bindTitle(context: Context, title: String) {
-        titleFile(context).writeText(title)
-    }
-
-    fun boundTitle(context: Context): String {
-        val f = titleFile(context)
-        if (!f.exists()) return ""
-        return f.readText().trim()
-    }
-
-    /** Cheap notification-art guard that avoids decoding the same title repeatedly. */
-    fun hasCurrentArtForTitle(context: Context, title: String): Boolean {
-        if (currentFile(context) == null) return false
-        return title.isBlank() || boundTitle(context) == title
-    }
-
-    /** Load current art only when it belongs to [expectedTitle] (avoids last-track thumb on skip). */
+    /** Load only artwork associated with one of the caller's current track identities. */
     @Synchronized
-    fun load(context: Context, expectedTitle: String? = null): Bitmap? {
-        if (expectedTitle != null) {
-            val bound = boundTitle(context)
-            if (bound.isNotBlank() && bound != expectedTitle) return null
-        }
-        val named = currentFile(context) ?: File(context.filesDir, LEGACY).takeIf { it.exists() }
-        if (named == null || !named.exists()) return null
+    fun load(context: Context, expectedIdentities: Set<String>? = null): Bitmap? {
+        val state = readStoredArt(context) ?: return null
+        if (expectedIdentities != null && state.identity !in expectedIdentities &&
+            state.fallbackIdentity !in expectedIdentities
+        ) return null
+        val named = File(context.filesDir, state.fileName).takeIf { it.exists() }
+            ?: File(context.filesDir, LEGACY_ART).takeIf { it.exists() }
+            ?: return null
         if (cachedName == named.name) return cachedBitmap
         val decoded = BitmapFactory.decodeFile(named.absolutePath)
         cachedName = named.name
@@ -83,59 +72,126 @@ object MusicArtStore {
         return decoded
     }
 
+    @Synchronized
+    fun hasCurrentArtForIdentity(context: Context, identity: String): Boolean {
+        val state = readStoredArt(context) ?: return false
+        return (state.identity == identity || state.fallbackIdentity == identity) &&
+            File(context.filesDir, state.fileName).exists()
+    }
+
+    @Synchronized
     fun currentHash(context: Context): String {
-        val name = currentFile(context)?.name ?: return ""
+        val name = readStoredArt(context)?.fileName ?: return ""
         return name.removePrefix("nimbule_art_").removeSuffix(".jpg")
     }
 
+    @Synchronized
     fun clear(context: Context) {
         clearCache()
-        pointerFile(context).delete()
-        titleFile(context).delete()
-        File(context.filesDir, LEGACY).delete()
+        AtomicFile(File(context.filesDir, STATE)).delete()
+        File(context.filesDir, LEGACY_POINTER).delete()
+        File(context.filesDir, LEGACY_TITLE).delete()
+        File(context.filesDir, LEGACY_ART).delete()
         context.filesDir.listFiles { f -> f.name.startsWith("nimbule_art_") }?.forEach { it.delete() }
-    }
-
-    private fun clearCache() {
-        cachedName = null
-        cachedBitmap = null
     }
 
     fun fingerprint(bitmap: Bitmap): String {
         val w = bitmap.width
         val h = bitmap.height
-        var acc = w * 31L + h
-        val stepX = (w / 8).coerceAtLeast(1)
-        val stepY = (h / 8).coerceAtLeast(1)
-        var y = 0
-        while (y < h) {
-            var x = 0
-            while (x < w) {
-                acc = acc * 31 + (AndroidColor.red(bitmap.getPixel(x, y)) and 0xFF)
-                acc = acc * 31 + (AndroidColor.green(bitmap.getPixel(x, y)) and 0xFF)
-                acc = acc * 31 + (AndroidColor.blue(bitmap.getPixel(x, y)) and 0xFF)
-                x += stepX
-            }
-            y += stepY
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(ByteBuffer.allocate(8).putInt(w).putInt(h).array())
+        val row = IntArray(w)
+        val rowBytes = ByteBuffer.allocate(w * Int.SIZE_BYTES)
+        for (y in 0 until h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            rowBytes.clear()
+            row.forEach(rowBytes::putInt)
+            digest.update(rowBytes.array(), 0, rowBytes.position())
         }
-        return acc.toULong().toString(16)
+        return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xFF) }
     }
 
-    private fun currentFile(context: Context): File? {
-        val pointer = pointerFile(context)
+    private fun readStoredArt(context: Context): StoredArt? {
+        val manifest = AtomicFile(File(context.filesDir, STATE))
+        val current = try {
+            manifest.openRead().bufferedReader().use { reader ->
+                val name = reader.readLine()?.takeIf(::validArtFileName) ?: return@use null
+                StoredArt(
+                    name,
+                    reader.readLine()?.takeIf(String::isNotBlank),
+                    reader.readLine()?.takeIf(String::isNotBlank),
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (current != null && File(context.filesDir, current.fileName).exists()) return current
+
+        // Read the pre-M2.5 pointer for migration. Its title-only binding is intentionally not
+        // trusted for a track-specific widget read; the next valid artwork save writes a manifest.
+        val pointer = File(context.filesDir, LEGACY_POINTER)
         if (!pointer.exists()) return null
-        val name = pointer.readText().trim()
-        if (name.isBlank()) return null
-        return File(context.filesDir, name).takeIf { it.exists() }
+        val name = runCatching { pointer.readText().trim() }.getOrNull()
+            ?.takeIf(::validArtFileName) ?: return null
+        return StoredArt(name, null).takeIf { File(context.filesDir, name).exists() }
     }
 
-    private fun pointerFile(context: Context) = File(context.filesDir, POINTER)
+    private fun writeBitmapAtomically(dest: File, bitmap: Bitmap) {
+        val atomic = AtomicFile(dest)
+        val output = atomic.startWrite()
+        var scaled: Bitmap? = null
+        try {
+            val source = if (bitmap.width > 512 || bitmap.height > 512) {
+                val scale = 512f / maxOf(bitmap.width, bitmap.height)
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                ).also { scaled = it }
+            } else {
+                bitmap
+            }
+            check(source.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
+                "Unable to encode album artwork"
+            }
+            atomic.finishWrite(output)
+        } catch (failure: Throwable) {
+            atomic.failWrite(output)
+            throw failure
+        } finally {
+            scaled?.recycle()
+        }
+    }
 
-    private fun titleFile(context: Context) = File(context.filesDir, TITLE_POINTER)
+    private fun writeStateAtomically(context: Context, state: StoredArt) {
+        val atomic = AtomicFile(File(context.filesDir, STATE))
+        val output = atomic.startWrite()
+        try {
+            output.write(
+                "${state.fileName}\n${state.identity.orEmpty()}\n${state.fallbackIdentity.orEmpty()}\n"
+                    .toByteArray(Charsets.UTF_8),
+            )
+            output.fd.sync()
+            atomic.finishWrite(output)
+        } catch (failure: Throwable) {
+            atomic.failWrite(output)
+            throw failure
+        }
+    }
+
+    private fun validArtFileName(name: String): Boolean =
+        name.startsWith("nimbule_art_") && name.endsWith(".jpg") &&
+            File(name).name == name && !name.contains("..")
 
     private fun pruneOld(context: Context, keep: String) {
         context.filesDir.listFiles { f ->
             f.name.startsWith("nimbule_art_") && f.name != keep
         }?.forEach { it.delete() }
+    }
+
+    private fun clearCache() {
+        cachedName = null
+        cachedBitmap = null
     }
 }

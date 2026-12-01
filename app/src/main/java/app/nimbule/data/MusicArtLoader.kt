@@ -2,7 +2,6 @@ package app.nimbule.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -11,7 +10,10 @@ import android.net.Uri
 import android.service.notification.StatusBarNotification
 import androidx.core.os.BundleCompat
 import androidx.core.graphics.drawable.toBitmap
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.roundToInt
@@ -19,54 +21,78 @@ import kotlin.math.roundToInt
 /** Album art from MediaMetadata bitmaps, URIs, notifications, or app icon. */
 object MusicArtLoader {
     private const val MAX_ART_DIMENSION_PX = 512
-    private var cachedMetadataUri: String? = null
+    private const val MAX_ENCODED_ART_BYTES = 16 * 1024 * 1024
+    private var cachedMetadataKey: String? = null
     private var cachedMetadataArt: Bitmap? = null
 
     fun extractAndSave(context: Context, meta: MediaMetadata, packageName: String? = null) {
-        val bmp = loadFromMetadata(context, meta) ?: packageName?.let { appIcon(context, it) }
+        val bmp = loadFromMetadata(context, meta, packageName) ?: packageName?.let { appIcon(context, it) }
         MusicArtStore.save(context, bmp)
     }
 
     fun fromNotification(context: Context, sbn: StatusBarNotification): Bitmap? {
         val n = sbn.notification
         n.getLargeIcon()?.let { icon ->
-            icon.loadDrawable(context)?.toBitmapOrNull()?.let { return bound(it) }
+            icon.loadDrawable(context)?.toBitmapOrNull()?.let { bound(it)?.let { bounded -> return bounded } }
         }
         val extras = n.extras
         extras?.let {
             BundleCompat.getParcelable(it, android.app.Notification.EXTRA_PICTURE, Bitmap::class.java)?.let { bmp ->
-                return bound(bmp)
+                bound(bmp)?.let { bounded -> return bounded }
             }
             // Keep reading legacy raw-bitmap large icons after checking Notification.getLargeIcon().
             BundleCompat.getParcelable(it, "android.largeIcon", Bitmap::class.java)?.let { bmp ->
-                return bound(bmp)
+                bound(bmp)?.let { bounded -> return bounded }
             }
         }
         return null
     }
 
-    fun loadFromMetadata(context: Context, meta: MediaMetadata): Bitmap? {
-        meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)?.let { return bound(it) }
-        meta.getBitmap(MediaMetadata.METADATA_KEY_ART)?.let { return bound(it) }
-        meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)?.let { return bound(it) }
+    fun loadFromMetadata(
+        context: Context,
+        meta: MediaMetadata,
+        sourcePackage: String? = null,
+    ): Bitmap? {
+        listOf(
+            MediaMetadata.METADATA_KEY_ALBUM_ART,
+            MediaMetadata.METADATA_KEY_ART,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON,
+        ).forEach { key ->
+            meta.getBitmap(key)?.let { bitmap -> bound(bitmap)?.let { return it } }
+        }
 
         val uri = meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
             ?: meta.getString(MediaMetadata.METADATA_KEY_ART_URI)
             ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
         if (uri != null) {
+            val cacheKey = listOf(
+                sourcePackage.orEmpty(),
+                uri,
+                meta.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty(),
+                meta.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
+                meta.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
+                meta.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty(),
+            ).joinToString("\u0000")
             synchronized(this) {
-                if (cachedMetadataUri == uri && cachedMetadataArt != null) {
+                if (cachedMetadataKey == cacheKey && cachedMetadataArt != null) {
                     return cachedMetadataArt
                 }
             }
-            val loaded = loadFromUri(context, uri)
+            val loaded = loadFromUri(context, Uri.parse(uri))
             synchronized(this) {
-                cachedMetadataUri = uri
+                cachedMetadataKey = cacheKey
                 cachedMetadataArt = loaded
             }
             return loaded
         }
         return null
+    }
+
+    fun invalidateMetadataCache() {
+        synchronized(this) {
+            cachedMetadataKey = null
+            cachedMetadataArt = null
+        }
     }
 
     fun appIcon(context: Context, packageName: String): Bitmap? {
@@ -78,17 +104,16 @@ object MusicArtLoader {
         }
     }
 
-    private fun loadFromUri(context: Context, uriStr: String): Bitmap? {
+    internal fun loadFromUri(context: Context, uri: Uri): Bitmap? {
         return try {
-            val parsed = Uri.parse(uriStr)
-            when (parsed.scheme?.lowercase()) {
+            when (uri.scheme?.lowercase()) {
                 "content", "file", "android.resource" -> {
-                    val busted = parsed.buildUpon()
+                    val busted = uri.buildUpon()
                         .appendQueryParameter("_nb", System.nanoTime().toString())
                         .build()
-                    decodeUri(context, busted) ?: decodeUri(context, parsed)
+                    decodeUri(context, busted) ?: decodeUri(context, uri)
                 }
-                "http", "https" -> download(uriStr)
+                "http", "https" -> download(uri.toString())
                 else -> null
             }
         } catch (_: Exception) {
@@ -106,7 +131,9 @@ object MusicArtLoader {
                 useCaches = false
                 setRequestProperty("Cache-Control", "no-cache")
             }
-            conn.inputStream.use { bound(BitmapFactory.decodeStream(it)) }
+            if (conn.contentLengthLong > MAX_ENCODED_ART_BYTES) return null
+            val bytes = conn.inputStream.use(::readBounded)
+            decodeBytes(bytes)
         } catch (_: Exception) {
             null
         } finally {
@@ -114,7 +141,7 @@ object MusicArtLoader {
         }
     }
 
-    private fun decodeUri(context: Context, uri: Uri): Bitmap? = try {
+    internal fun decodeUri(context: Context, uri: Uri): Bitmap? = try {
         val source = when (uri.scheme?.lowercase()) {
             "file" -> uri.path?.let { ImageDecoder.createSource(File(it)) }
             "content", "android.resource" -> ImageDecoder.createSource(context.contentResolver, uri)
@@ -136,8 +163,32 @@ object MusicArtLoader {
         return try {
             Bitmap.createScaledBitmap(bitmap, size.first, size.second, true)
         } catch (_: Exception) {
-            bitmap
+            null
         }
+    }
+
+    private fun readBounded(input: java.io.InputStream): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > MAX_ENCODED_ART_BYTES) throw IOException("Artwork exceeds encoded-size limit")
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    private fun decodeBytes(bytes: ByteArray): Bitmap? = try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+            val size = boundedArtDimensions(info.size.width, info.size.height)
+            decoder.setTargetSize(size.first, size.second)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    } catch (_: Exception) {
+        null
     }
 
     internal fun boundedArtDimensions(width: Int, height: Int): Pair<Int, Int> {

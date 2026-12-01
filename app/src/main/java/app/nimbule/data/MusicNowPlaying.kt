@@ -9,6 +9,7 @@ data class MusicNowPlaying(
     val packageName: String = "",
     val artUri: String = "",
     val artHash: String = "",
+    val mediaId: String = "",
 )
 
 object MusicFormatter {
@@ -54,6 +55,7 @@ object MusicFormatter {
         packageName: String? = null,
         artUri: String = "",
         artHash: String = "",
+        mediaId: String = "",
     ): MusicNowPlaying? {
         val t = title?.toString()?.trim().orEmpty()
         val a = artist?.toString()?.trim().orEmpty()
@@ -68,6 +70,7 @@ object MusicFormatter {
             packageName = packageName.orEmpty(),
             artUri = artUri,
             artHash = artHash,
+            mediaId = mediaId,
         )
     }
 }

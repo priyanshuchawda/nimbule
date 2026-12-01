@@ -43,7 +43,6 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.R
 import app.nimbule.data.AlbumArtPalette
-import app.nimbule.data.MusicArtLoader
 import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.MusicSessionReader
@@ -72,7 +71,13 @@ class MusicCardWidget : GlanceAppWidget() {
             @Suppress("UNUSED_VARIABLE")
             val artHash = prefs[MusicPublisher.artHashKey].orEmpty()
             val title = prefs[MusicPublisher.titleKey].orEmpty()
-            val art = MusicArtStore.load(context, expectedTitle = title.takeIf { it.isNotBlank() })
+val art = MusicArtStore.load(
+                context,
+                setOfNotNull(
+                    prefs[MusicPublisher.artIdentityKey],
+                    prefs[MusicPublisher.artFallbackIdentityKey],
+                ),
+            )
             val artist = prefs[MusicPublisher.artistKey].orEmpty()
             val playing = prefs[MusicPublisher.playingKey] ?: false
             val deviceName = prefs[MusicPublisher.deviceNameKey].orEmpty()

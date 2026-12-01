@@ -4,7 +4,6 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -48,9 +47,11 @@ object MediaNotificationTracker {
 }
 
 object MusicSessionReader {
-    fun readActive(context: Context): MusicNowPlaying? {
+    fun readActive(context: Context): MusicNowPlaying? = readActiveSnapshot(context)?.track
+
+    internal fun readActiveSnapshot(context: Context): MusicSessionSnapshot? {
         val controller = pickBestController(listControllers(context)) ?: return null
-        return fromController(context, controller)
+        return readControllerSnapshot(context, controller)
     }
 
     fun listControllers(context: Context): List<MediaController> {
@@ -119,7 +120,13 @@ object MusicSessionReader {
         }
     }
 
-    fun fromController(context: Context, controller: MediaController): MusicNowPlaying? {
+    fun fromController(context: Context, controller: MediaController): MusicNowPlaying? =
+        readControllerSnapshot(context, controller)?.track
+
+    private fun readControllerSnapshot(
+        context: Context,
+        controller: MediaController,
+    ): MusicSessionSnapshot? {
         val meta = controller.metadata ?: return null
         val playing = isActivelyPlaying(controller.playbackState)
         val appLabel = try {
@@ -133,28 +140,34 @@ object MusicSessionReader {
             ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
             ?: ""
         val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
-        val metaArt = MusicArtLoader.loadFromMetadata(context, meta)
-        val art = metaArt ?: run {
-            val bound = MusicArtStore.boundTitle(context)
-            if (bound.isNotBlank() && bound == title) MusicArtStore.load(context) else null
-        }
-        val artHash = if (metaArt != null) {
-            MusicArtStore.save(context, metaArt, title = title)
-        } else {
-            art?.let { MusicArtStore.currentHash(context) }.orEmpty()
-        }
-
-        return MusicFormatter.fromMetadata(
+        val mediaId = meta.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty()
+        val artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?.trim()
+            .orEmpty()
+            .ifBlank { meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim().orEmpty() }
+        val metaArt = MusicArtLoader.loadFromMetadata(context, meta, controller.packageName)
+        val candidate = MusicFormatter.fromMetadata(
             title = meta.getString(MediaMetadata.METADATA_KEY_TITLE),
-            artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST),
+            artist = artist,
             albumArtist = meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
             appLabel = appLabel,
             isPlaying = playing,
             updatedAtEpochMs = System.currentTimeMillis(),
             packageName = controller.packageName,
             artUri = artUri,
-            artHash = artHash,
-        )
+            mediaId = mediaId,
+        ) ?: return null
+        val storedArt = if (metaArt == null) {
+            MusicArtStore.load(context, MusicArtIdentity.acceptableFor(candidate))
+        } else {
+            null
+        }
+        val artHash = when {
+            metaArt != null -> MusicArtStore.fingerprint(metaArt)
+            storedArt != null -> MusicArtStore.currentHash(context)
+            else -> ""
+        }
+        return MusicSessionSnapshot(candidate.copy(artHash = artHash), metaArt)
     }
 
     /** Covers immediately around the active queue item for carousel-style widgets. */
@@ -170,11 +183,13 @@ object MusicSessionReader {
         val neighborIndex = if (previous) activeIndex - 1 else activeIndex + 1
         return queue.getOrNull(neighborIndex)?.description?.let { description ->
             description.iconBitmap?.let(MusicArtLoader::bound) ?: description.iconUri?.let { uri ->
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream)
-                        ?.let(MusicArtLoader::bound)
-                }.getOrNull()
+                MusicArtLoader.loadFromUri(context, uri)
             }
         }
     }
 }
+
+internal data class MusicSessionSnapshot(
+    val track: MusicNowPlaying,
+    val artwork: android.graphics.Bitmap?,
+)

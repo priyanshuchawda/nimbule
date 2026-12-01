@@ -69,7 +69,13 @@ class MusicRichWidget : GlanceAppWidget() {
             val deviceBattery = prefs[MusicPublisher.deviceBatteryKey]
             val musicMode = mode == "playing" || mode == "paused"
             val art = if (musicMode) {
-                MusicArtStore.load(context, expectedTitle = title.takeIf { it.isNotBlank() })
+MusicArtStore.load(
+                    context,
+                    setOfNotNull(
+                        prefs[MusicPublisher.artIdentityKey],
+                        prefs[MusicPublisher.artFallbackIdentityKey],
+                    ),
+                )
             } else {
                 null
             }
