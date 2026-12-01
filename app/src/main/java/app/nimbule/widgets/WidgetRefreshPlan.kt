@@ -37,10 +37,8 @@ enum class WidgetRefreshReason(
 ) {
     WALLPAPER_APPLIED(allRefreshTargets, immediate = false),
     WALLPAPER_COLORS_CHANGED(allRefreshTargets, immediate = false),
-    APPLICATION_INITIALIZATION(
-        setOf(WidgetRefreshTarget.POLAROID, WidgetRefreshTarget.MUSIC),
-        immediate = false,
-    ),
+    POLAROID_PROCESS_INITIALIZATION(setOf(WidgetRefreshTarget.POLAROID), immediate = false),
+    MUSIC_PROCESS_INITIALIZATION(setOf(WidgetRefreshTarget.MUSIC), immediate = false),
     PHOTO_PERMISSION_CHANGED(setOf(WidgetRefreshTarget.POLAROID), immediate = true),
     BLUETOOTH_PERMISSION_CHANGED(
         setOf(WidgetRefreshTarget.CAPSULE, WidgetRefreshTarget.MUSIC, WidgetRefreshTarget.NOW),
@@ -51,6 +49,14 @@ enum class WidgetRefreshReason(
         immediate = true,
     ),
     EXPLICIT_REFRESH_ALL(allRefreshTargets, immediate = true),
+}
+
+internal fun applicationInitializationReasons(
+    hasPolaroidWidget: Boolean,
+    hasMusicWidget: Boolean,
+): Set<WidgetRefreshReason> = buildSet {
+    if (hasPolaroidWidget) add(WidgetRefreshReason.POLAROID_PROCESS_INITIALIZATION)
+    if (hasMusicWidget) add(WidgetRefreshReason.MUSIC_PROCESS_INITIALIZATION)
 }
 
 data class WidgetRefreshBatch(

@@ -2,6 +2,8 @@ package app.nimbule
 
 import android.app.Application
 import android.app.WallpaperManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.ComponentCallbacks2
 import android.os.Handler
 import android.os.Looper
@@ -12,9 +14,11 @@ import app.nimbule.ui.DayPart
 import app.nimbule.ui.WallpaperDayPartEngine
 import app.nimbule.widgets.ClockTicker
 import app.nimbule.widgets.MusicTicker
+import app.nimbule.widgets.PolaroidReceiver
 import app.nimbule.widgets.WallpaperDayPartScheduler
 import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.widgets.WidgetRefreshReason
+import app.nimbule.widgets.applicationInitializationReasons
 import app.nimbule.workers.CalendarRefreshWorker
 import app.nimbule.workers.WeatherRefreshWorker
 import kotlinx.coroutines.CoroutineScope
@@ -47,8 +51,13 @@ class NimbuleApp : Application() {
             Handler(Looper.getMainLooper()),
         )
         ClockTicker.attach(this)
-        MusicTicker.attach(this)
-        WidgetRefresh.request(this, WidgetRefreshReason.APPLICATION_INITIALIZATION)
+        val hasMusicWidget = MusicTicker.attach(this)
+        val hasPolaroidWidget = AppWidgetManager.getInstance(this)
+            .getAppWidgetIds(ComponentName(this, PolaroidReceiver::class.java))
+            .isNotEmpty()
+        applicationInitializationReasons(hasPolaroidWidget, hasMusicWidget).forEach { reason ->
+            WidgetRefresh.request(this, reason)
+        }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             val store = WallpaperScheduleStore(this@NimbuleApp)
             if (store.pinSunsetDefault()) {

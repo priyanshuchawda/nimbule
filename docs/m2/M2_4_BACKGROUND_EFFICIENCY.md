@@ -18,11 +18,20 @@ The five-minute music safety-net now uses `AlarmManager.ELAPSED_REALTIME` instea
 
 The fallback alarm type is covered by a unit test. Device-side alarm inspection and a matched unplugged comparison remain future validation.
 
+## Process-start refresh gating
+
+`NimbuleApp` previously submitted one initialization batch for Polaroid and Music on every process start, even when neither provider had a hosted widget. It now submits a target-specific initialization reason only for a placed consumer. `MusicTicker.attach()` returns the placement result from its existing provider scan, avoiding a second four-provider lookup at startup. This avoids starting a Polaroid worker or music capture for an absent widget group; when a widget is present, its previous recovery refresh remains. The change does not eliminate initialization work for the owner's current layout, which has both groups. Frequency and energy impact remain unmeasured.
+
+The clock's Handler pulse and non-wakeup RTC alarm remain in place: the Handler services minute transitions while the process is live, while the alarm preserves refresh after ordinary process death. `lastShownMinute` prevents duplicate same-minute draws, and `schedulingLock` serializes scheduling changes. No source evidence justified removing either path without weakening one of those behaviors.
+
+Weather and Calendar periodic registrations also remain in `NimbuleApp.onCreate()`. Their unique periodic requests use `ExistingPeriodicWorkPolicy.UPDATE`, which applies the current specification while preserving the enqueue schedule. Replacing it with `KEEP` would ignore a changed request specification; no measured enqueue cost justifies that trade-off yet. The wallpaper startup path's sunset pin is persisted as a one-time migration, and automatic mode calls `applyCurrentIfNeeded()`, which checks the last applied day-part and skips `WallpaperManager` when it is already current. No wallpaper or periodic-worker policy was changed in this pass.
+
 ## Follow-up: last-widget removal race
 
 An in-flight `MusicPublisher.pushNow()` could observe a placed widget, then finish after the final instance was removed and recreate the fallback alarm after `onDisabled()` had canceled it. The follow-up change closes this race:
 
 - `MusicTicker.schedule()` now rechecks current widget placement while holding the same lock used for receiver registration changes. It cancels instead of scheduling when the last widget is gone.
+- `MusicTicker.cancel()` now uses that same lock, serializing screen-off/last-widget cancellation against fallback scheduling. If a schedule operation is already checking placement, cancellation follows it and removes the resulting alarm; if cancellation wins first, the later schedule rechecks screen and placement state before setting an alarm.
 - `MusicPublisher.pushNow()` checks placement before reading MediaSession/audio-device state or persisting music state. With no dedicated music widget, it skips that work and cancels any stale fallback.
 - A repository-wide Kotlin reference search found `MusicRepository` is only written by `MusicPublisher` and has no current `.latest()` consumer. Widget initialization uses the separate Glance state path in `writeStateFor()`, and optimistic media-control actions continue to persist and publish their snapshot. No observed Capsule/Now/settings consumer depends on the skipped no-widget `pushNow()` persistence path.
 - Provider `onDisabled()` callbacks run the Glance superclass lifecycle before reconciling registration.
@@ -50,6 +59,8 @@ Command:
 Result after the initial change: `BUILD SUCCESSFUL` in 5m37s; 125 unit tests passed with 0 failures, 0 errors, and 0 skipped. After the race fix: `BUILD SUCCESSFUL` in 7m44s; 126 unit tests passed with 0 failures, 0 errors, and 0 skipped. M0Bench lint completed with 0 errors and 56 warnings. `git diff --check` passed.
 
 After changing the fallback alarm to non-wakeup, the same command completed successfully in 7m33s. All 127 unit tests passed with 0 failures, 0 errors, and 0 skipped; M0Bench lint completed with 0 errors and 56 warnings. The new policy test asserts `ELAPSED_REALTIME`.
+
+After serializing fallback cancellation with scheduling and gating process-start refreshes by placed Polaroid/Music consumers, the same test/build/lint tasks completed successfully in 3m28s. All 128 unit tests passed with 0 failures, 0 errors, and 0 skipped; M0Bench lint completed with 0 errors and 56 warnings. The latest candidate was not installed during this pass; no phone state was changed.
 
 The candidate APK SHA-256 is `D02CA699235868C35B1725375551407B3153745A1865A4755F14E41EBE9E18E4`. Before installation, `apksigner` reported the same signer digest for the installed and candidate M0Bench APKs: `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`. `adb install -r` succeeded for `app.nimbule.m0bench`; package version remained `0.9.20-m0bench` / version code 52. The read-only widget-host snapshot still listed the 11 existing M0Bench instances, and `READ_MEDIA_IMAGES` remained `allow`. No daily-app APK was installed.
 
@@ -79,3 +90,4 @@ This completes only the short idle smoke. Matched two-hour screen-off trials and
 ## Android API reference
 
 - [AlarmManager `ELAPSED_REALTIME`](https://developer.android.com/reference/android/app/AlarmManager#ELAPSED_REALTIME): elapsed-realtime alarm that does not wake the device; delivery is deferred until the next wake if it expires during sleep. Retrieved 2026-12-01.
+- [ExistingPeriodicWorkPolicy](https://developer.android.com/reference/androidx/work/ExistingPeriodicWorkPolicy): `UPDATE` applies a new specification to existing pending unique periodic work and preserves its enqueue time unless periodicity changes. Retrieved 2026-12-01.

@@ -11,7 +11,7 @@ The refresh coordinator and matched simulated comparison are complete on `m2/ref
 - Removed redundant Music Poster and Music Rich `updateAll()` calls after `MusicPublisher.pushNow()`, which already updates those provider instances.
 - Added `requestAndAwait()` for wallpaper alarm refreshes. Wallpaper receivers keep `goAsync()` pending through wallpaper application and actor batch completion, with a 7 second actor wait and 8 second receiver bound. Timeouts and target failures are logged. Work that exceeds this bound cannot be guaranteed to survive process termination.
 - Clock scheduling and cancellation share a lock. Startup wallpaper reconciliation no longer uses `force=true`; it applies only when the stored day-part is stale and retains the next alarm.
-- The process-start `APPLICATION_INITIALIZATION` refresh for Polaroid and Music remains. Its frequency and necessity on component-triggered process starts are not measured; review it with the photo and music phases.
+- At M2.2 closure, the process-start `APPLICATION_INITIALIZATION` refresh for Polaroid and Music remained, with frequency and necessity unmeasured. M2.4 later split this into Polaroid and Music target-specific refreshes gated on whether those widget groups are placed; frequency with active consumers remains unmeasured.
 
 ## Matched simulated comparison
 

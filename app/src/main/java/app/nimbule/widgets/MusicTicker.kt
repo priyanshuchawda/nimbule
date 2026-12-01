@@ -32,14 +32,14 @@ object MusicTicker {
     @Volatile private var screenWatch: BroadcastReceiver? = null
     private val registrationLock = Any()
 
-    fun attach(context: Context) {
+    fun attach(context: Context): Boolean {
         val app = context.applicationContext
         synchronized(registrationLock) {
             if (!hasAnyMusicWidget(app)) {
                 detachLocked(app)
-                return
+                return false
             }
-            if (screenWatch != null) return
+            if (screenWatch != null) return true
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) {
                     M1Trace.section("MusicTicker.screenEvent") {
@@ -58,6 +58,7 @@ object MusicTicker {
             }
             app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             screenWatch = receiver
+            return true
         }
     }
 
@@ -110,7 +111,9 @@ object MusicTicker {
     }
 
     fun cancel(context: Context) {
-        context.getSystemService(AlarmManager::class.java)?.cancel(pending(context))
+        synchronized(registrationLock) {
+            context.getSystemService(AlarmManager::class.java)?.cancel(pending(context))
+        }
     }
 
     private fun pending(context: Context): PendingIntent {

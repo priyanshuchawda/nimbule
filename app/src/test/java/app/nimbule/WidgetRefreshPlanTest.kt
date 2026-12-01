@@ -7,6 +7,7 @@ import app.nimbule.widgets.WidgetRefreshTarget
 import app.nimbule.widgets.WidgetRefreshActor
 import app.nimbule.widgets.WidgetRefreshExecutionResult
 import app.nimbule.widgets.executeRefreshTargets
+import app.nimbule.widgets.applicationInitializationReasons
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +56,24 @@ class WidgetRefreshPlanTest {
     }
 
     @Test
+    fun processInitializationRefreshesOnlyPlacedPhotoAndMusicConsumers() {
+        assertThat(applicationInitializationReasons(false, false)).isEmpty()
+        assertThat(applicationInitializationReasons(true, false))
+            .containsExactly(WidgetRefreshReason.POLAROID_PROCESS_INITIALIZATION)
+        assertThat(applicationInitializationReasons(false, true))
+            .containsExactly(WidgetRefreshReason.MUSIC_PROCESS_INITIALIZATION)
+        assertThat(applicationInitializationReasons(true, true)).containsExactly(
+            WidgetRefreshReason.POLAROID_PROCESS_INITIALIZATION,
+            WidgetRefreshReason.MUSIC_PROCESS_INITIALIZATION,
+        )
+
+        assertThat(WidgetRefreshBatch.forReason(WidgetRefreshReason.POLAROID_PROCESS_INITIALIZATION).targets)
+            .containsExactly(WidgetRefreshTarget.POLAROID)
+        assertThat(WidgetRefreshBatch.forReason(WidgetRefreshReason.MUSIC_PROCESS_INITIALIZATION).targets)
+            .containsExactly(WidgetRefreshTarget.MUSIC)
+    }
+
+    @Test
     fun explicitRefreshMakesMergedBatchImmediateWithoutDroppingEarlierReasons() {
         val batch = WidgetRefreshBatch.forReason(WidgetRefreshReason.PHOTO_PERMISSION_CHANGED)
             .merge(WidgetRefreshReason.EXPLICIT_REFRESH_ALL)
@@ -76,7 +95,8 @@ class WidgetRefreshPlanTest {
             WidgetRefreshReason.WALLPAPER_APPLIED,
             WidgetRefreshReason.PHOTO_PERMISSION_CHANGED,
             WidgetRefreshReason.BLUETOOTH_PERMISSION_CHANGED,
-            WidgetRefreshReason.APPLICATION_INITIALIZATION,
+            WidgetRefreshReason.POLAROID_PROCESS_INITIALIZATION,
+            WidgetRefreshReason.MUSIC_PROCESS_INITIALIZATION,
         )
         repeat(8) { worker ->
             thread {
