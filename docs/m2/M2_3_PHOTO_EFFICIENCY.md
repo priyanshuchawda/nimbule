@@ -47,17 +47,12 @@ Fixture hashes are documented in [the M1 baseline](../m0/M1_BASELINE_AND_M2_PLAN
 
 ## Verification and device preservation
 
-- The follow-up verification run of `:app:testDebugUnitTest`, `:app:assembleM0Bench`, and `:app:lintM0Bench` passed: 122 unit tests, 0 failures/errors; optimized M0Bench APK assembled; lint reported 0 errors. The lint warning count includes pre-existing project suggestions and target-SDK/dependency notices.
-- The rebuilt M0Bench APK was installed in place only after its signer matched the installed benchmark package. The isolated 48 MP PNG cache diagnostic then reported 9 hits, 1 miss, 0 evictions, and 852,800 retained bytes (under the 2 MiB cap). Its result explicitly states `personalMediaAccessed=false` and `widgetPublicationPerformed=false`.
-- On-device synthetic smoke before the final copied-allocation guard (2026-12-01): APK SHA-256 `502983113611BC9B818AAE3B65F66F46DF449D176E6676CDB59F3CE3A7CBF179`; synthetic 48 MP PNG first request 1,452.6 ms, nine warm requests median 1.10 ms (maximum 2.14 ms), 9 hits/1 miss, 852,800 retained bytes. This is a single smoke run with synthetic content, not a matched performance comparison.
-- The final source after adding the retained-copy allocation check built as APK SHA-256 `37F7455CB8A9509E2211B2F27FD8EEFBC0909732605F6345B977D3F0C52BD067`, with the same signing certificate. The phone disconnected from ADB before that final APK could be installed; therefore, this final small guard has build/test/lint verification but not an on-device run. The previously installed M0Bench APK and its 11 widget instances were not changed by the failed install attempt.
-- After installation, `dumpsys appwidget` still reported 11 hosted `app.nimbule.m0bench` widget instances. `app.nimbule.debug` remained version `0.9.20-debug`, version code 52, minSdk 31, with its prior last-update time unchanged; no daily-app install, uninstall, data clear, or permission grant was performed.
-- The isolated test exercises the synthetic content provider, not the MediaStore cache-validation path. No actual-gallery query, partial-photo revocation, widget visual state, or battery behavior was tested.
-- `git diff --check`: rerun before commit.
-- `git diff --check`: passed before report addition; rerun before commit.
-- The candidate M0Bench APK was installed in place only after the signer matched the existing benchmark app. Built and pulled installed APK SHA-256: `4580B0BF60B5F32FC49D86762C14730F0CF23A39272FB3672622397FF283AF37`. Signing certificate SHA-256: `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`.
-- The daily `app.nimbule.debug` package remains version `0.9.20-debug`, version code 52, minSdk 31. No install, uninstall, data clear, or permission grant was performed for it.
-- The launcher still reports 11 `app.nimbule.m0bench` widget instances and 5 `app.nimbule.debug` instances (16 hosted instances total).
+- `:app:testDebugUnitTest`, `:app:assembleM0Bench`, and `:app:lintM0Bench` passed: 122 unit tests, 0 failures/errors; optimized M0Bench APK assembled; lint reported 0 errors and 54 warnings.
+- Final APK after the retained-copy allocation check was installed in place only after certificate verification. APK SHA-256: `37F7455CB8A9509E2211B2F27FD8EEFBC0909732605F6345B977D3F0C52BD067`; signing certificate SHA-256: `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`.
+- The final synthetic 48 MP PNG smoke recorded a 2,034.3 ms cold request, nine warm requests with 0.65 ms median (1.93 ms maximum), 9 hits/1 miss, 0 evictions, and 852,800 retained bytes. It explicitly reports `personalMediaAccessed=false` and `widgetPublicationPerformed=false`. This is one smoke run, not a matched performance comparison.
+- After the final install, `dumpsys appwidget` reported 11 hosted `app.nimbule.m0bench` instances. `app.nimbule.debug` remained version `0.9.20-debug`, version code 52, minSdk 31, last update `2026-09-13 00:19:42`; no daily-app install, uninstall, data clear, or permission grant was performed.
+- The smoke uses the synthetic content provider, not MediaStore. No actual-gallery query, partial-photo revocation, widget visual state, or battery behavior was tested.
+- `git diff --check` passed before the final evidence update.
 
 ## Remaining M2.3 work
 
