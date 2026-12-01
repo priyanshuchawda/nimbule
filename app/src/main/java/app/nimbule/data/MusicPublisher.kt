@@ -52,6 +52,7 @@ object MusicPublisher {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
+    private val publicationGate = MusicPublicationGate()
     private var debounceJob: Job? = null
     private var lastFingerprint: String? = null
 
@@ -67,47 +68,58 @@ object MusicPublisher {
     /** Read session and write Glance state for one id — safe to call from provideGlance (no update()). */
     suspend fun writeStateFor(context: Context, glanceId: GlanceId) {
         val app = context.applicationContext
-        val snap = capture(app)
-        persistRepo(app, snap)
-        updateAppWidgetState(app, glanceId) { prefs ->
-            writeSnapshot(prefs, snap)
+        mutex.withLock {
+            val generation = publicationGate.current()
+            val snap = capture(app)
+            if (!publicationGate.isCurrent(generation)) return@withLock
+            persistRepo(app, snap)
+            if (!publicationGate.isCurrent(generation)) return@withLock
+            updateAppWidgetState(app, glanceId) { prefs ->
+                writeSnapshot(prefs, snap)
+            }
+            MusicTicker.schedule(
+                app,
+                keepAlive = snap.track != null,
+            )
         }
-        MusicTicker.schedule(
-            app,
-            keepAlive = snap.track != null,
-        )
     }
 
     suspend fun pushNow(context: Context, force: Boolean = false) =
         M1Trace.asyncSpan("MusicPublisher.pushNow") {
+        val generation = publicationGate.begin()
         mutex.withLock {
+            if (!publicationGate.isCurrent(generation)) return@withLock
             val app = context.applicationContext
             if (!MusicTicker.hasAnyMusicWidget(app)) {
                 MusicTicker.schedule(app, keepAlive = false)
                 return@withLock
             }
             val snap = capture(app)
+            if (!publicationGate.isCurrent(generation)) return@withLock
             val fingerprint = snap.fingerprint
             if (!force && fingerprint == lastFingerprint) {
                 MusicTicker.schedule(app, keepAlive = snap.track != null)
                 return@withLock
             }
-            lastFingerprint = fingerprint
             persistRepo(app, snap)
             ensureArt(app, snap.track)
 
             val manager = GlanceAppWidgetManager(app)
             var anyPlaced = false
             for (widget in musicWidgets) {
+                if (!publicationGate.isCurrent(generation)) return@withLock
                 val ids = glanceIds(manager, widget)
                 if (ids.isNotEmpty()) anyPlaced = true
                 for (id in ids) {
+                    if (!publicationGate.isCurrent(generation)) return@withLock
                     M1Trace.asyncSpan("MusicPublisher.update.${widget.javaClass.simpleName}") {
                         updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
                         widget.update(app, id)
                     }
                 }
             }
+            if (!publicationGate.isCurrent(generation)) return@withLock
+            lastFingerprint = fingerprint
             MusicTicker.schedule(
                 app,
                 keepAlive = anyPlaced && snap.track != null,
@@ -130,6 +142,7 @@ object MusicPublisher {
         isPlaying: Boolean = track.isPlaying,
     ) {
         val app = context.applicationContext
+        val generation = publicationGate.begin()
         val adjusted = track.copy(isPlaying = isPlaying, updatedAtEpochMs = System.currentTimeMillis())
         pushOptimisticSnapshot(
             app,
@@ -137,6 +150,7 @@ object MusicPublisher {
             M1Trace.section("MusicPublisher.audioDeviceRead") {
                 AudioDeviceReader.connectedHeadset(app)
             },
+            generation,
         )
     }
 
@@ -149,28 +163,36 @@ object MusicPublisher {
         check(app.packageName == "app.nimbule.m0bench") {
             "Synthetic music updates are restricted to the isolated benchmark package"
         }
+        val generation = publicationGate.begin()
         val adjusted = track.copy(updatedAtEpochMs = System.currentTimeMillis())
-        pushOptimisticSnapshot(app, adjusted, device = null)
+        pushOptimisticSnapshot(app, adjusted, device = null, generation = generation)
     }
 
     private suspend fun pushOptimisticSnapshot(
         app: Context,
         adjusted: MusicNowPlaying,
         device: ConnectedAudioDevice?,
+        generation: Long,
     ) = M1Trace.asyncSpan("MusicPublisher.pushOptimistic") {
-        val snap = Snapshot(
-            mode = if (adjusted.isPlaying) "playing" else "paused",
-            track = adjusted,
-            device = device,
-        )
-        lastFingerprint = null
-        persistRepo(app, snap)
-        val manager = GlanceAppWidgetManager(app)
-        for (widget in musicWidgets) {
-            for (id in glanceIds(manager, widget)) {
-                M1Trace.asyncSpan("MusicPublisher.optimisticUpdate.${widget.javaClass.simpleName}") {
-                    updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
-                    widget.update(app, id)
+        mutex.withLock {
+            if (!publicationGate.isCurrent(generation)) return@withLock
+            val snap = Snapshot(
+                mode = if (adjusted.isPlaying) "playing" else "paused",
+                track = adjusted,
+                device = device,
+            )
+            lastFingerprint = null
+            persistRepo(app, snap)
+            if (!publicationGate.isCurrent(generation)) return@withLock
+            val manager = GlanceAppWidgetManager(app)
+            for (widget in musicWidgets) {
+                if (!publicationGate.isCurrent(generation)) return@withLock
+                for (id in glanceIds(manager, widget)) {
+                    if (!publicationGate.isCurrent(generation)) return@withLock
+                    M1Trace.asyncSpan("MusicPublisher.optimisticUpdate.${widget.javaClass.simpleName}") {
+                        updateAppWidgetState(app, id) { prefs -> writeSnapshot(prefs, snap) }
+                        widget.update(app, id)
+                    }
                 }
             }
         }
@@ -199,6 +221,7 @@ object MusicPublisher {
                 mode,
                 track?.title.orEmpty(),
                 track?.artist.orEmpty(),
+                track?.packageName.orEmpty(),
                 track?.isPlaying?.toString().orEmpty(),
                 track?.artUri.orEmpty(),
                 track?.artHash.orEmpty(),

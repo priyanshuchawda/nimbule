@@ -169,9 +169,10 @@ object MusicSessionReader {
         if (activeIndex < 0) return null
         val neighborIndex = if (previous) activeIndex - 1 else activeIndex + 1
         return queue.getOrNull(neighborIndex)?.description?.let { description ->
-            description.iconBitmap ?: description.iconUri?.let { uri ->
+            description.iconBitmap?.let(MusicArtLoader::bound) ?: description.iconUri?.let { uri ->
                 runCatching {
                     context.contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream)
+                        ?.let(MusicArtLoader::bound)
                 }.getOrNull()
             }
         }
