@@ -1,0 +1,75 @@
+# M3 — Integrated validation
+
+Status: **preparation complete; physical comparison not started**  
+Branch: `m3/integrated-validation`  
+M2.5 source base: `e3dc3dc8321211b14fb021f473967b40842cf004`  
+`main` remains the frozen pre-optimization source anchor `c714396b7e61bc031410d7b13b0a7206e4e2fa86`.
+
+M3 compares the preserved M1/M2 baseline artifact with a release-equivalent M2 candidate on the same Redmi 13 5G. It is a validation phase, not another optimization phase. Do not merge the candidate into `main` or install the daily application during M3.
+
+## Artifact gates
+
+The frozen baseline is `captures/m2/baseline-c714396/app.nimbule.m0bench-installed.apk`, SHA-256 `148509B75B3CA44388DE4B904692D962FAC01EAC537FD0150542D4642C1DE429`. Its APK metadata embeds build revision `a177b0b7c25d5cfe0113322489e0a6ab23a205cc`; the M2 baseline manifest uses `c714396b7e61bc031410d7b13b0a7206e4e2fa86` as the source anchor. I checked the ancestry and diff: `a177b0b` is an ancestor of `c714396`, and the intervening changes are confined to M0Bench diagnostics/provider files and documentation; production app source and build files are unchanged. Therefore it is a frozen production-code baseline, but its M0Bench harness predates the final M1 additions. M3 must use only workloads supported by both artifacts for direct baseline/candidate comparisons and report this harness difference.
+
+The candidate built from M2.5 source commit `e3dc3dc8321211b14fb021f473967b40842cf004` is `app/build/outputs/apk/m0Bench/app-m0Bench.apk`, SHA-256 `1A01ADC462B7708BE21C842527B7F4630750CE37D90C07301EDF90419B3DF429`. Both APKs use package `app.nimbule.m0bench`, version code 52, and the same previously verified signing certificate `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`.
+
+The locally assembled Macrobenchmark APK is `macrobenchmark/build/outputs/apk/m0Bench/macrobenchmark-m0Bench.apk`, SHA-256 `87E4909D2C98EBC8F8C6507339100A1D455B5EF5486363F2323A3F75A06EEE07`, package `app.nimbule.benchmark`, signed with the same local debug certificate. It is a local ignored artifact and has not been installed.
+
+Run the artifact-only gate before device work:
+
+```powershell
+pwsh -NoProfile -File scripts/m3-verify-apk-pair.ps1
+```
+
+It validates the frozen baseline hash and source revision, candidate package/certificate/revision, and writes a redacted pair manifest under ignored `captures/m3/`. It does not use ADB or install an APK. Rebuild the candidate from the exact source commit before a comparison; record the resulting APK hash in the run manifest. The M1 `scripts/m1-capture-manifest.ps1` accepts explicit target/test APK paths and records installed artifact equality, compilation mode, launcher/ART versions, battery snapshot, widget counts and working-tree identity. Continue to use that script for per-run device manifests.
+
+## Device preservation and controlled conditions
+
+- Keep the five `app.nimbule.debug` widgets, its data, permissions and installed APK unchanged.
+- Keep all eleven `app.nimbule.m0bench` widgets and existing benchmark placement. Do not run setup flows that remove/recreate them.
+- Baseline and candidate have the same M0Bench package, version code and signing certificate. An in-place `adb install -r` is the only allowed app replacement method; verify exact package/signature and widget inventory before and after. Do not uninstall or clear data.
+- Battery Saver stays **enabled** for every run because that is the owner's normal mode. Hold display brightness, refresh rate, network connectivity, audio state, launcher layout, widget sizes and starting thermal/battery conditions as steady as practical. Record any deviation.
+- Use USB for APK transfer, installation and large Perfetto traces. Use wireless ADB for unplugged trials, with only start/end captures and no continuous polling. Keep the connection method consistent within matched pairs and record disconnects.
+- Use only deterministic synthetic photo/media fixtures in automated workloads. The benchmark photo fixture guard must be enabled and verified before any photo workload; never capture or log personal photo content. If the frozen baseline cannot provide fixture-only MediaStore access, limit its photo comparison to the existing synthetic fixture path and report actual MediaStore validation as candidate-only.
+- Do not force-stop when simulating normal process absence. Never change lock-screen security, global thermal controls, battery overrides, or the owner's wallpaper.
+
+## Comparison matrix
+
+Run the same workload and repetitions against baseline and candidate. Preserve raw traces/screenshots only in ignored local `captures/m3/`; commit redacted summaries and schemas only.
+
+| Area | Workload and checks | Measurements and evidence |
+| --- | --- | --- |
+| Startup | Macrobenchmark hot, warm, and supported cold startup; at least 20 iterations each, same compilation mode | TTID, TTFD where instrumented, distributions, failures, APK identity. Keep host `am start -W` separate. |
+| UI and widget interaction | Bus cycle 20; Polaroid synthetic shuffle 30; timetable, clock, music controls and each provider 20; duplicate Rich instances; rapid/concurrent refresh | Per-tap target and state checks from `m1-run-home-widget-taps.ps1`; device event, receiver, operation, publication and visible-state boundaries kept separate. |
+| Photo | Synthetic fixture shuffle, unchanged restore, resize, empty state; candidate-only guarded MediaStore fixture validation | Query/decode/render/publish counts, durations, dimensions, cache hit/miss, actual expected widget content. Never infer gallery behavior from the synthetic ContentProvider. |
+| Music | 20 deterministic local/synthetic metadata transitions; unchanged callback, artwork change, A→B→A, pause/resume, rapid switch and duplicate Rich | Capture/decode/hash/save counts, state writes, per-provider dispatch, artwork identity, stale/partial recovery and visible track/art correctness. Clearly label synthetic publisher workload versus real MediaSession callbacks. |
+| CPU and rendering | Short validated Perfetto traces around Bus, Polaroid, music and refresh burst workloads | App process/thread on-CPU, scheduler delay, frequency/core residency, Binder, GC, trace loss and available launcher FrameTimeline. Use operation spans/cookies; do not use whole trace-window CPU as operation cost. GPU frequency/memory are not utilization; power rails remain unavailable unless a successful source proves otherwise. |
+| Memory | Process absent, initialized, activity foreground/background, widget updates; 10/25/50/100 updates and cooldown, repeat key workloads | App and `com.miui.home` PSS/RSS/swap PSS, Java/native heap and graphics where supported; RemoteViews payload separately. Absent process means “not running,” not 0 PSS. Launcher PSS is not Nimbule-attributed RAM. |
+| Background | Screen-on interactive 30 min; screen-off 2 h; overnight 6–8 h where practical | Start/end app-specific alarms/jobs/process/wakeup/network counters and widget publications; total-device battery counters separately. No continuous ADB polling. |
+| Screen wake | 30 eligible screen/wake/unlock cycles for resident, cached and naturally absent app states | Event delivery, operation outcome, publication and visible correctness; record process state. Dynamic receiver absence is an accepted platform limit; explicit force-stop is a separate case. |
+| Integrated correctness | Resize, restore where non-destructive, process recreation, all 10 provider types, permission-denied/partial synthetic cases | Expected content, accessibility, crash/ANR counts, stale artwork, duplicate or unrelated publications, errors and incomplete operations. |
+
+## Run order and analysis
+
+1. Verify artifact pair, same package/certificate, candidate build revision, daily/benchmark widget counts, fixture guard and device configuration. Keep the frozen baseline file read-only.
+2. For each app variant, install/update only `app.nimbule.m0bench` with `adb install -r`; confirm package version, pulled APK SHA-256, permissions and 11 widget instances. Do not use connected-test installation if it can recreate the launcher layout.
+3. Warm up each workload consistently, then collect the defined samples. Use identical fixture hashes, launcher dimensions and interaction steps. Capture visible state per interaction rather than treating a successful service call as visual success.
+4. Use short traces for operation cost and separate longer unplugged runs for battery/background activity. Battery saver remains on. Start/end whole-device charge counter and temperature do not identify per-app energy use; report per-UID counters only when the device exposes valid deltas and describe their scope.
+5. Alternate baseline/candidate order across repeated sessions where practical. Report sample count, median, p90/p95, maximum, failures, spread/uncertainty, device state, trace health and artifact hashes. Compare matched conditions; do not combine older APK hashes or different workload boundaries into one “before/after” claim.
+6. Restore the M2 candidate to M0Bench after baseline trials using `adb install -r`, then verify the 11 benchmark and five daily widgets and their package identities. Do not modify `main` or the daily app.
+
+## Existing tooling and outputs
+
+- `scripts/m3-verify-apk-pair.ps1`: local APK package, revision, hash and signing-certificate preflight.
+- `scripts/m1-capture-manifest.ps1`: run identity, installed APK equality, launcher/ART, battery snapshot and widget inventory.
+- `scripts/m1-run-home-widget-taps.ps1`: guarded launcher targets, per-interaction state checks and input timing; command round-trip is not visible latency.
+- `app/src/m0Bench/.../M0BenchDiagnosticsActivity.kt`: isolated direct provider, synthetic photo, music, refresh-burst and widget-memory workloads. Its direct invocation timings are not genuine launcher interaction latency.
+- `macrobenchmark/src/main/.../NimbuleStartupBenchmark.kt`: startup workload definitions.
+- `scripts/m1-analyze-traces.ps1` and `scripts/m1_trace_report.py`: current trace analysis; retain marker health and incomplete-trace rejection in the result.
+- Raw device captures and manifests stay in ignored `captures/m3/`. The committed report must contain only fixture IDs/hashes and redacted aggregate results.
+
+## Completion gate
+
+M3 ends when matched startup, primary widget interaction/rendering, music/photo, memory, background, and controlled unplugged comparisons are either complete or classified as a concrete accepted device limitation; all critical widget behavior passes; no unsupported GPU/power claims remain; and the final report ranks verified regressions/improvements with uncertainty. Battery savings are not established by unchanged displayed percent or total-device discharge alone.
+
+The artifact preflight is prepared; no M3 device comparison, APK installation, launcher interaction, or battery trial has been run from this branch yet.
