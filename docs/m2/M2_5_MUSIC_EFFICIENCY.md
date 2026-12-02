@@ -48,7 +48,7 @@ Provider-ID enumeration errors are no longer converted to empty lists. An except
 - Identity tests cover player, media ID, artist, artwork URI, notification scope, and exact-track precedence over notification fallback identity.
 - Existing image-dimension policy tests remain applicable.
 - Final `:app:testDebugUnitTest :app:assembleM0Bench :app:lintM0Bench` completed on 2026-12-02: 143 unit tests, zero failures/errors; APK assembly succeeded; lint reported zero errors and 54 warnings.
-- Built artifact: `app/build/outputs/apk/m0Bench/app-m0Bench.apk`, 12,296,907 bytes, SHA-256 `5154F87E9ADBFA092E8A3845AD6FE69D74BEF26A7AF5FEFD37A166015ACF96D2` (local build artifact; not committed or installed).
+- Built artifact from source commit `e3dc3dc8321211b14fb021f473967b40842cf004`: `app/build/outputs/apk/m0Bench/app-m0Bench.apk`, 12,296,907 bytes, SHA-256 `1A01ADC462B7708BE21C842527B7F4630750CE37D90C07301EDF90419B3DF429`. Its package is `app.nimbule.m0bench`, version `0.9.20-m0bench`/52, and its certificate SHA-256 matches the frozen baseline (`b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`). Artifact remains local/ignored and was not installed.
 
 These tests exercise pure policy and source-level coordination. They do not run a live MediaSession, concurrent Glance renderer, or Android native image decoder.
 
