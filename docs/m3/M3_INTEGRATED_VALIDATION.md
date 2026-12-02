@@ -106,6 +106,17 @@ M3 ends when matched startup, primary widget interaction/rendering, music/photo,
 - Guarded launcher runner v3 now waits for route state up to a bounded timeout, records observation time and receiver/route/publication markers, classifies missing input/receiver evidence, state mutation, publication, presentation and observation failures, preserves partial CSV plus a run manifest, and exits nonzero for any failed or missing Bus transition. Twenty focused PowerShell guard/classification/correlation tests pass; script parsing and `git diff --check` pass.
 - Final validation and install: 143 Debug unit tests pass; `:app:assembleM0Bench` and `:app:lintM0Bench` succeed. Lint reports 54 warnings and no errors. The installed `app.nimbule.m0bench` APK exactly matches the built artifact SHA-256 `02216B1CF885D5507B830E37B39B7DDE97928463AD87CFABE3CD9677B62A245C` (version code 52, `0.9.20-m0bench`); `apksigner` confirmed the candidate and previous M0Bench APK use the same certificate digest `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`. The in-place update preserved 11 M0Bench widgets and five daily widgets. The daily APK SHA-256 remained `8EE5335FABBB9A53FE64E1040E75802EB48DFAA9C89D2DA9A64CBD06EEFCFCFD` before and after. The current phone remains USB-powered with Battery Saver OFF; this is not a discharge test.
 
+### Wired widget memory workloads (2026-12-02)
+
+Two candidate-only workloads performed 100 actual M0Bench widget publications each while USB-powered, Battery Saver OFF, Android thermal status 0, battery 27% and 30°C. Polaroid used the confirmed isolated synthetic-photo fixture; Bus did not read photo data. No explicit garbage collection was run; external app and launcher `dumpsys meminfo` snapshots were taken before and after a five-second natural cooldown.
+
+| Provider | App PSS before (kB, dumpsys) | App PSS during updates at 10 / 25 / 50 / 100 (kB, Debug.MemoryInfo) | App PSS after cooldown (kB, dumpsys) | Launcher PSS before → after (kB) |
+| --- | ---: | ---: | ---: | ---: |
+| Polaroid, synthetic fixture | 39,357 | 55,973 / 51,074 / 60,094 / 70,495 | 37,421 | 278,650 → 256,196 |
+| Bus | 42,176 | 47,544 / 56,732 / 74,167 / 76,163 | 40,020 | 259,465 → 254,102 |
+
+These single runs show temporary in-run PSS increases that were not retained at the five-second snapshot. The two app memory sampling methods differ; one short run per provider does not establish leak-free behavior or a matched baseline improvement. Launcher PSS is whole-process memory and cannot be attributed to Nimbule. Raw logs and snapshots are retained locally under ignored `captures/m3/runs/mode-c-polaroid-memory-100-20261202/` and `mode-c-bus-memory-100-20261202/`; no personal media or screenshots were captured.
+
 ### Wired startup comparison (2026-12-02)
 
 At 28–29% battery, USB-powered, Battery Saver OFF, with the observed thermal status 0, the frozen baseline and M2.5 candidate each completed 20 TTID samples for hot/None, warm/Default, warm/None and cold/None with shader caches retained. The baseline and candidate APKs matched their recorded hashes; 11 M0Bench and five daily widgets were preserved. These are Mode C charging results; Modes A and B remain pending. Do not repeat this startup matrix solely to fill those modes.
