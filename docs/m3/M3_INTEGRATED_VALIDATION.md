@@ -1,6 +1,6 @@
 # M3 — Integrated validation
 
-Status: **baseline installed; startup attempt blocked by low battery; candidate comparison pending**
+Status: **wired startup comparison complete (Battery Saver OFF); widget, background and unplugged comparisons pending**
 Branch: `m3/integrated-validation`  
 M2.5 source base: `e3dc3dc8321211b14fb021f473967b40842cf004`  
 `main` remains the frozen pre-optimization source anchor `c714396b7e61bc031410d7b13b0a7206e4e2fa86`.
@@ -61,7 +61,7 @@ Run the same workload and repetitions against baseline and candidate. Preserve r
 ## Existing tooling and outputs
 
 - `scripts/m3-verify-apk-pair.ps1`: local APK package, revision, hash and signing-certificate preflight.
-- `scripts/m3-run-startup.ps1`: after the selected APKs are installed, validates their exact hashes, requires at least 25% battery and the explicitly requested Battery Saver state, then runs the four startup tests without suppressing benchmark warnings. Example: `pwsh -NoProfile -File scripts/m3-run-startup.ps1 -RunLabel baseline-saver-on -ExpectedBatterySaver On -TargetApk captures/m2/baseline-c714396/app.nimbule.m0bench-installed.apk`. Raw output and a run manifest stay in ignored `captures/m3/runs/`.
+- `scripts/m3-run-startup.ps1`: after the selected APKs are installed, validates their exact hashes, requires at least 25% battery and the explicitly requested Battery Saver state, then runs one named startup mode without suppressing benchmark warnings. Invoke once per method (`warmStartupCompilationNone`, `warmStartupDefaultCompilation`, `hotStartupCompilationNone`, `coldStartupCompilationNone`). Cold mode stops only the M0Bench process first; it does not clear app data. It passes `androidx.benchmark.dropShaders.enable=false` so cold results use retained shader caches. Raw output, traces and a run manifest stay in ignored `captures/m3/runs/`.
 - `scripts/m1-capture-manifest.ps1`: run identity, installed APK equality, launcher/ART, battery snapshot and widget inventory.
 - `scripts/m1-run-home-widget-taps.ps1`: guarded launcher targets, per-interaction state checks and input timing; command round-trip is not visible latency.
 - `app/src/m0Bench/.../M0BenchDiagnosticsActivity.kt`: isolated direct provider, synthetic photo, music, refresh-burst and widget-memory workloads. Its direct invocation timings are not genuine launcher interaction latency.
@@ -75,10 +75,35 @@ M3 ends when matched startup, primary widget interaction/rendering, music/photo,
 
 ## Device-session progress (2026-12-02)
 
-- USB ADB identified the Redmi 13 5G. The frozen baseline was installed with `adb install -r`; the installed APK hash exactly matches the frozen baseline. The run manifest records 11 M0Bench instances and five daily debug instances after installation. No daily package was modified.
+- USB ADB identified the Redmi 13 5G. The frozen baseline and M2.5 candidate were installed in place with `adb install -r`; each installed APK hash matched its recorded artifact. Run manifests record 11 M0Bench instances and five daily debug instances after each update. No daily package was modified. The candidate is currently installed.
 - Enabled the M0Bench synthetic-photo fixture guard before any photo workload. Its result was verified from the app's diagnostic log. No personal photo workload or capture was run.
-- The current wired condition reports Battery Saver **off**, USB powered, battery at 11%, and 33°C. The owner's requested normal Battery Saver condition is therefore not established for this wired session; record actual system state rather than assuming it.
-- The Macrobenchmark startup class was attempted with all four configured workloads. AndroidX rejected every workload at preflight with `LOW-BATTERY` and requested at least 25% charge because low charge may throttle performance even while plugged in. No startup timing iteration was accepted. The low-battery guard was not suppressed. Although AndroidX offers an error-suppression argument, it warns this compromises accuracy; M3's primary startup runs will not use it.
-- The baseline remains installed. Candidate/baseline M3 timing comparisons and battery trials have not started. Repeat the startup matrix after charge reaches at least 25%, and capture the actual power mode for the run. Any exploratory low-charge measurements must be labeled invalid for primary comparison and kept separate.
+- At 11% charge, AndroidX rejected the startup workloads at preflight with `LOW-BATTERY` and requested at least 25% charge because low charge may throttle performance even while plugged in. No timing iteration from that attempt was accepted. The low-battery guard was not suppressed. Although AndroidX offers an error-suppression argument, it warns this compromises accuracy; M3's primary startup runs do not use it.
+- At 28–29% charge the wired run reported Battery Saver **off** and USB powered. Therefore this comparison is valid for a matched wired/Saver-OFF condition; the owner's Battery Saver ON condition and unplugged comparisons remain pending.
+- Startup measurement intentionally launched M0Bench repeatedly under Macrobenchmark; cold-start preparation force-stopped only `app.nimbule.m0bench`, never the daily app. The later baseline Bus interaction check did **not** launch or tap anything: it aborted before input because the frozen baseline's visible widget did not expose the guarded `bus_cycle` control. Therefore a matched baseline launcher-tap comparison is unavailable; the candidate's earlier 20/20 guarded route transitions remain candidate-only evidence.
+- After that safe abort, the candidate was restored with `adb install -r`; the installed SHA-256 matched `1A01ADC462B7708BE21C842527B7F4630750CE37D90C07301EDF90419B3DF429`. No data was cleared or daily package touched.
 
-The artifact preflight is complete. Integrated device comparison remains pending; the only device mutation so far is the authorized in-place M0Bench baseline update and enabling its synthetic-photo guard. The daily app, its five widgets, and all eleven M0Bench widget instances were preserved.
+### Wired startup comparison (2026-12-02)
+
+At 28–29% battery, USB-powered, Battery Saver OFF, with the observed thermal status 0, the frozen baseline and M2.5 candidate each completed 20 TTID samples for hot/None, warm/Default, warm/None and cold/None with shader caches retained. The baseline and candidate APKs matched their recorded hashes; 11 M0Bench and five daily widgets were preserved. These are a matched wired/Saver-OFF run set; a Battery Saver ON and unplugged comparison remains pending.
+
+| Startup mode | Baseline TTID median (min–max) | Candidate TTID median (min–max) | Samples |
+| --- | ---: | ---: | ---: |
+| Hot / None | 142.2 ms (111.4–167.1) | 151.7 ms (129.4–238.2) | 20 each |
+| Warm / Default | 314.9 ms (249.3–452.0) | 319.5 ms (260.6–534.9) | 20 each |
+| Warm / None | 300.5 ms (267.4–406.7) | 294.5 ms (258.5–369.2) | 20 each |
+| Cold / None, shaders retained | 846.2 ms (801.8–1089.2) | 821.2 ms (576.5–1001.1) | 20 each |
+
+The initial class invocation for each build had one failed cold method: baseline lacked the shader-cache-drop broadcast; candidate reached cold mode while the M0Bench process was already running. The three non-cold methods each completed fully. Cold was then rerun as an isolated method with the documented shader-retention argument; candidate cold passed after stopping only the benchmark process. The failed partial candidate cold attempt produced 17 traces without an accepted TTID distribution; those traces are excluded from the table.
+
+Perfetto Trace Processor successfully queried app-process scheduler slices in all accepted traces. App-process CPU time per iteration (trace-window process CPU, not just a renderer function) was:
+
+| Startup mode | Baseline median / p95 | Candidate median / p95 |
+| --- | ---: | ---: |
+| Hot / None | 65.2 / 158.2 ms | 59.9 / 142.4 ms |
+| Warm / Default | 197.8 / 498.6 ms | 205.5 / 472.2 ms |
+| Warm / None | 204.4 / 396.4 ms | 189.4 / 316.2 ms |
+| Cold / None, shaders retained | 1705.4 / 2122.5 ms | 1446.2 / 1993.4 ms |
+
+These samples do not establish a meaningful improvement: medians are close, tails are broad, baseline and candidate were run sequentially rather than alternating, and temperatures varied between sessions. The three non-cold candidate methods were run with the shader-retention argument; that argument only changes cold shader-cache handling. Perfetto reported `power_rail_empty_packet: 1` in every imported trace, so power-rail and energy data remain unavailable. The accepted CPU scheduler queries returned rows successfully; no GPU utilization or app-specific energy claim is made.
+
+The artifact preflight and startup comparison are complete. Other M3 device comparisons remain pending. Device mutations were limited to in-place M0Bench baseline/candidate updates, enabling its synthetic-photo guard, and benchmark-only startup launches/stops. The daily app, its five widgets, and all eleven M0Bench widget instances were preserved.

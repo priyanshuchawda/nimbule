@@ -4,7 +4,10 @@ param(
     [string]$DeviceSerial,
     [string]$TargetApk = 'captures/m2/baseline-c714396/app.nimbule.m0bench-installed.apk',
     [string]$TestApk = 'macrobenchmark/build/outputs/apk/m0Bench/macrobenchmark-m0Bench.apk',
-    [string]$TestClass = 'app.nimbule.benchmark.NimbuleStartupBenchmark'
+    [string]$TestClass = 'app.nimbule.benchmark.NimbuleStartupBenchmark',
+    [Parameter(Mandatory = $true)]
+    [ValidateSet('warmStartupCompilationNone', 'warmStartupDefaultCompilation', 'hotStartupCompilationNone', 'coldStartupCompilationNone')]
+    [string]$TestMethod
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,14 +86,34 @@ $safeLabel = $RunLabel -replace '[^A-Za-z0-9._-]', '-'
 $runDir = Join-Path $repoRoot "captures/m3/runs/$stamp-$safeLabel"
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 $logPath = Join-Path $runDir 'startup-macrobenchmark.log'
+$targetForceStoppedBeforeRun = $false
+if ($TestMethod -eq 'coldStartupCompilationNone') {
+    # Startup cold-start preparation only; no data is cleared and only M0Bench is affected.
+    Invoke-AdbText @('shell', 'am', 'force-stop', 'app.nimbule.m0bench') | Out-Null
+    $targetForceStoppedBeforeRun = $true
+}
 $startedAt = (Get-Date).ToString('o')
-$classSelector = "$TestClass"
-$rawOutput = & adb -s $script:serial shell am instrument -w -e class $classSelector app.nimbule.benchmark/androidx.test.runner.AndroidJUnitRunner 2>&1 | Tee-Object -FilePath $logPath | Out-String
+$classSelector = "$TestClass#$TestMethod"
+$rawOutput = & adb -s $script:serial shell am instrument -w -e class $classSelector -e androidx.benchmark.dropShaders.enable false app.nimbule.benchmark/androidx.test.runner.AndroidJUnitRunner 2>&1 | Tee-Object -FilePath $logPath | Out-String
 $instrumentationExitCode = $LASTEXITCODE
 $snapshotAfter = Get-DeviceSnapshot
 $passed = $rawOutput -match '(?im)^OK\s+\(\d+\s+tests?\)' -or $rawOutput -match '(?im)^Tests run:\s*\d+,\s*Failures:\s*0'
 $failed = $rawOutput -match '(?im)^FAILURES!!!' -or $rawOutput -match '(?im)^INSTRUMENTATION_FAILED:' -or $rawOutput -match '(?im)^Tests run:\s*\d+,\s*Failures:\s*[1-9]'
-$result = if ($passed -and -not $failed -and $instrumentationExitCode -eq 0) { 'passed' } else { 'failed_or_unrecognized_summary' }
+$traceMatches = [regex]::Matches($rawOutput, '(?m)INSTRUMENTATION_STATUS: additionalTestOutputFile_[^=\r\n]*=(/storage/emulated/0/[^\s]+?\.perfetto-trace)')
+$tracePaths = @($traceMatches | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+$traceDirectory = Join-Path $runDir 'traces'
+$pulledTraceCount = 0
+$tracePullErrors = @()
+if ($tracePaths.Count -gt 0) {
+    New-Item -ItemType Directory -Force -Path $traceDirectory | Out-Null
+    foreach ($remoteTrace in $tracePaths) {
+        $localTrace = Join-Path $traceDirectory ([IO.Path]::GetFileName($remoteTrace))
+        $pullOutput = & adb -s $script:serial pull $remoteTrace $localTrace 2>&1 | Out-String
+        if ($LASTEXITCODE -eq 0) { $pulledTraceCount++ } else { $tracePullErrors += $remoteTrace }
+    }
+}
+$traceCaptureComplete = $tracePaths.Count -gt 0 -and $pulledTraceCount -eq $tracePaths.Count
+$result = if ($passed -and -not $failed -and $instrumentationExitCode -eq 0 -and $traceCaptureComplete) { 'passed' } else { 'failed_or_incomplete' }
 $manifest = [ordered]@{
     schema = 'nimbule-m3-startup-run/v1'
     runLabel = $RunLabel
@@ -104,12 +127,19 @@ $manifest = [ordered]@{
     testApkSha256 = $testHash
     installedTestApkSha256 = $installedTestHash
     testClass = $TestClass
+    testMethod = $TestMethod
+    targetForceStoppedBeforeRun = $targetForceStoppedBeforeRun
+    instrumentationArguments = @{ 'androidx.benchmark.dropShaders.enable' = 'false' }
     expectedBatterySaver = $ExpectedBatterySaver.ToUpperInvariant()
     before = $snapshotBefore
     after = $snapshotAfter
     instrumentationExitCode = $instrumentationExitCode
     result = $result
     rawLog = 'startup-macrobenchmark.log'
+    reportedTraceCount = $tracePaths.Count
+    pulledTraceCount = $pulledTraceCount
+    traceCaptureComplete = $traceCaptureComplete
+    tracePullFailures = $tracePullErrors
     deviceSerialRecorded = $false
     lowBatteryErrorsSuppressed = $false
 }
