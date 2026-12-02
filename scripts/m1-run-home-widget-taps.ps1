@@ -116,9 +116,11 @@ $runDir = Join-Path $repoRoot (Join-Path $OutputRoot ((Get-Date -Format 'yyyyMMd
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 $rows = [Collections.Generic.List[object]]::new()
 $resultsPath = Join-Path $runDir 'adb-tap-input-times.csv'
+$fatalError = $null
 function Save-PartialResults {
     $rows | Export-Csv -LiteralPath $resultsPath -Encoding utf8
 }
+try {
 for ($i = 1; $i -le $Repetitions; $i++) {
     # Capture first, then inspect focus and the exact control immediately before input.
     $beforeHash = if ($SkipScreenshots) { $null } else { Save-Screenshot $i 'before' }
@@ -242,10 +244,16 @@ for ($i = 1; $i -le $Repetitions; $i++) {
     })
     Save-PartialResults
 }
+} catch {
+    $fatalError = $_.Exception.Message
+    Save-PartialResults
+}
 $passedCount = @($rows | Where-Object { $_.outcome -eq 'passed' -or ($Workload -ne 'bus-cycle' -and $_.outcome -eq 'target-remained-visible') }).Count
 $failedCount = $rows.Count - $passedCount
 [ordered]@{
     schema='nimbule-m1-home-widget-taps/v3'; capturedAtLocal=(Get-Date).ToString('o')
+    runStatus=if($fatalError){'interrupted'}elseif($failedCount -gt 0 -or $rows.Count -ne $Repetitions){'failed'}else{'completed'}
+    fatalError=$fatalError
     workload=$Workload; repetitions=$Repetitions; delayBetweenTapsMs=$DelayMs
     stateTimeoutMs=$StateTimeoutMs; statePollIntervalMs=$StatePollIntervalMs
     stateObservationCommand='android layout'; observationTimedOutRecordedSeparately=$true
@@ -262,7 +270,11 @@ $failedCount = $rows.Count - $passedCount
     resultFile='adb-tap-input-times.csv'
 } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runDir 'run-manifest.json') -Encoding utf8
 Write-Output "Saved guarded interaction evidence to $runDir"
-Write-Output "Acceptance summary: passed=$passedCount failed=$failedCount attempts=$($rows.Count)"
+Write-Output "Acceptance summary: status=$(if($fatalError){'interrupted'}elseif($failedCount -gt 0 -or $rows.Count -ne $Repetitions){'failed'}else{'completed'}) passed=$passedCount failed=$failedCount attempts=$($rows.Count) requested=$Repetitions"
+if ($fatalError) {
+    Write-Error "Guarded $Workload run was interrupted; partial CSV and manifest were preserved: $fatalError"
+    exit 1
+}
 if ($failedCount -gt 0 -or $rows.Count -ne $Repetitions) {
     Write-Error "Guarded $Workload acceptance failed; partial evidence has been preserved."
     exit 1
