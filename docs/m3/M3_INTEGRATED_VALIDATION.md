@@ -1,6 +1,6 @@
 # M3 — Integrated validation
 
-Status: **preparation complete; physical comparison not started**  
+Status: **baseline installed; startup attempt blocked by low battery; candidate comparison pending**
 Branch: `m3/integrated-validation`  
 M2.5 source base: `e3dc3dc8321211b14fb021f473967b40842cf004`  
 `main` remains the frozen pre-optimization source anchor `c714396b7e61bc031410d7b13b0a7206e4e2fa86`.
@@ -61,6 +61,7 @@ Run the same workload and repetitions against baseline and candidate. Preserve r
 ## Existing tooling and outputs
 
 - `scripts/m3-verify-apk-pair.ps1`: local APK package, revision, hash and signing-certificate preflight.
+- `scripts/m3-run-startup.ps1`: after the selected APKs are installed, validates their exact hashes, requires at least 25% battery and the explicitly requested Battery Saver state, then runs the four startup tests without suppressing benchmark warnings. Example: `pwsh -NoProfile -File scripts/m3-run-startup.ps1 -RunLabel baseline-saver-on -ExpectedBatterySaver On -TargetApk captures/m2/baseline-c714396/app.nimbule.m0bench-installed.apk`. Raw output and a run manifest stay in ignored `captures/m3/runs/`.
 - `scripts/m1-capture-manifest.ps1`: run identity, installed APK equality, launcher/ART, battery snapshot and widget inventory.
 - `scripts/m1-run-home-widget-taps.ps1`: guarded launcher targets, per-interaction state checks and input timing; command round-trip is not visible latency.
 - `app/src/m0Bench/.../M0BenchDiagnosticsActivity.kt`: isolated direct provider, synthetic photo, music, refresh-burst and widget-memory workloads. Its direct invocation timings are not genuine launcher interaction latency.
@@ -72,4 +73,12 @@ Run the same workload and repetitions against baseline and candidate. Preserve r
 
 M3 ends when matched startup, primary widget interaction/rendering, music/photo, memory, background, and controlled unplugged comparisons are either complete or classified as a concrete accepted device limitation; all critical widget behavior passes; no unsupported GPU/power claims remain; and the final report ranks verified regressions/improvements with uncertainty. Battery savings are not established by unchanged displayed percent or total-device discharge alone.
 
-The artifact preflight is prepared; no M3 device comparison, APK installation, launcher interaction, or battery trial has been run from this branch yet.
+## Device-session progress (2026-12-02)
+
+- USB ADB identified the Redmi 13 5G. The frozen baseline was installed with `adb install -r`; the installed APK hash exactly matches the frozen baseline. The run manifest records 11 M0Bench instances and five daily debug instances after installation. No daily package was modified.
+- Enabled the M0Bench synthetic-photo fixture guard before any photo workload. Its result was verified from the app's diagnostic log. No personal photo workload or capture was run.
+- The current wired condition reports Battery Saver **off**, USB powered, battery at 11%, and 33°C. The owner's requested normal Battery Saver condition is therefore not established for this wired session; record actual system state rather than assuming it.
+- The Macrobenchmark startup class was attempted with all four configured workloads. AndroidX rejected every workload at preflight with `LOW-BATTERY` and requested at least 25% charge because low charge may throttle performance even while plugged in. No startup timing iteration was accepted. The low-battery guard was not suppressed. Although AndroidX offers an error-suppression argument, it warns this compromises accuracy; M3's primary startup runs will not use it.
+- The baseline remains installed. Candidate/baseline M3 timing comparisons and battery trials have not started. Repeat the startup matrix after charge reaches at least 25%, and capture the actual power mode for the run. Any exploratory low-charge measurements must be labeled invalid for primary comparison and kept separate.
+
+The artifact preflight is complete. Integrated device comparison remains pending; the only device mutation so far is the authorized in-place M0Bench baseline update and enabling its synthetic-photo guard. The daily app, its five widgets, and all eleven M0Bench widget instances were preserved.
