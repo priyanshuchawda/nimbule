@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$RunLabel,
-    [Parameter(Mandatory = $true)][ValidateSet('On', 'Off')][string]$ExpectedBatterySaver,
+    [Parameter(Mandatory = $true)][ValidateSet('SaverOnUnplugged', 'NormalUnplugged', 'Charging')][string]$ExpectedPowerMode,
     [string]$DeviceSerial,
     [string]$TargetApk = 'captures/m2/baseline-c714396/app.nimbule.m0bench-installed.apk',
     [string]$TestApk = 'macrobenchmark/build/outputs/apk/m0Bench/macrobenchmark-m0Bench.apk',
@@ -36,6 +36,33 @@ function Get-DeviceSnapshot {
         batterySaver = $modeMatch.Groups[1].Value.ToUpperInvariant()
         lowPowerSetting = $settingText
     }
+}
+
+function Get-ObservedPowerMode([object]$Snapshot) {
+    $sourceKeys = @('USB powered', 'AC powered', 'Wireless powered')
+    $missing = @($sourceKeys | Where-Object { -not $Snapshot.battery.Contains($_) })
+    if ($missing.Count -gt 0) { throw "Cannot verify external power state; dumpsys battery omitted: $($missing -join ', ')." }
+    $activeSources = @($sourceKeys | Where-Object { [string]$Snapshot.battery[$_] -match '^(?i:true|1)$' })
+    [pscustomobject]@{
+        batterySaver = $Snapshot.batterySaver
+        externallyPowered = ($activeSources.Count -gt 0)
+        activePowerSources = $activeSources
+        batteryStatus = [string]$Snapshot.battery['status']
+    }
+}
+
+function Get-ExpectedPowerMode([string]$Mode) {
+    switch ($Mode) {
+        'SaverOnUnplugged' { return [pscustomobject]@{ batterySaver = 'ON'; externallyPowered = $false } }
+        'NormalUnplugged' { return [pscustomobject]@{ batterySaver = 'OFF'; externallyPowered = $false } }
+        'Charging' { return [pscustomobject]@{ batterySaver = 'OFF'; externallyPowered = $true } }
+        default { throw "Unsupported power mode: $Mode" }
+    }
+}
+
+function Test-PowerMode([object]$Observed, [object]$Expected) {
+    return $Observed.batterySaver -eq $Expected.batterySaver -and
+        $Observed.externallyPowered -eq $Expected.externallyPowered
 }
 
 function Get-RemoteSha256([string]$PackageName) {
@@ -77,8 +104,10 @@ if ($installedTestHash -ne $testHash) { throw "Installed Macrobenchmark APK hash
 $snapshotBefore = Get-DeviceSnapshot
 $batteryLevel = [int]$snapshotBefore.battery['level']
 if ($batteryLevel -lt 25) { throw "Macrobenchmark requires battery >=25%; device is at $batteryLevel%. Charge first. Low-battery suppression is intentionally not used." }
-if ($snapshotBefore.batterySaver -ne $ExpectedBatterySaver.ToUpperInvariant()) {
-    throw "Battery Saver is $($snapshotBefore.batterySaver), but this run requires $($ExpectedBatterySaver.ToUpperInvariant()). No measurement was started."
+$expectedPowerState = Get-ExpectedPowerMode $ExpectedPowerMode
+$powerModeBefore = Get-ObservedPowerMode $snapshotBefore
+if (-not (Test-PowerMode $powerModeBefore $expectedPowerState)) {
+    throw "Observed power state is Battery Saver $($powerModeBefore.batterySaver), externally powered=$($powerModeBefore.externallyPowered) [$($powerModeBefore.activePowerSources -join ',')]; expected $ExpectedPowerMode. No measurement was started."
 }
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -97,6 +126,8 @@ $classSelector = "$TestClass#$TestMethod"
 $rawOutput = & adb -s $script:serial shell am instrument -w -e class $classSelector -e androidx.benchmark.dropShaders.enable false app.nimbule.benchmark/androidx.test.runner.AndroidJUnitRunner 2>&1 | Tee-Object -FilePath $logPath | Out-String
 $instrumentationExitCode = $LASTEXITCODE
 $snapshotAfter = Get-DeviceSnapshot
+$powerModeAfter = Get-ObservedPowerMode $snapshotAfter
+$powerModeStable = (Test-PowerMode $powerModeBefore $expectedPowerState) -and (Test-PowerMode $powerModeAfter $expectedPowerState)
 $passed = $rawOutput -match '(?im)^OK\s+\(\d+\s+tests?\)' -or $rawOutput -match '(?im)^Tests run:\s*\d+,\s*Failures:\s*0'
 $failed = $rawOutput -match '(?im)^FAILURES!!!' -or $rawOutput -match '(?im)^INSTRUMENTATION_FAILED:' -or $rawOutput -match '(?im)^Tests run:\s*\d+,\s*Failures:\s*[1-9]'
 $traceMatches = [regex]::Matches($rawOutput, '(?m)INSTRUMENTATION_STATUS: additionalTestOutputFile_[^=\r\n]*=(/storage/emulated/0/[^\s]+?\.perfetto-trace)')
@@ -113,7 +144,7 @@ if ($tracePaths.Count -gt 0) {
     }
 }
 $traceCaptureComplete = $tracePaths.Count -gt 0 -and $pulledTraceCount -eq $tracePaths.Count
-$result = if ($passed -and -not $failed -and $instrumentationExitCode -eq 0 -and $traceCaptureComplete) { 'passed' } else { 'failed_or_incomplete' }
+$result = if ($passed -and -not $failed -and $instrumentationExitCode -eq 0 -and $traceCaptureComplete -and $powerModeStable) { 'passed' } else { 'failed_or_incomplete' }
 $manifest = [ordered]@{
     schema = 'nimbule-m3-startup-run/v1'
     runLabel = $RunLabel
@@ -130,7 +161,10 @@ $manifest = [ordered]@{
     testMethod = $TestMethod
     targetForceStoppedBeforeRun = $targetForceStoppedBeforeRun
     instrumentationArguments = @{ 'androidx.benchmark.dropShaders.enable' = 'false' }
-    expectedBatterySaver = $ExpectedBatterySaver.ToUpperInvariant()
+    expectedPowerMode = $ExpectedPowerMode
+    powerModeBefore = $powerModeBefore
+    powerModeAfter = $powerModeAfter
+    powerModeStable = $powerModeStable
     before = $snapshotBefore
     after = $snapshotAfter
     instrumentationExitCode = $instrumentationExitCode
