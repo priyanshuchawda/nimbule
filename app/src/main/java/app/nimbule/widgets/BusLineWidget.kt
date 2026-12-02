@@ -5,6 +5,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Process
+import android.os.SystemClock
 import app.nimbule.M1Trace
 import app.nimbule.data.BusPlaceStore
 
@@ -53,9 +55,45 @@ class BusLineReceiver : AppWidgetProvider() {
 class BusLineCycleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != BusLineReceiver.ACTION_CYCLE) return
+        val app = context.applicationContext
+        val diagnosticsEnabled = M1Trace.isBenchmarkPackage(app)
+        val operationId = if (diagnosticsEnabled) "${Process.myPid()}-${SystemClock.elapsedRealtimeNanos()}" else null
+        val previous = if (diagnosticsEnabled) BusPlaceStore.get(app) else null
+        if (operationId != null) {
+            M1Trace.benchEvent(
+                app,
+                "bus_cycle_receiver_enter",
+                "op=$operationId pid=${Process.myPid()} previous=$previous action=${intent.action}",
+            )
+        }
         M1Trace.section("BusLineCycleReceiver.onReceive") {
-            BusPlaceStore.cycle(context)
-            BusLineFastPush.show(context)
+            try {
+                val next = BusPlaceStore.cycle(app)
+                if (operationId != null) {
+                    M1Trace.benchEvent(
+                        app,
+                        "bus_cycle_route_changed",
+                        "op=$operationId pid=${Process.myPid()} previous=$previous next=$next",
+                    )
+                }
+                BusLineFastPush.show(app, diagnosticOperationId = operationId)
+                if (operationId != null) {
+                    M1Trace.benchEvent(
+                        app,
+                        "bus_cycle_terminal",
+                        "op=$operationId pid=${Process.myPid()} outcome=show_call_returned route=$next",
+                    )
+                }
+            } catch (failure: RuntimeException) {
+                if (operationId != null) {
+                    M1Trace.benchEvent(
+                        app,
+                        "bus_cycle_terminal",
+                        "op=$operationId pid=${Process.myPid()} outcome=failed error=${failure.javaClass.simpleName}",
+                    )
+                }
+                throw failure
+            }
         }
     }
 }

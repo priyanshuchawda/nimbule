@@ -67,4 +67,59 @@ function Get-M1TapPoint {
     return [pscustomobject]@{ X = $x; Y = $y; Strategy = $strategy }
 }
 
-Export-ModuleMember -Function Test-M1TargetWidgetNode, Get-M1TargetWidgetNode, Get-M1TapPoint
+function Get-M1BusAttemptOutcome {
+    [CmdletBinding()]
+    param(
+        [bool]$StateAdvanced,
+        [bool]$TargetVerified,
+        [bool]$ReceiverObserved,
+        [bool]$RouteChanged,
+        [bool]$PublicationReturned,
+        [bool]$InputCommandSucceeded = $true,
+        [bool]$TargetLost = $false,
+        [bool]$ObservationFailed = $false,
+        [bool]$DiagnosticLogAvailable = $true
+    )
+
+    if (-not $InputCommandSucceeded) { return 'input-command-failed' }
+    if ($ObservationFailed) { return 'observation-failed' }
+    if ($TargetLost) { return 'launcher-or-target-lost' }
+    if (-not $TargetVerified) { return 'observation-failed' }
+    if ($StateAdvanced) { return 'passed' }
+    if (-not $DiagnosticLogAvailable) { return 'diagnostic-log-unavailable' }
+    if (-not $ReceiverObserved) { return 'receiver-not-observed-input-delivery-unknown' }
+    if (-not $RouteChanged) { return 'receiver-ran-route-not-changed' }
+    if (-not $PublicationReturned) { return 'publication-not-completed' }
+    return 'publication-returned-visible-state-not-confirmed'
+}
+
+function Get-M1BusOperationEvidence {
+    [CmdletBinding()]
+    param(
+        [string[]]$Before = @(),
+        [string[]]$After = @()
+    )
+
+    $knownIds = @{}
+    foreach ($line in $Before) {
+        if ($line -match '\bop=([^\s]+)') { $knownIds[$Matches[1]] = $true }
+    }
+    $newIds = @{}
+    foreach ($line in $After) {
+        if ($line -match 'event=bus_cycle_receiver_enter\b' -and $line -match '\bop=([^\s]+)') {
+            if (-not $knownIds.ContainsKey($Matches[1])) { $newIds[$Matches[1]] = $true }
+        }
+    }
+    $operationLines = @($After | Where-Object {
+        $_ -match '\bop=([^\s]+)' -and $newIds.ContainsKey($Matches[1])
+    })
+    return [pscustomobject]@{
+        OperationIds = @($newIds.Keys)
+        Lines = $operationLines
+        ReceiverObserved = @($operationLines | Where-Object { $_ -match 'event=bus_cycle_receiver_enter\b' }).Count -gt 0
+        RouteChanged = @($operationLines | Where-Object { $_ -match 'event=bus_cycle_route_changed\b' }).Count -gt 0
+        PublicationReturned = @($operationLines | Where-Object { $_ -match 'event=bus_publish_update_returned\b' }).Count -gt 0
+    }
+}
+
+Export-ModuleMember -Function Test-M1TargetWidgetNode, Get-M1TargetWidgetNode, Get-M1TapPoint, Get-M1BusAttemptOutcome, Get-M1BusOperationEvidence

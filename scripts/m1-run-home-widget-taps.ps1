@@ -2,6 +2,8 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('bus-cycle', 'polaroid-shuffle')][string]$Workload,
     [Parameter(Mandatory = $true)][ValidateRange(1, 200)][int]$Repetitions,
     [ValidateRange(0, 10000)][int]$DelayMs = 500,
+    [ValidateRange(100, 10000)][int]$StateTimeoutMs = 2500,
+    [ValidateRange(50, 2000)][int]$StatePollIntervalMs = 250,
     [switch]$SkipScreenshots,
     [string]$DeviceSerial,
     [string]$OutputRoot = 'captures/m1/home-widget-taps'
@@ -65,6 +67,18 @@ function Get-Target([string]$Id, [int]$Iteration, [string]$Suffix) {
     }
     return [pscustomobject]@{ Target = $node; State = $state }
 }
+function Get-BusTraceMarkers {
+    if ($Workload -ne 'bus-cycle') { return [pscustomobject]@{ Available = $true; Lines = @(); Error = $null } }
+    $output = & adb -s $script:deviceSerial shell logcat -d -s NimbuleM1:I 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) {
+        return [pscustomobject]@{ Available = $false; Lines = @(); Error = $output.Trim() }
+    }
+    return [pscustomobject]@{
+        Available = $true
+        Lines = @($output -split "`r?`n" | Where-Object { $_ -match 'M1_EVENT event=bus_(cycle|publish|render)' })
+        Error = $null
+    }
+}
 function Save-Screenshot([int]$Iteration, [string]$Suffix) {
     if ($SkipScreenshots) { return $null }
     $remote = "/sdcard/nimbule-m1-shot-$Iteration-$Suffix.png"
@@ -111,54 +125,131 @@ for ($i = 1; $i -le $Repetitions; $i++) {
     $validationClock = [Diagnostics.Stopwatch]::StartNew()
     $target = Get-Target $targetId $i 'before'
     $validationClock.Stop()
-    $tapPoint = Get-M1TapPoint -TargetNode $target.Target -Workload $Workload
-    $tapX = $tapPoint.X
-    $tapY = $tapPoint.Y
-    $tapStrategy = $tapPoint.Strategy
-    $tapClock = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-Adb @('shell','input','tap',[string]$tapX,[string]$tapY) | Out-Null
-    $tapClock.Stop()
-    if ($DelayMs -gt 0) { Start-Sleep -Milliseconds $DelayMs }
-    try {
-        $afterTarget = Get-Target $targetId $i 'after'
-    } catch {
-        $rows.Add([pscustomobject]@{
-            workload=$Workload; iteration=$i; hostTimestamp=(Get-Date).ToString('o')
-            adbInputRoundTripMs=[math]::Round($tapClock.Elapsed.TotalMilliseconds,3)
-            targetValidationMs=[math]::Round($validationClock.Elapsed.TotalMilliseconds,3)
-            resourceId=$targetId; boundsBefore=$target.Target.Bounds; boundsAfter=$null
-            stateBefore=$target.State; stateAfter=$null; stateAdvanced=$false
-            x=$tapX; y=$tapY; tapStrategy=$tapStrategy; beforeScreenshotSha256=$beforeHash
-            afterScreenshotSha256=$null; fullScreenChanged=$null
-            targetVerifiedAfterTap=$false; outcome='target-or-launcher-lost-after-input'
-        })
-        Save-PartialResults
-        throw
-    }
-    $afterHash = if ($SkipScreenshots) { $null } else { Save-Screenshot $i 'after' }
     $expectedNext = switch ($target.State) {
         'Home' { 'Ramwadi' }
         'Ramwadi' { 'Ma.Na.Pa' }
         'Ma.Na.Pa' { 'Home' }
         default { $null }
     }
-    $stateAdvanced = $null -ne $expectedNext -and $afterTarget.State -eq $expectedNext
+    $markersBefore = Get-BusTraceMarkers
+    $tapPoint = Get-M1TapPoint -TargetNode $target.Target -Workload $Workload
+    $tapX = $tapPoint.X
+    $tapY = $tapPoint.Y
+    $tapStrategy = $tapPoint.Strategy
+    $tapClock = [Diagnostics.Stopwatch]::StartNew()
+    $inputError = $null
+    try {
+        Invoke-Adb @('shell','input','tap',[string]$tapX,[string]$tapY) | Out-Null
+    } catch {
+        $inputError = $_.Exception.Message
+    }
+    $tapClock.Stop()
+    if ($inputError) {
+        $markersAfter = Get-BusTraceMarkers
+        $traceEvidence = Get-M1BusOperationEvidence -Before $markersBefore.Lines -After $markersAfter.Lines
+        $rows.Add([pscustomobject]@{
+            workload=$Workload; iteration=$i; hostTimestamp=(Get-Date).ToString('o')
+            adbInputRoundTripMs=[math]::Round($tapClock.Elapsed.TotalMilliseconds,3)
+            targetValidationMs=[math]::Round($validationClock.Elapsed.TotalMilliseconds,3)
+            stateObservationMs=0; stateObservationCount=0; observationError=$null
+            resourceId=$targetId; boundsBefore=$target.Target.Bounds; boundsAfter=$null
+            stateBefore=$target.State; expectedStateAfter=$expectedNext; stateAfter=$null; stateAdvanced=$false
+            x=$tapX; y=$tapY; tapStrategy=$tapStrategy; beforeScreenshotSha256=$beforeHash
+            afterScreenshotSha256=$null; fullScreenChanged=$null; targetVerifiedAfterTap=$false
+            receiverObserved=$traceEvidence.ReceiverObserved; routeMutationObserved=$traceEvidence.RouteChanged
+            publicationCallReturned=$traceEvidence.PublicationReturned; receiverOperationIds=($traceEvidence.OperationIds -join ',')
+            diagnosticLogAvailable=($markersBefore.Available -and $markersAfter.Available)
+            outcome=(Get-M1BusAttemptOutcome -InputCommandSucceeded:$false -TargetVerified:$false)
+            error=$inputError
+        })
+        Save-PartialResults
+        break
+    }
+    if ($DelayMs -gt 0) { Start-Sleep -Milliseconds $DelayMs }
+
+    $afterTarget = $null
+    $observationError = $null
+    $targetLost = $false
+    $observationFailed = $false
+    $observationClock = [Diagnostics.Stopwatch]::StartNew()
+    $observationCount = 0
+    do {
+        try {
+            $afterTarget = Get-Target $targetId $i 'after'
+            $observationCount++
+            $observationError = $null
+            $targetLost = $false
+            $observationFailed = $false
+        } catch {
+            $observationError = $_.Exception.Message
+            $observationCount++
+            if ($observationError -match 'Expected exactly one visible benchmark control') {
+                $targetLost = $true
+            } elseif ($observationError -match 'Launcher is not foreground') {
+                $targetLost = $true
+            } else {
+                $observationFailed = $true
+            }
+        }
+        if ($Workload -ne 'bus-cycle' -or ($afterTarget -and $afterTarget.State -eq $expectedNext)) { break }
+        if ($observationClock.Elapsed.TotalMilliseconds -ge $StateTimeoutMs) { break }
+        Start-Sleep -Milliseconds $StatePollIntervalMs
+    } while ($observationClock.Elapsed.TotalMilliseconds -lt $StateTimeoutMs)
+    $observationClock.Stop()
+    $observationTimedOut = $Workload -eq 'bus-cycle' -and
+        (-not $afterTarget -or $afterTarget.State -ne $expectedNext) -and
+        $observationClock.Elapsed.TotalMilliseconds -ge $StateTimeoutMs
+    $markersAfter = Get-BusTraceMarkers
+    $traceEvidence = Get-M1BusOperationEvidence -Before $markersBefore.Lines -After $markersAfter.Lines
+    $afterHash = if ($null -ne $afterTarget -and -not $SkipScreenshots) { Save-Screenshot $i 'after' } else { $null }
+    $targetVerifiedAfter = $null -ne $afterTarget
+    $stateAdvanced = $Workload -eq 'bus-cycle' -and $targetVerifiedAfter -and
+        $null -ne $expectedNext -and $afterTarget.State -eq $expectedNext
+    if ($Workload -eq 'bus-cycle') {
+        $outcome = Get-M1BusAttemptOutcome `
+            -StateAdvanced:$stateAdvanced `
+            -TargetVerified:$targetVerifiedAfter `
+            -TargetLost:$targetLost `
+            -ObservationFailed:$observationFailed `
+            -DiagnosticLogAvailable:($markersBefore.Available -and $markersAfter.Available) `
+            -ReceiverObserved:$traceEvidence.ReceiverObserved `
+            -RouteChanged:$traceEvidence.RouteChanged `
+            -PublicationReturned:$traceEvidence.PublicationReturned
+    } elseif ($targetVerifiedAfter) {
+        $outcome = 'target-remained-visible'
+    } else {
+        $outcome = 'launcher-or-target-lost'
+    }
     $rows.Add([pscustomobject]@{
         workload=$Workload; iteration=$i; hostTimestamp=(Get-Date).ToString('o')
         adbInputRoundTripMs=[math]::Round($tapClock.Elapsed.TotalMilliseconds,3)
         targetValidationMs=[math]::Round($validationClock.Elapsed.TotalMilliseconds,3)
-        resourceId=$targetId; boundsBefore=$target.Target.Bounds; boundsAfter=$afterTarget.Target.Bounds
-        stateBefore=$target.State; stateAfter=$afterTarget.State; stateAdvanced=$stateAdvanced
+        stateObservationMs=[math]::Round($observationClock.Elapsed.TotalMilliseconds,3)
+        stateObservationCount=$observationCount; observationTimedOut=$observationTimedOut
+        observationError=$observationError
+        resourceId=$targetId; boundsBefore=$target.Target.Bounds
+        boundsAfter=if($afterTarget){$afterTarget.Target.Bounds}else{$null}
+        stateBefore=$target.State; expectedStateAfter=$expectedNext
+        stateAfter=if($afterTarget){$afterTarget.State}else{$null}; stateAdvanced=$stateAdvanced
         x=$tapX; y=$tapY; tapStrategy=$tapStrategy; beforeScreenshotSha256=$beforeHash
-        afterScreenshotSha256=$afterHash; fullScreenChanged=if($null -ne $beforeHash -and $null -ne $afterHash){$beforeHash -ne $afterHash}else{$null}
-        targetVerifiedAfterTap=$true
-        outcome=if($Workload -eq 'bus-cycle' -and -not $stateAdvanced){'route-did-not-advance'}else{'target-remained-visible'}
+        afterScreenshotSha256=$afterHash
+        fullScreenChanged=if($null -ne $beforeHash -and $null -ne $afterHash){$beforeHash -ne $afterHash}else{$null}
+        targetVerifiedAfterTap=$targetVerifiedAfter
+        receiverObserved=$traceEvidence.ReceiverObserved; routeMutationObserved=$traceEvidence.RouteChanged
+        publicationCallReturned=$traceEvidence.PublicationReturned; receiverOperationIds=($traceEvidence.OperationIds -join ',')
+        diagnosticLogAvailable=($markersBefore.Available -and $markersAfter.Available)
+        outcome=$outcome
     })
     Save-PartialResults
 }
+$passedCount = @($rows | Where-Object { $_.outcome -eq 'passed' -or ($Workload -ne 'bus-cycle' -and $_.outcome -eq 'target-remained-visible') }).Count
+$failedCount = $rows.Count - $passedCount
 [ordered]@{
-    schema='nimbule-m1-home-widget-taps/v2'; capturedAtLocal=(Get-Date).ToString('o')
+    schema='nimbule-m1-home-widget-taps/v3'; capturedAtLocal=(Get-Date).ToString('o')
     workload=$Workload; repetitions=$Repetitions; delayBetweenTapsMs=$DelayMs
+    stateTimeoutMs=$StateTimeoutMs; statePollIntervalMs=$StatePollIntervalMs
+    stateObservationCommand='android layout'; observationTimedOutRecordedSeparately=$true
+    passed=$passedCount; failed=$failedCount; attempts=$rows.Count
     targetPackage='app.nimbule.m0bench'; widgetInstancesBefore=@{m0bench=$benchCount;dailyDebug=$dailyCount}
     targetResourceId=$targetId; dynamicTapPointFromCurrentBounds=$true
     tapStrategy=if($Workload -eq 'polaroid-shuffle'){'visible shuffle glyph within current verified control bounds'}else{'current verified control center'}
@@ -166,7 +257,13 @@ for ($i = 1; $i -le $Repetitions; $i++) {
     screenshotsSkippedForPrivacy=$SkipScreenshots.IsPresent
     screenshotHashChangeIsNotProofOfWidgetCorrectness=$true
     busWidgetStateVerifiedByDynamicAccessibleStopLabel=($Workload -eq 'bus-cycle')
+    diagnosticEvidence='M0Bench-only NimbuleM1 bus receiver, route mutation, render and updateAppWidget call-return log markers; no marker means input delivery versus receiver dispatch is unresolved.'
     timingMeaning='ADB input round-trip only; not receiver or visible-update latency. Hierarchy validation overhead is reported separately.'
     resultFile='adb-tap-input-times.csv'
 } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runDir 'run-manifest.json') -Encoding utf8
 Write-Output "Saved guarded interaction evidence to $runDir"
+Write-Output "Acceptance summary: passed=$passedCount failed=$failedCount attempts=$($rows.Count)"
+if ($failedCount -gt 0 -or $rows.Count -ne $Repetitions) {
+    Write-Error "Guarded $Workload acceptance failed; partial evidence has been preserved."
+    exit 1
+}

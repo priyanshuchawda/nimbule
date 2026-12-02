@@ -79,6 +79,9 @@ object M1Trace {
         }
     }
 
+    fun isBenchmarkPackage(context: Context): Boolean =
+        context.applicationContext.packageName == BENCH_PACKAGE
+
     fun enableEmptyPhotoFixture(context: Context, enabled: Boolean) {
         check(context.applicationContext.packageName == BENCH_PACKAGE) {
             "Empty-gallery fixtures are restricted to the isolated benchmark package"

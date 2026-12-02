@@ -40,3 +40,40 @@ if ($null -ne (Get-M1TargetWidgetNode -Hierarchy ([xml]$changedPage) -ResourceId
     throw 'Changed launcher page unexpectedly resolved the Polaroid target.'
 }
 Write-Output 'PASS stop when launcher page changes and target disappears'
+
+$outcomes = @(
+    @{ name='successful visible transition'; args=@{StateAdvanced=$true;TargetVerified=$true;ReceiverObserved=$true;RouteChanged=$true;PublicationReturned=$true}; expected='passed' },
+    @{ name='input command failure'; args=@{StateAdvanced=$false;TargetVerified=$true;ReceiverObserved=$false;RouteChanged=$false;PublicationReturned=$false;InputCommandSucceeded=$false}; expected='input-command-failed' },
+    @{ name='launcher target lost'; args=@{StateAdvanced=$false;TargetVerified=$false;TargetLost=$true;ReceiverObserved=$false;RouteChanged=$false;PublicationReturned=$false}; expected='launcher-or-target-lost' },
+    @{ name='hierarchy observation failure'; args=@{StateAdvanced=$false;TargetVerified=$false;ObservationFailed=$true;ReceiverObserved=$false;RouteChanged=$false;PublicationReturned=$false}; expected='observation-failed' },
+    @{ name='diagnostic log unavailable'; args=@{StateAdvanced=$false;TargetVerified=$true;DiagnosticLogAvailable=$false;ReceiverObserved=$false;RouteChanged=$false;PublicationReturned=$false}; expected='diagnostic-log-unavailable' },
+    @{ name='no receiver marker'; args=@{StateAdvanced=$false;TargetVerified=$true;ReceiverObserved=$false;RouteChanged=$false;PublicationReturned=$false}; expected='receiver-not-observed-input-delivery-unknown' },
+    @{ name='receiver without route mutation'; args=@{StateAdvanced=$false;TargetVerified=$true;ReceiverObserved=$true;RouteChanged=$false;PublicationReturned=$false}; expected='receiver-ran-route-not-changed' },
+    @{ name='route changed but publish did not return'; args=@{StateAdvanced=$false;TargetVerified=$true;ReceiverObserved=$true;RouteChanged=$true;PublicationReturned=$false}; expected='publication-not-completed' },
+    @{ name='publish returned but state unconfirmed'; args=@{StateAdvanced=$false;TargetVerified=$true;ReceiverObserved=$true;RouteChanged=$true;PublicationReturned=$true}; expected='publication-returned-visible-state-not-confirmed' }
+)
+foreach ($case in $outcomes) {
+    $caseArguments = $case.args
+    $actual = Get-M1BusAttemptOutcome @caseArguments
+    if ($actual -ne $case.expected) { throw "$($case.name): expected $($case.expected), got $actual" }
+    Write-Output "PASS classify $($case.name)"
+}
+
+$beforeEvents = @('I/NimbuleM1: M1_EVENT event=bus_cycle_receiver_enter detail=op=old-1 pid=7 previous=HOME')
+$afterEvents = @(
+    'I/NimbuleM1: M1_EVENT event=bus_cycle_receiver_enter detail=op=old-1 pid=7 previous=HOME',
+    'I/NimbuleM1: M1_EVENT event=bus_cycle_receiver_enter detail=op=new-2 pid=8 previous=HOME',
+    'I/NimbuleM1: M1_EVENT event=bus_cycle_route_changed detail=op=new-2 pid=8 previous=HOME next=RAMWADI',
+    'I/NimbuleM1: M1_EVENT event=bus_publish_update_returned detail=op=new-2 pid=8 route=RAMWADI'
+)
+$evidence = Get-M1BusOperationEvidence -Before $beforeEvents -After $afterEvents
+if ($evidence.OperationIds.Count -ne 1 -or $evidence.OperationIds[0] -ne 'new-2' -or
+    -not $evidence.ReceiverObserved -or -not $evidence.RouteChanged -or -not $evidence.PublicationReturned) {
+    throw "Operation evidence was not correlated one-to-one: $($evidence | ConvertTo-Json -Compress)"
+}
+Write-Output 'PASS correlate receiver, route and publication markers to only the new operation'
+$noReceiver = Get-M1BusOperationEvidence -Before @() -After @('I/NimbuleM1: unrelated diagnostic log')
+if ($noReceiver.ReceiverObserved -or $noReceiver.RouteChanged -or $noReceiver.PublicationReturned) {
+    throw 'Unrelated or missing markers were incorrectly classified as a Bus receiver operation.'
+}
+Write-Output 'PASS classify missing Bus receiver markers'
