@@ -23,44 +23,89 @@ object MusicArtStore {
         val fallbackIdentity: String? = null,
     )
 
+    internal class PreparedArt internal constructor(
+        val fileName: String,
+        val identity: String?,
+        val fallbackIdentity: String?,
+        val hash: String,
+    )
+
     @Synchronized
     fun save(
         context: Context,
         bitmap: Bitmap?,
         identity: String? = null,
         fallbackIdentity: String? = null,
+        knownFingerprint: String? = null,
     ): String {
         if (bitmap == null) {
             clear(context)
             return ""
         }
-        val hash = fingerprint(bitmap)
+        val prepared = prepare(context, bitmap, identity, fallbackIdentity, knownFingerprint)
+        commit(context, prepared)
+        return prepared.hash
+    }
+
+    /** Expensive hashing/encoding runs before the publication-generation lock is acquired. */
+    @Synchronized
+    internal fun prepare(
+        context: Context,
+        bitmap: Bitmap,
+        identity: String?,
+        fallbackIdentity: String?,
+        knownFingerprint: String? = null,
+    ): PreparedArt {
+        val hash = knownFingerprint?.takeIf { it.matches(SHA256_PATTERN) } ?: fingerprint(bitmap)
         val dest = File(context.filesDir, "nimbule_art_$hash.jpg")
         val current = readStoredArt(context)
         val boundIdentity = identity ?: current?.takeIf { it.fileName == dest.name }?.identity
         val boundFallbackIdentity = fallbackIdentity
             ?: current?.takeIf { it.fileName == dest.name }?.fallbackIdentity
-        if (current?.fileName == dest.name && current.identity == boundIdentity &&
-            current.fallbackIdentity == boundFallbackIdentity && dest.exists()
-        ) {
-            return hash
-        }
         if (!dest.exists()) writeBitmapAtomically(dest, bitmap)
-        writeStateAtomically(context, StoredArt(dest.name, boundIdentity, boundFallbackIdentity))
+        return PreparedArt(dest.name, boundIdentity, boundFallbackIdentity, hash)
+    }
+
+    /** Atomically makes a previously staged artwork file current. */
+    @Synchronized
+    internal fun commit(context: Context, prepared: PreparedArt) {
+        val dest = File(context.filesDir, prepared.fileName)
+        check(validArtFileName(prepared.fileName) && dest.exists()) { "Prepared artwork is unavailable" }
+        val current = readStoredArt(context)
+        if (current?.fileName == prepared.fileName && current.identity == prepared.identity &&
+            current.fallbackIdentity == prepared.fallbackIdentity
+        ) return
+        writeStateAtomically(context, StoredArt(prepared.fileName, prepared.identity, prepared.fallbackIdentity))
         File(context.filesDir, LEGACY_POINTER).delete()
         File(context.filesDir, LEGACY_TITLE).delete()
         File(context.filesDir, LEGACY_ART).delete()
-        pruneOld(context, keep = dest.name)
-        if (cachedName != dest.name) clearCache()
-        return hash
+        pruneOld(context, keep = prepared.fileName)
+        if (cachedName != prepared.fileName) clearCache()
+    }
+
+    @Synchronized
+    internal fun discard(context: Context, prepared: PreparedArt) {
+        val current = readStoredArt(context)
+        if (current?.fileName != prepared.fileName) {
+            File(context.filesDir, prepared.fileName).delete()
+        }
     }
 
     /** Load only artwork associated with one of the caller's current track identities. */
     @Synchronized
-    fun load(context: Context, expectedIdentities: Set<String>? = null): Bitmap? {
+    fun load(
+        context: Context,
+        expectedIdentity: String? = null,
+        expectedFallbackIdentity: String? = null,
+    ): Bitmap? {
         val state = readStoredArt(context) ?: return null
-        if (expectedIdentities != null && state.identity !in expectedIdentities &&
-            state.fallbackIdentity !in expectedIdentities
+        if (expectedIdentity == null && expectedFallbackIdentity == null) return null
+        if (!MusicArtIdentity.matchesStored(
+                expectedIdentity,
+                expectedFallbackIdentity,
+                state.identity,
+                state.fallbackIdentity,
+            )
         ) return null
         val named = File(context.filesDir, state.fileName).takeIf { it.exists() }
             ?: File(context.filesDir, LEGACY_ART).takeIf { it.exists() }
@@ -73,10 +118,23 @@ object MusicArtStore {
     }
 
     @Synchronized
-    fun hasCurrentArtForIdentity(context: Context, identity: String): Boolean {
+    fun loadForTrack(context: Context, track: MusicNowPlaying): Bitmap? {
+        val state = readStoredArt(context) ?: return null
+        if (!MusicArtIdentity.matchesStored(track, state.identity, state.fallbackIdentity)) return null
+        val named = File(context.filesDir, state.fileName).takeIf { it.exists() }
+            ?: File(context.filesDir, LEGACY_ART).takeIf { it.exists() }
+            ?: return null
+        if (cachedName == named.name) return cachedBitmap
+        val decoded = BitmapFactory.decodeFile(named.absolutePath)
+        cachedName = named.name
+        cachedBitmap = decoded
+        return decoded
+    }
+
+    @Synchronized
+    fun hasPrimaryArtForIdentity(context: Context, identity: String): Boolean {
         val state = readStoredArt(context) ?: return false
-        return (state.identity == identity || state.fallbackIdentity == identity) &&
-            File(context.filesDir, state.fileName).exists()
+        return state.identity == identity && File(context.filesDir, state.fileName).exists()
     }
 
     @Synchronized
@@ -194,4 +252,6 @@ object MusicArtStore {
         cachedName = null
         cachedBitmap = null
     }
+
+    private val SHA256_PATTERN = Regex("[0-9a-f]{64}")
 }

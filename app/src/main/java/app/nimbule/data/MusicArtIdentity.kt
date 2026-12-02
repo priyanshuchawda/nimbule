@@ -34,6 +34,29 @@ internal object MusicArtIdentity {
         }
     }
 
+    /** Exact track-bound art must never fall through to a weaker title/artist match. */
+    fun matchesStored(
+        track: MusicNowPlaying,
+        storedIdentity: String?,
+        storedFallbackIdentity: String?,
+    ): Boolean = matchesStored(
+        expectedIdentity = forTrack(track),
+        expectedFallbackIdentity = forNotification(track.packageName, track.title, track.artist),
+        storedIdentity = storedIdentity,
+        storedFallbackIdentity = storedFallbackIdentity,
+    )
+
+    fun matchesStored(
+        expectedIdentity: String?,
+        expectedFallbackIdentity: String?,
+        storedIdentity: String?,
+        storedFallbackIdentity: String?,
+    ): Boolean = if (storedFallbackIdentity != null) {
+        storedIdentity == expectedIdentity
+    } else {
+        storedIdentity == expectedIdentity || storedIdentity == expectedFallbackIdentity
+    }
+
     private fun digest(vararg fields: String): String {
         val md = MessageDigest.getInstance("SHA-256")
         for (field in fields) {

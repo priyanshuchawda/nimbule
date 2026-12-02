@@ -11,8 +11,6 @@ import android.service.notification.StatusBarNotification
 import androidx.glance.appwidget.updateAll
 import app.nimbule.data.MediaNotificationTracker
 import app.nimbule.data.MusicArtLoader
-import app.nimbule.data.MusicArtIdentity
-import app.nimbule.data.MusicArtStore
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
@@ -73,6 +71,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (sbn == null) return
         if (MediaNotificationTracker.isMedia(sbn)) {
             MediaNotificationTracker.add(sbn.packageName)
+            val generation = MusicPublisher.reserveNotificationUpdate()
             val nTitle = sbn.notification.extras
                 ?.getCharSequence(android.app.Notification.EXTRA_TITLE)
                 ?.toString()
@@ -84,12 +83,16 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 ?.trim()
                 .orEmpty()
             MusicArtLoader.invalidateMetadataCache()
-            val artIdentity = MusicArtIdentity.forNotification(sbn.packageName, nTitle, nArtist)
             scope.launch {
-                if (!MusicArtStore.hasCurrentArtForIdentity(applicationContext, artIdentity)) {
-                    MusicArtLoader.fromNotification(applicationContext, sbn)?.let { bmp ->
-                        MusicArtStore.save(applicationContext, bmp, identity = artIdentity)
-                    }
+                MusicArtLoader.fromNotification(applicationContext, sbn)?.let { bmp ->
+                    MusicPublisher.saveNotificationArtworkIfCurrent(
+                        applicationContext,
+                        sbn.packageName,
+                        nTitle,
+                        nArtist,
+                        bmp,
+                        generation,
+                    )
                 }
                 MusicPublisher.request(applicationContext)
             }

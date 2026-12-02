@@ -71,10 +71,8 @@ class MusicRichWidget : GlanceAppWidget() {
             val art = if (musicMode) {
 MusicArtStore.load(
                     context,
-                    setOfNotNull(
-                        prefs[MusicPublisher.artIdentityKey],
-                        prefs[MusicPublisher.artFallbackIdentityKey],
-                    ),
+                    expectedIdentity = prefs[MusicPublisher.artIdentityKey],
+                    expectedFallbackIdentity = prefs[MusicPublisher.artFallbackIdentityKey],
                 )
             } else {
                 null

@@ -6,8 +6,10 @@ internal class MusicPublicationGate {
     private var latest = 0L
     private var dirty = true
     private var completedFingerprint: String? = null
+    private var forcedRefreshPending = false
 
-    fun begin(): Long = synchronized(lock) {
+    fun begin(force: Boolean = false): Long = synchronized(lock) {
+        forcedRefreshPending = forcedRefreshPending || force
         ++latest
     }
 
@@ -19,7 +21,8 @@ internal class MusicPublicationGate {
 
     fun shouldPublish(generation: Long, fingerprint: String, force: Boolean): Boolean =
         synchronized(lock) {
-            generation == latest && (dirty || force || completedFingerprint != fingerprint)
+            generation == latest &&
+                (dirty || force || forcedRefreshPending || completedFingerprint != fingerprint)
         }
 
     fun markDirty(generation: Long): Boolean = synchronized(lock) {
@@ -36,6 +39,7 @@ internal class MusicPublicationGate {
             }
             completedFingerprint = fingerprint.takeIf { rememberFingerprint }
             dirty = false
+            if (rememberFingerprint) forcedRefreshPending = false
             true
         }
 

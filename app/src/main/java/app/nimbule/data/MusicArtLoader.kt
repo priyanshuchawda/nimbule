@@ -24,10 +24,29 @@ object MusicArtLoader {
     private const val MAX_ENCODED_ART_BYTES = 16 * 1024 * 1024
     private var cachedMetadataKey: String? = null
     private var cachedMetadataArt: Bitmap? = null
+    private val metadataCacheEpoch = MusicArtCacheEpoch()
 
     fun extractAndSave(context: Context, meta: MediaMetadata, packageName: String? = null) {
         val bmp = loadFromMetadata(context, meta, packageName) ?: packageName?.let { appIcon(context, it) }
-        MusicArtStore.save(context, bmp)
+        val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+        val artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty()
+        val artUri = meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_ART_URI)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI).orEmpty()
+        val pkg = packageName.orEmpty()
+        MusicArtStore.save(
+            context,
+            bmp,
+            identity = MusicArtIdentity.forMetadata(
+                pkg,
+                meta.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty(),
+                title,
+                artist,
+                artUri,
+            ),
+            fallbackIdentity = MusicArtIdentity.forNotification(pkg, title, artist),
+        )
     }
 
     fun fromNotification(context: Context, sbn: StatusBarNotification): Bitmap? {
@@ -73,15 +92,18 @@ object MusicArtLoader {
                 meta.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
                 meta.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty(),
             ).joinToString("\u0000")
-            synchronized(this) {
+            val cacheGeneration = synchronized(this) {
                 if (cachedMetadataKey == cacheKey && cachedMetadataArt != null) {
                     return cachedMetadataArt
                 }
+                metadataCacheEpoch.capture()
             }
             val loaded = loadFromUri(context, Uri.parse(uri))
             synchronized(this) {
-                cachedMetadataKey = cacheKey
-                cachedMetadataArt = loaded
+                if (metadataCacheEpoch.isCurrent(cacheGeneration)) {
+                    cachedMetadataKey = cacheKey
+                    cachedMetadataArt = loaded
+                }
             }
             return loaded
         }
@@ -90,6 +112,7 @@ object MusicArtLoader {
 
     fun invalidateMetadataCache() {
         synchronized(this) {
+            metadataCacheEpoch.invalidate()
             cachedMetadataKey = null
             cachedMetadataArt = null
         }
@@ -167,8 +190,12 @@ object MusicArtLoader {
         }
     }
 
-    private fun readBounded(input: java.io.InputStream): ByteArray {
-        val output = ByteArrayOutputStream()
+    private class BoundedArtworkOutputStream : ByteArrayOutputStream(16 * 1024) {
+        fun asByteBuffer(): ByteBuffer = ByteBuffer.wrap(buf, 0, count).slice()
+    }
+
+    private fun readBounded(input: java.io.InputStream): ByteBuffer {
+        val output = BoundedArtworkOutputStream()
         val buffer = ByteArray(16 * 1024)
         var total = 0
         while (true) {
@@ -178,11 +205,11 @@ object MusicArtLoader {
             if (total > MAX_ENCODED_ART_BYTES) throw IOException("Artwork exceeds encoded-size limit")
             output.write(buffer, 0, count)
         }
-        return output.toByteArray()
+        return output.asByteBuffer()
     }
 
-    private fun decodeBytes(bytes: ByteArray): Bitmap? = try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+    private fun decodeBytes(bytes: ByteBuffer): Bitmap? = try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(bytes)) { decoder, info, _ ->
             val size = boundedArtDimensions(info.size.width, info.size.height)
             decoder.setTargetSize(size.first, size.second)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

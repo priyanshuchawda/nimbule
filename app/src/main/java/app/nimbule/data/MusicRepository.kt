@@ -49,6 +49,5 @@ class MusicRepository(private val context: Context) {
 
     suspend fun clear() {
         context.musicDataStore.edit { it.clear() }
-        MusicArtStore.clear(context)
     }
 }

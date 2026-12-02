@@ -59,4 +59,19 @@ class MusicPublicationGateTest {
 
         assertThat(gate.shouldPublish(refresh, "same", force = true)).isTrue()
     }
+
+    @Test
+    fun forcedRefreshIntentSurvivesSupersedingDebouncedRequest() {
+        val gate = MusicPublicationGate()
+        val forced = gate.begin(force = true)
+        val latest = gate.begin(force = false)
+
+        assertThat(gate.shouldPublish(forced, "same", force = false)).isFalse()
+        assertThat(gate.shouldPublish(latest, "same", force = false)).isTrue()
+        assertThat(gate.markDirty(latest)).isTrue()
+        assertThat(gate.complete(latest, "same")).isTrue()
+
+        val next = gate.begin()
+        assertThat(gate.shouldPublish(next, "same", force = false)).isFalse()
+    }
 }

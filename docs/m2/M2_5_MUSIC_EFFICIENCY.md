@@ -1,6 +1,6 @@
 # M2.5 — Music and artwork efficiency
 
-Status: **implementation advanced; device validation remains for M3**
+Status: **source implementation complete; integrated device validation remains for M3**
 Branch: `m2/music-efficiency`  
 Initial implementation: `c4f9f85`
 Base: `7ffce04` (accepted M2.4 background-efficiency implementation)
@@ -34,13 +34,21 @@ Publication remains dirty until all widget provider/instance dispatches finish f
 
 Artwork persistence during MediaSession capture was removed. Artwork bytes and track identity are committed only after the generation is revalidated. The shared prepared snapshot is reused across provider initialization for up to five seconds, reducing repeated MediaSession/art preparation within that window. Per-widget state writes still happen per widget instance because Glance stores state independently. Widget provider dispatches are not an atomic launcher transaction; a partial display can exist until the next reconciliation completes.
 
+Artwork preparation (full-pixel fingerprinting and atomic image encoding) now occurs before taking the generation gate lock. A staged file is made current only in a short generation-checked manifest commit; superseded stages are discarded when they are not already referenced. Empty-session art clearing also uses the current-generation gate.
+
+Notification artwork reserves a generation at notification arrival, then validates the still-active package/title/artist before staging and committing the fallback image. A newer notification or MediaSession request invalidates the old token. When exact track-bound artwork exists, it always takes precedence over a weaker notification identity. The exact track identity is also checked by each widget when loading the shared artwork file.
+
+Metadata cache invalidation increments a cache epoch. A URI decode that started before invalidation cannot repopulate the shared URI cache after that epoch change. Debounce generation assignment, job cancellation, and replacement are performed under one request lock. Forced-refresh intent is retained across a superseding request until a complete current-generation reconciliation succeeds.
+
+Provider-ID enumeration errors are no longer converted to empty lists. An exception aborts the pass before the publication gate can mark it complete, leaving reconciliation dirty for a later request. A genuinely empty list from a successfully enumerated provider remains a valid no-instance result.
+
 ## Verification added
 
-- Publication-gate unit tests cover A→B partial→A reconciliation, stale side-effect rejection, superseded completion, and forced refresh.
-- Identity tests cover player, media ID, artist, artwork URI, and notification scope.
+- Publication-gate unit tests cover A→B partial→A reconciliation, stale side-effect rejection, superseded completion, forced-refresh preservation, and cache-epoch invalidation.
+- Identity tests cover player, media ID, artist, artwork URI, notification scope, and exact-track precedence over notification fallback identity.
 - Existing image-dimension policy tests remain applicable.
-- `:app:testDebugUnitTest :app:assembleM0Bench :app:lintM0Bench` completed successfully on 2026-12-01: 139 tests, zero failures/errors; M0Bench APK assembled; lint reported zero errors and 54 warnings.
-- Built artifact: `app/build/outputs/apk/m0Bench/app-m0Bench.apk`, SHA-256 `9A4980F52F81DE7E9BA09F9E0B0EE5F7DA8F51C2D1864D04E60B850D1030BDA5` (local build artifact; not committed).
+- Final `:app:testDebugUnitTest :app:assembleM0Bench :app:lintM0Bench` completed on 2026-12-02: 143 unit tests, zero failures/errors; APK assembly succeeded; lint reported zero errors and 54 warnings.
+- Built artifact: `app/build/outputs/apk/m0Bench/app-m0Bench.apk`, 12,296,907 bytes, SHA-256 `5154F87E9ADBFA092E8A3845AD6FE69D74BEF26A7AF5FEFD37A166015ACF96D2` (local build artifact; not committed or installed).
 
 These tests exercise pure policy and source-level coordination. They do not run a live MediaSession, concurrent Glance renderer, or Android native image decoder.
 
@@ -52,7 +60,7 @@ These tests exercise pure policy and source-level coordination. They do not run 
 - The five-second prepared-snapshot reuse interval is a freshness/performance tradeoff and needs live callback validation.
 - Notification fallback identity is weaker than a media ID and is used only as a fallback when the exact identity is unavailable; same package/title/artist can still describe different editions.
 - Embedded artwork may already have been allocated at original size by the player or Android before Nimbule receives it.
-- HTTP images over 16 MiB encoded are intentionally rejected. Network artwork behavior and the cap have not been exercised on-device.
+- HTTP images over 16 MiB encoded are intentionally rejected. This is an encoded-input ceiling, not a total peak-allocation ceiling: stream-buffer growth, backing storage, decoder internals, and decoded output can coexist. The bounded stream avoids a second full `toByteArray()` copy, but peak allocation and network behavior remain unmeasured on-device.
 - The app-icon fallback is track-bound when stored, but can incur one bounded decode per new track.
 - Actual transformed-bitmap allocations and duplicate preparation across multiple Rich instances remain M3 measurement items.
 

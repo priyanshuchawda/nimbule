@@ -158,7 +158,7 @@ object MusicSessionReader {
             mediaId = mediaId,
         ) ?: return null
         val storedArt = if (metaArt == null) {
-            MusicArtStore.load(context, MusicArtIdentity.acceptableFor(candidate))
+            MusicArtStore.loadForTrack(context, candidate)
         } else {
             null
         }

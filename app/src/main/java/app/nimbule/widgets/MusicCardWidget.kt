@@ -73,10 +73,8 @@ class MusicCardWidget : GlanceAppWidget() {
             val title = prefs[MusicPublisher.titleKey].orEmpty()
 val art = MusicArtStore.load(
                 context,
-                setOfNotNull(
-                    prefs[MusicPublisher.artIdentityKey],
-                    prefs[MusicPublisher.artFallbackIdentityKey],
-                ),
+                expectedIdentity = prefs[MusicPublisher.artIdentityKey],
+                expectedFallbackIdentity = prefs[MusicPublisher.artFallbackIdentityKey],
             )
             val artist = prefs[MusicPublisher.artistKey].orEmpty()
             val playing = prefs[MusicPublisher.playingKey] ?: false

@@ -43,4 +43,38 @@ class MusicArtIdentityTest {
         assertThat(key).isNotEqualTo(MusicArtIdentity.forNotification("player.two", "Same title", "Same artist"))
         assertThat(key).isNotEqualTo(MusicArtIdentity.forNotification("player.one", "Other title", "Same artist"))
     }
+
+    @Test
+    fun exactTrackIdentityCannotFallBackToSameNotificationIdentityForDifferentMediaId() {
+        val first = track(mediaId = "edition-one")
+        val second = track(mediaId = "edition-two")
+        val firstFallback = MusicArtIdentity.forNotification(first.packageName, first.title, first.artist)
+
+        assertThat(
+            MusicArtIdentity.matchesStored(
+                second,
+                MusicArtIdentity.forTrack(first),
+                firstFallback,
+            ),
+        ).isFalse()
+        assertThat(
+            MusicArtIdentity.matchesStored(
+                second,
+                firstFallback,
+                storedFallbackIdentity = null,
+            ),
+        ).isTrue()
+    }
+
+    @Test
+    fun exactTrackIdentityMatchesItsOwnArtwork() {
+        val current = track()
+        assertThat(
+            MusicArtIdentity.matchesStored(
+                current,
+                MusicArtIdentity.forTrack(current),
+                MusicArtIdentity.forNotification(current.packageName, current.title, current.artist),
+            ),
+        ).isTrue()
+    }
 }
