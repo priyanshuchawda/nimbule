@@ -2,9 +2,30 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application
-        android:label="Nimbule M0 Bench"
-        tools:replace="android:label">
+        android:label="@string/m0bench_app_name"
+        android:icon="@mipmap/ic_launcher_m0bench"
+        tools:replace="android:label,android:icon">
         <profileable android:shell="true" />
+        <receiver android:name="app.nimbule.widgets.GlanceCapsuleReceiver"
+            android:label="@string/m0bench_widget_glance" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.MusicCardReceiver"
+            android:label="@string/m0bench_widget_music_card" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.MusicHeroReceiver"
+            android:label="@string/m0bench_widget_vinyl" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.MusicPosterReceiver"
+            android:label="@string/m0bench_widget_poster" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.MusicRichReceiver"
+            android:label="@string/m0bench_widget_rich" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.ScallopClockReceiver"
+            android:label="@string/m0bench_widget_clock" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.NowWidgetReceiver"
+            android:label="@string/m0bench_widget_context" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.WeatherBubbleReceiver"
+            android:label="@string/m0bench_widget_weather" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.PolaroidReceiver"
+            android:label="@string/m0bench_widget_polaroid" tools:replace="android:label" />
+        <receiver android:name="app.nimbule.widgets.BusLineReceiver"
+            android:label="@string/m0bench_widget_bus" tools:replace="android:label" />
         <activity
             android:name="app.nimbule.m0bench.M0BenchWidgetOptionsActivity"
             android:exported="true"
