@@ -1,6 +1,6 @@
 # M3 — Integrated validation
 
-Status: **wired startup comparison complete; Mode C Bus smoke passed; Modes A/B and broader widget, background and unplugged comparisons pending**
+Status: **wired startup comparison complete; Mode A and C Bus smoke checks passed; Mode B and broader widget, background and unplugged comparisons pending**
 Branch: `m3/integrated-validation`  
 M2.5 source base: `e3dc3dc8321211b14fb021f473967b40842cf004`  
 `main` remains the frozen pre-optimization source anchor `c714396b7e61bc031410d7b13b0a7206e4e2fa86`.
@@ -88,6 +88,7 @@ M3 ends when matched startup, primary widget interaction/rendering, music/photo,
 - To distinguish test widgets in HyperOS's Add widgets picker, the M0Bench-only app label/icon and provider labels were changed to `Nimbule Test Bench` and unique `M0 …` names. The picker screenshot and accessibility tree show the new names and B-mark icon. This metadata-only M0Bench artifact has SHA-256 `90A83AE54353020F854F7F49C1B16F8F301E7B718C89EA10AC3FB3BC00C41B20`; it was installed with `adb install -r`. Startup measurements above remain tied to the earlier candidate artifact and hash, not this refreshed UI-metadata artifact. Daily Nimbule labels, icon and widget placements were left unchanged.
 - The first post-update inventory found 12 M0Bench instances: the expected 11 plus a second M0Bench Bus instance. The extra tall Bus was identified by its provider and visible bounds, removed from the launcher, and the inventory rechecked at 11 M0Bench plus five daily widgets. The two M0 Rich instances remain because the M3 matrix explicitly exercises multiple Rich instances; the widget picker itself lists each provider only once. Screenshots remain local and are not committed.
 - Mode C charging functional smoke: immediately before guarded interaction, Android reported USB power connected, battery status charging, and Battery Saver OFF. The single visible M0Bench Bus completed 3/3 expected transitions (Home → Ramwadi → Ma.Na.Pa → Home), returning to its starting route. The guarded evidence is in ignored `captures/m3/runs/charging-mode-smoke/`; its ADB tap round-trip durations are not widget latency, and this short smoke is not a discharge or energy result. The new metadata-only APK hash above was installed; the five daily widgets remained present.
+- Mode A unplugged/Saver-ON functional smoke: Android reported USB/AC/wireless power all false, battery status discharging, Battery Saver ON, 37% charge, and temperature 32°C → 31°C. The guarded M0Bench Bus completed 3/3 expected transitions (Home → Ramwadi → Ma.Na.Pa → Home), returning to its starting route. Evidence is in ignored `captures/m3/runs/mode-a-saver-on/`; ADB input round trips are not widget latency. The runner now accepts an explicit `-DeviceSerial` so a second authorized transport for this same phone cannot redirect or block input.
 
 ### Wired startup comparison (2026-12-02)
 

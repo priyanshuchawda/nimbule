@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory = $true)][ValidateRange(1, 200)][int]$Repetitions,
     [ValidateRange(0, 10000)][int]$DelayMs = 500,
     [switch]$SkipScreenshots,
+    [string]$DeviceSerial,
     [string]$OutputRoot = 'captures/m1/home-widget-taps'
 )
 
@@ -12,7 +13,7 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $repoRoot
 
 function Invoke-Adb([string[]]$Arguments) {
-    $output = & adb @Arguments 2>&1 | Out-String
+    $output = & adb -s $script:deviceSerial @Arguments 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { throw "adb $($Arguments -join ' ') failed: $output" }
     return $output.Trim()
 }
@@ -74,8 +75,16 @@ function Save-Screenshot([int]$Iteration, [string]$Suffix) {
 }
 
 $deviceLines = @(& adb devices | Select-String '\sdevice$')
-if ($LASTEXITCODE -ne 0 -or $deviceLines.Count -ne 1) { throw "Expected exactly one authorized ADB device; found $($deviceLines.Count)." }
-$script:deviceSerial = ($deviceLines[0].Line.Trim() -split '\s+')[0]
+if ($LASTEXITCODE -ne 0) { throw 'Could not query ADB devices.' }
+if ($DeviceSerial) {
+    if (-not ($deviceLines | Where-Object { $_.Line -match "^$([regex]::Escape($DeviceSerial))\s+device$" })) {
+        throw "Requested ADB device is not in the authorized device state: $DeviceSerial"
+    }
+    $script:deviceSerial = $DeviceSerial
+} else {
+    if ($deviceLines.Count -ne 1) { throw "Expected one authorized ADB device or pass -DeviceSerial; found $($deviceLines.Count)." }
+    $script:deviceSerial = ($deviceLines[0].Line.Trim() -split '\s+')[0]
+}
 $focus = Invoke-Adb @('shell','dumpsys','window')
 if ($focus -notmatch 'mCurrentFocus=.*com\.miui\.home') { throw 'MIUI Home must be foreground before starting.' }
 $display = Invoke-Adb @('shell','wm','size')
