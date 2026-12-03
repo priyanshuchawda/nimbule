@@ -50,6 +50,14 @@ The repository has no `.github/workflows` directory. The project has local unit 
 
 **Recommendation:** add a small CI workflow when release workflow ownership is decided; run unit tests, lint and release/M0Bench assembly without storing signing secrets in CI unless a signed artifact is explicitly required.
 
+### ANR/static responsiveness review — no ANR defect established
+
+Android invokes ordinary manifest `BroadcastReceiver.onReceive()` on the process main thread unless a different scheduler is supplied. `BusLineReceiver.onUpdate()` and `BusLineCycleReceiver.onReceive()` call `BusLineFastPush.show()` synchronously (`BusLineWidget.kt:19-22, 56-80`). That method holds `publicationLock` while it obtains widget options, renders a bounded Canvas bitmap, and calls `AppWidgetManager.updateAppWidget()` (`BusLineFastPush.kt:38-125`). The dynamically registered clock screen receiver also uses the default main-thread scheduler and calls the same Bus publisher during screen-on (`ScallopClockWidget.kt:163-186`).
+
+This is a real main-thread responsiveness candidate, but not a demonstrated ANR: recorded Bus update-call measurements are on the order of tens of milliseconds (historical median 25.6 ms, p95 82.7 ms); no receiver timeout or ANR was observed. Treat it as a possible frame/input delay and retain it for focused responsiveness validation. Do not move this publication to a new async architecture without evidence; route ordering, process lifetime and completion semantics would need to remain correct.
+
+Other main-thread candidates were dismissed where their call path uses an IO/Default scope or where the work is a short bounded platform call. Photo queries/decodes run on the Polaroid executor; artwork/session work is scheduled through MusicPublisher or listener IO scope; weather and calendar network work runs in workers/IO; wallpaper decode/apply work uses `Dispatchers.IO`. No off-main attached-View mutation or explicit blocking wait was found in the reviewed paths.
+
 ### INFORMATIONAL — Current lint and packaging warnings
 
 The successful lint SARIF contained 55 findings: 50 `UseKtx` suggestions, two dependency-version notices, two newer-version notices and one target-API notice for target SDK 36. There were no lint errors. The warnings do not by themselves justify cosmetic churn or a target-SDK change; review target behavior changes before raising it.
@@ -73,7 +81,7 @@ Additional source checks found that widget click `PendingIntent`s use `FLAG_IMMU
 
 WhatsApp preview sender/body are stored in the app's private DataStore and cleared when the active preview disappears (`WhatsAppRepository.kt`). The notification-listener access is user-enabled and protected by `BIND_NOTIFICATION_LISTENER_SERVICE`; release review should keep the notification preview disclosure consistent with that behavior.
 
-References: [Android activity manifest element](https://developer.android.com/guide/topics/manifest/activity-element), [Android receiver manifest element](https://developer.android.com/guide/topics/manifest/receiver-element), [Android cleartext traffic defaults](https://developer.android.com/privacy-and-security/security-config).
+References: [Android activity manifest element](https://developer.android.com/guide/topics/manifest/activity-element), [Android receiver manifest element](https://developer.android.com/guide/topics/manifest/receiver-element), [BroadcastReceiver thread and execution behavior](https://developer.android.com/reference/android/content/BroadcastReceiver), [Android cleartext traffic defaults](https://developer.android.com/privacy-and-security/security-config).
 
 ## Verification recorded
 
