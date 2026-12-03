@@ -11,6 +11,10 @@ import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.util.Log
 import android.widget.TextView
 import app.nimbule.M1Trace
@@ -21,6 +25,7 @@ import app.nimbule.data.LatestPhotoReader
 import app.nimbule.data.MusicNowPlaying
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.MusicArtLoader
+import app.nimbule.data.MusicSessionReader
 import app.nimbule.widgets.BusLineCycleReceiver
 import app.nimbule.widgets.BusLineFastPush
 import app.nimbule.widgets.BusLineReceiver
@@ -42,9 +47,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** Shell-invoked, isolated M1 workload runner. It never reads personal media. */
 class M0BenchDiagnosticsActivity : Activity() {
@@ -70,6 +80,7 @@ class M0BenchDiagnosticsActivity : Activity() {
             ACTION_BUS_RENDER -> runBusRender(intent.getIntExtra(EXTRA_ITERATIONS, 100).coerceIn(1, 500))
             ACTION_MEMORY -> runMemory(intent.getIntExtra(EXTRA_ITERATIONS, 100).coerceIn(1, 500))
             ACTION_MUSIC_SYNTHETIC -> runSyntheticMusic(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
+            ACTION_MUSIC_SESSION_SYNTHETIC -> runSyntheticMediaSession()
             ACTION_MUSIC_ART_DECODE -> runMusicArtDecode(
                 intent.getIntExtra(EXTRA_ITERATIONS, 5).coerceIn(1, 10),
                 intent.getStringExtra(EXTRA_FIXTURE),
@@ -691,6 +702,120 @@ class M0BenchDiagnosticsActivity : Activity() {
         }
     }
 
+    /** Exercises an app-owned synthetic MediaSession; it never enumerates other apps or plays audio. */
+    private fun runSyntheticMediaSession() {
+        val session = MediaSession(this, "M0Bench synthetic media session")
+        val trackIndex = AtomicInteger(0)
+        val pendingCallback = AtomicReference<CountDownLatch?>(null)
+        val callbackEvents = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val artUri = M0BenchSyntheticPhotoProvider.uri(this, "jpeg-1080p").toString()
+
+        fun publishSessionState(playing: Boolean) {
+            val index = trackIndex.get()
+            session.setMetadata(MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "Synthetic session track ${index + 1}")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "M0Bench fixture")
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, "m0bench-track-$index")
+                .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, artUri)
+                .build())
+            val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+                PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+            session.setPlaybackState(PlaybackState.Builder()
+                .setActions(actions)
+                .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, 0L, if (playing) 1f else 0f)
+                .build())
+        }
+
+        fun recordCallback(name: String) {
+            callbackEvents += name
+            pendingCallback.getAndSet(null)?.countDown()
+        }
+
+        session.setCallback(object : MediaSession.Callback() {
+            override fun onPlay() {
+                publishSessionState(true)
+                recordCallback("play")
+            }
+
+            override fun onPause() {
+                publishSessionState(false)
+                recordCallback("pause")
+            }
+
+            override fun onSkipToNext() {
+                trackIndex.incrementAndGet()
+                publishSessionState(true)
+                recordCallback("next")
+            }
+
+            override fun onSkipToPrevious() {
+                trackIndex.updateAndGet { (it - 1).coerceAtLeast(0) }
+                publishSessionState(true)
+                recordCallback("previous")
+            }
+        }, mainHandler)
+        publishSessionState(playing = true)
+        session.isActive = true
+
+        ioScope.launch {
+            val snapshots = JSONArray()
+            var failure: String? = null
+            try {
+                val controller = MediaController(this@M0BenchDiagnosticsActivity, session.sessionToken)
+                suspend fun captureAndPublish(label: String, expectedIndex: Int, expectedPlaying: Boolean) {
+                    val readStarted = SystemClock.elapsedRealtimeNanos()
+                    val track = requireNotNull(MusicSessionReader.fromController(this@M0BenchDiagnosticsActivity, controller)) {
+                        "Synthetic MediaSession metadata was not read for $label"
+                    }
+                    val readElapsed = SystemClock.elapsedRealtimeNanos() - readStarted
+                    check(track.mediaId == "m0bench-track-$expectedIndex") {
+                        "$label read stale media id ${track.mediaId}"
+                    }
+                    check(track.isPlaying == expectedPlaying) { "$label read stale playback state" }
+                    val publishStarted = SystemClock.elapsedRealtimeNanos()
+                    MusicPublisher.pushSyntheticForBenchmark(this@M0BenchDiagnosticsActivity, track)
+                    snapshots.put(JSONObject()
+                        .put("event", label)
+                        .put("mediaId", track.mediaId)
+                        .put("title", track.title)
+                        .put("isPlaying", track.isPlaying)
+                        .put("artworkHashPresent", track.artHash.isNotBlank())
+                        .put("sessionReadElapsedNs", readElapsed)
+                        .put("providerPublishDispatchElapsedNs", SystemClock.elapsedRealtimeNanos() - publishStarted))
+                }
+
+                captureAndPublish("initial", expectedIndex = 0, expectedPlaying = true)
+                suspend fun sendAndCapture(label: String, expectedIndex: Int, expectedPlaying: Boolean, command: () -> Unit) {
+                    val latch = CountDownLatch(1)
+                    pendingCallback.set(latch)
+                    command()
+                    check(latch.await(3, TimeUnit.SECONDS)) { "MediaSession $label callback timed out" }
+                    captureAndPublish(label, expectedIndex, expectedPlaying)
+                }
+                sendAndCapture("pause", 0, false) { controller.transportControls.pause() }
+                sendAndCapture("play", 0, true) { controller.transportControls.play() }
+                sendAndCapture("next", 1, true) { controller.transportControls.skipToNext() }
+                sendAndCapture("previous", 0, true) { controller.transportControls.skipToPrevious() }
+            } catch (error: Exception) {
+                failure = "${error.javaClass.simpleName}: ${error.message}"
+            } finally {
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    session.isActive = false
+                    session.release()
+                }
+            }
+            mainHandler.post {
+                finishWith(JSONObject()
+                    .put("scenario", "m0bench-owned-synthetic-media-session")
+                    .put("callbackEvents", JSONArray(callbackEvents.toList()))
+                    .put("snapshots", snapshots)
+                    .put("personalMediaOrExternalSessionsRead", false)
+                    .put("audioPlayed", false)
+                    .put("failure", failure))
+            }
+        }
+    }
+
     /** Decodes only named, app-private synthetic fixtures through the production music-art URI loader. */
     private fun runMusicArtDecode(iterations: Int, fixtureFilter: String?) {
         ioScope.launch {
@@ -848,6 +973,7 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val ACTION_BUS_RENDER = "bus-render"
         const val ACTION_MEMORY = "memory"
         const val ACTION_MUSIC_SYNTHETIC = "music-synthetic"
+        const val ACTION_MUSIC_SESSION_SYNTHETIC = "music-session-synthetic"
         const val ACTION_MUSIC_ART_DECODE = "music-art-decode"
         const val ACTION_UPDATE_ALL = "update-all"
         const val ACTION_UPDATE_PROVIDER = "update-provider"
