@@ -13,9 +13,9 @@ This audit is a code and build review, not final device acceptance. It does not 
 
 ## Scope and evidence
 
-- Reviewed the 91 production Kotlin source files, production and M0Bench manifests, Gradle build configuration, dependency lockfiles and checksum-verification metadata.
+- Enumerated 91 production Kotlin files and scanned the source tree for lifecycle scopes, exported components, pending intents, network, storage, logging and background-work APIs. Manually reviewed the high-risk manifests and MediaSession/artwork, notification-listener and background scheduling call paths.
 - Traced activity and receiver call sites for the manifest changes; reviewed MediaSession artwork network input and widget-placement lookup behavior.
-- Ran the strict dependency-verification build and checks recorded below. The unit-test task was reported `UP-TO-DATE`, so this audit does not claim a fresh test execution.
+- Ran the strict dependency-verification build and fresh unit-test/lint/APK checks recorded below.
 - The installed daily APK was copied locally under ignored `captures/m4/audit/` for signer inspection. It was not installed, replaced, cleared, or included in this commit.
 
 ## Findings
@@ -59,19 +59,25 @@ Three components without external integration or intent-filter entry points were
 
 The launcher activity, app-widget providers, Bluetooth context receiver and notification-listener service remain exported where platform/launcher integration requires it. The M0Bench diagnostics activity is in the benchmark-only manifest and protected by `android.permission.DUMP`; the synthetic photo provider is not exported.
 
+The notification-listener service now unregisters MediaSession callbacks and cancels its IO coroutine scope in `onDestroy()` (`WhatsAppNotificationListener.kt`). This closes its owned asynchronous work when Android destroys the service; ordinary listener disconnection still unregisters callbacks and retains the existing alarm-cancellation behavior.
+
+Additional source checks found that widget click `PendingIntent`s use `FLAG_IMMUTABLE`, internal receivers are explicitly targeted, backup is disabled, and production `M1Trace` collection is gated to the isolated `app.nimbule.m0bench` package plus an active system trace. The release DEX package listing contains no M0Bench diagnostics package. No explicit wake locks, foreground service, WebView, or JavaScript bridge were found.
+
+WhatsApp preview sender/body are stored in the app's private DataStore and cleared when the active preview disappears (`WhatsAppRepository.kt`). The notification-listener access is user-enabled and protected by `BIND_NOTIFICATION_LISTENER_SERVICE`; release review should keep the notification preview disclosure consistent with that behavior.
+
 References: [Android activity manifest element](https://developer.android.com/guide/topics/manifest/activity-element), [Android receiver manifest element](https://developer.android.com/guide/topics/manifest/receiver-element), [Android cleartext traffic defaults](https://developer.android.com/privacy-and-security/security-config).
 
 ## Verification recorded
 
-Command:
+Command (run after the notification-listener lifecycle cleanup):
 
 ```powershell
 .\gradlew.bat --dependency-verification=strict :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:lintM0Bench :app:assembleDebug :app:assembleRelease :app:assembleM0Bench
 ```
 
-Result: `BUILD SUCCESSFUL` in 5m 53s; 155 actionable tasks. `testDebugUnitTest` was `UP-TO-DATE` (143 tests in the prior successful run); lint and all three APK assemblies completed. This command ran after the manifest changes were present, before the branch was created; the branch contains the identical source tree.
+Result: `BUILD SUCCESSFUL` in 4m 22s; 154 actionable tasks (46 executed, 108 up-to-date). `testDebugUnitTest` executed 143 tests with zero failures/errors. Debug, Release and M0Bench lint and APK assembly completed; strict dependency verification passed. `git diff --check` is clean.
 
-Artifacts: release APK assembled unsigned at approximately 12.25 MB; debug and M0Bench APKs assembled. The production release package ID is `app.nimbule`, daily debug package ID is `app.nimbule.debug`, and M0Bench is `app.nimbule.m0bench`. No artifact from this audit was installed on the phone.
+Artifacts: release APK assembled unsigned at 12,251,631 bytes, SHA-256 `FE6E1E30C0A549B298E84F5A932BCFEE1146C2F7AE9FDF8F30F7B2E4E1400CAB`; debug and M0Bench APKs assembled. The production release package ID is `app.nimbule`, daily debug package ID is `app.nimbule.debug`, and M0Bench is `app.nimbule.m0bench`. The merged release manifest confirms `Bus165Activity`, `PolaroidActivity` and `WallpaperDayPartReceiver` are not exported. The release DEX package listing contains no M0Bench diagnostics package. No artifact from this audit was installed on the phone.
 
 Dependency locking is enabled and lockfiles are present (`app/gradle.lockfile`, `settings-gradle.lockfile`); Gradle dependency verification has checksums, while signature verification is disabled in `gradle/verification-metadata.xml`. This provides artifact-integrity checking against the checked-in checksums, not publisher-signature verification.
 
