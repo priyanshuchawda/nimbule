@@ -1,0 +1,84 @@
+# M4 Production Audit
+
+**Audit branch:** `m4/release-audit`  
+**Audited source:** `f9659c0` plus the manifest hardening in this branch  
+**Audit date:** 2026-12-03  
+**Status:** Source/build audit in progress; no release installation or daily-app migration performed.
+
+## Executive summary
+
+The production source and release variants build successfully, and the focused export-surface changes in this branch passed the same build/lint verification. No confirmed critical runtime, privacy or security defect was found in this pass. The primary release blocker is identity/signing: the installed daily package is `app.nimbule.debug`, its signer differs from the locally rebuilt debug APK, and the production release variant is `app.nimbule` and unsigned. Updating the daily app safely is therefore not currently possible from the available artifacts.
+
+This audit is a code and build review, not final device acceptance. It does not claim battery savings, full widget correctness, absence of memory leaks, or successful migration. Unplugged testing remains explicitly deferred.
+
+## Scope and evidence
+
+- Reviewed the 91 production Kotlin source files, production and M0Bench manifests, Gradle build configuration, dependency lockfiles and checksum-verification metadata.
+- Traced activity and receiver call sites for the manifest changes; reviewed MediaSession artwork network input and widget-placement lookup behavior.
+- Ran the strict dependency-verification build and checks recorded below. The unit-test task was reported `UP-TO-DATE`, so this audit does not claim a fresh test execution.
+- The installed daily APK was copied locally under ignored `captures/m4/audit/` for signer inspection. It was not installed, replaced, cleared, or included in this commit.
+
+## Findings
+
+### BLOCKER — Safe daily-app upgrade cannot be established with available signing material
+
+The installed daily app is `app.nimbule.debug`. Its signer SHA-256 is `b7421676be799b23b4825638f1766c20f4a77d5440abb10d1a15f2b7050d8470`. The current locally built debug APK has signer SHA-256 `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`. Android will reject an in-place update signed by the latter. The production release is configured as `app.nimbule` and the generated release artifact is unsigned (`app/build.gradle.kts:14-40`).
+
+**Required before daily migration:** recover the private signing key that matches the installed app and define the intended package/version migration. If the matching key is unavailable, prepare an explicit side-by-side migration and widget/data recreation plan. Do not attempt an in-place install, uninstall, or package replacement until the owner accepts that plan. The audit build was not installed.
+
+### MEDIUM — MediaSession artwork URIs are network-controlled input
+
+`MusicSessionReader` reads artwork URIs supplied by active media sessions, and `MusicArtLoader` downloads `http`/`https` URLs with redirects enabled (`MusicSessionReader.kt:111-136`; `MusicArtLoader.kt:135-164`). The loader applies 4-second connect/read timeouts and a 16 MiB encoded-input limit, but accepts arbitrary HTTPS hosts and follows redirects. This is a review concern because a separate media app can supply the metadata URI. No credential headers are attached, and target API 36 uses Android's default cleartext-deny policy; this review did not reproduce an exploit or prove a privacy leak.
+
+**Recommendation:** preserve HTTPS artwork support, but define an explicit redirect/destination policy and test it before a public release. Keep the existing encoded-size limit; it is not a peak-memory limit because stream-buffer growth, byte copies and decoder allocations add temporary memory.
+
+### LOW — Unused widget-placement helper suppresses lookup failures
+
+`WidgetPlacements.hasDedicatedMusicWidget()` catches every `Exception` and returns `false` (`WidgetPlacements.kt:8-17`). A search found no production call sites, so there is no current behavior impact. If reused, a Glance enumeration failure would be indistinguishable from a confirmed empty placement and could choose the wrong music-context behavior.
+
+**Recommendation:** remove the unused helper or represent lookup failure separately before introducing a caller. No change was made because there is no active call path to fix.
+
+### LOW — No repository CI workflow is configured
+
+The repository has no `.github/workflows` directory. The project has local unit tests, Android lint and variant builds, but this audit found no automated GitHub check enforcing them on pushes or pull requests.
+
+**Recommendation:** add a small CI workflow when release workflow ownership is decided; run unit tests, lint and release/M0Bench assembly without storing signing secrets in CI unless a signed artifact is explicitly required.
+
+### INFORMATIONAL — Current lint and packaging warnings
+
+The successful lint SARIF contained 55 findings: 50 `UseKtx` suggestions, two dependency-version notices, two newer-version notices and one target-API notice for target SDK 36. There were no lint errors. The warnings do not by themselves justify cosmetic churn or a target-SDK change; review target behavior changes before raising it.
+
+R8 reported that `libandroidx.graphics.path.so` and `libdatastore_shared_counter.so` could not be stripped and were packaged as-is. Release assembly still succeeded. Track APK composition and native-library contents in release preparation; no native code was added in this audit.
+
+## Change made in this audit branch
+
+Three components without external integration or intent-filter entry points were made non-exported in `app/src/main/AndroidManifest.xml`:
+
+- `Bus165Activity` and `PolaroidActivity` are launched through explicit in-app intents.
+- `WallpaperDayPartReceiver` handles `BOOT_COMPLETED`; Android documents `android:exported` as controlling reception from non-system external sources, so a non-exported receiver remains appropriate for this system broadcast.
+
+The launcher activity, app-widget providers, Bluetooth context receiver and notification-listener service remain exported where platform/launcher integration requires it. The M0Bench diagnostics activity is in the benchmark-only manifest and protected by `android.permission.DUMP`; the synthetic photo provider is not exported.
+
+References: [Android activity manifest element](https://developer.android.com/guide/topics/manifest/activity-element), [Android receiver manifest element](https://developer.android.com/guide/topics/manifest/receiver-element), [Android cleartext traffic defaults](https://developer.android.com/privacy-and-security/security-config).
+
+## Verification recorded
+
+Command:
+
+```powershell
+.\gradlew.bat --dependency-verification=strict :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:lintM0Bench :app:assembleDebug :app:assembleRelease :app:assembleM0Bench
+```
+
+Result: `BUILD SUCCESSFUL` in 5m 53s; 155 actionable tasks. `testDebugUnitTest` was `UP-TO-DATE` (143 tests in the prior successful run); lint and all three APK assemblies completed. This command ran after the manifest changes were present, before the branch was created; the branch contains the identical source tree.
+
+Artifacts: release APK assembled unsigned at approximately 12.25 MB; debug and M0Bench APKs assembled. The production release package ID is `app.nimbule`, daily debug package ID is `app.nimbule.debug`, and M0Bench is `app.nimbule.m0bench`. No artifact from this audit was installed on the phone.
+
+Dependency locking is enabled and lockfiles are present (`app/gradle.lockfile`, `settings-gradle.lockfile`); Gradle dependency verification has checksums, while signature verification is disabled in `gradle/verification-metadata.xml`. This provides artifact-integrity checking against the checked-in checksums, not publisher-signature verification.
+
+## Open release gates
+
+1. Resolve the signing/package migration plan before touching the installed daily app.
+2. Finish focused launcher-visible checks for the remaining widget behaviors and real media controls; synthetic session checks do not establish launcher-visible completion.
+3. Keep screen-wake reliability and unplugged battery comparison open. No battery improvement is claimed.
+4. Perform a final permission/data-retention review and verify backup/export behavior against the intended product policy before release.
+5. Keep `main` and the daily application unchanged until the owner accepts the release/migration plan.

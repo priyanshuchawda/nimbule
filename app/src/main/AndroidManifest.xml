@@ -50,12 +50,12 @@
 
         <activity
             android:name=".ui.Bus165Activity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.Nimbule" />
 
         <activity
             android:name=".ui.PolaroidActivity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.Nimbule" />
 
         <receiver
@@ -225,7 +225,7 @@
 
         <receiver
             android:name=".receivers.WallpaperDayPartReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
