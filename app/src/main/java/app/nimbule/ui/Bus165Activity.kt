@@ -358,13 +358,6 @@ private fun NextDepartureCard(
                     color = BusTimetablePalette.secondaryText,
                     fontSize = 12.sp,
                 )
-                Text(
-                    text = "Scheduled timetable · not live tracking",
-                    color = BusTimetablePalette.secondaryText,
-                    fontSize = 9.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                )
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
