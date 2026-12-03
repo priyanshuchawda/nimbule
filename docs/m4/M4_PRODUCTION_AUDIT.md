@@ -26,6 +26,12 @@ The installed daily app is `app.nimbule.debug`. Its signer SHA-256 is `b7421676b
 
 **Required before daily migration:** recover the private signing key that matches the installed app and define the intended package/version migration. If the matching key is unavailable, prepare an explicit side-by-side migration and widget/data recreation plan. Do not attempt an in-place install, uninstall, or package replacement until the owner accepts that plan. The audit build was not installed.
 
+### HIGH — Exported launcher accepted wallpaper-changing extras (fixed)
+
+`MainActivity` must remain exported for the launcher, but it previously honored `apply_wallpaper_file`, `apply_wallpaper` and `demo_hour` extras in `onCreate()`/`onNewIntent()`. There were no in-repository callers. Any app able to explicitly start the launcher could request a system wallpaper change, including asking Nimbule to decode an attacker-chosen path using Nimbule's own file/media permissions. The file-path helper was only reachable through that intent path.
+
+**Fix:** removed the unused extra handler, its constants, `NimbuleWallpaper.applyFile()` and the now-unused demo-hour override. The normal wallpaper picker and scheduled day-part wallpaper application remain available through their in-app code paths. No wallpaper was changed during this audit. The merged launcher remains exported only for its normal launcher entry point. This source fix is included in the follow-up audit commit and is covered by the final build/test verification below.
+
 ### MEDIUM — MediaSession artwork URIs are network-controlled input
 
 `MusicSessionReader` reads artwork URIs supplied by active media sessions, and `MusicArtLoader` downloads `http`/`https` URLs with redirects enabled (`MusicSessionReader.kt:111-136`; `MusicArtLoader.kt:135-164`). The loader applies 4-second connect/read timeouts and a 16 MiB encoded-input limit, but accepts arbitrary HTTPS hosts and follows redirects. This is a review concern because a separate media app can supply the metadata URI. No credential headers are attached, and target API 36 uses Android's default cleartext-deny policy; this review did not reproduce an exploit or prove a privacy leak.
@@ -61,6 +67,8 @@ The launcher activity, app-widget providers, Bluetooth context receiver and noti
 
 The notification-listener service now unregisters MediaSession callbacks and cancels its IO coroutine scope in `onDestroy()` (`WhatsAppNotificationListener.kt`). This closes its owned asynchronous work when Android destroys the service; ordinary listener disconnection still unregisters callbacks and retains the existing alarm-cancellation behavior.
 
+The launcher wallpaper-extra removal described above also removes the only `applyFile()` call site; the remaining wallpaper changes originate in the app's curated picker or the explicit day-part scheduler.
+
 Additional source checks found that widget click `PendingIntent`s use `FLAG_IMMUTABLE`, internal receivers are explicitly targeted, backup is disabled, and production `M1Trace` collection is gated to the isolated `app.nimbule.m0bench` package plus an active system trace. The release DEX package listing contains no M0Bench diagnostics package. No explicit wake locks, foreground service, WebView, or JavaScript bridge were found.
 
 WhatsApp preview sender/body are stored in the app's private DataStore and cleared when the active preview disappears (`WhatsAppRepository.kt`). The notification-listener access is user-enabled and protected by `BIND_NOTIFICATION_LISTENER_SERVICE`; release review should keep the notification preview disclosure consistent with that behavior.
@@ -75,9 +83,9 @@ Command (run after the notification-listener lifecycle cleanup):
 .\gradlew.bat --dependency-verification=strict :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:lintM0Bench :app:assembleDebug :app:assembleRelease :app:assembleM0Bench
 ```
 
-Result: `BUILD SUCCESSFUL` in 4m 22s; 154 actionable tasks (46 executed, 108 up-to-date). `testDebugUnitTest` executed 143 tests with zero failures/errors. Debug, Release and M0Bench lint and APK assembly completed; strict dependency verification passed. `git diff --check` is clean.
+Result: `BUILD SUCCESSFUL` in 6m 43s; 154 actionable tasks (46 executed, 108 up-to-date). `testDebugUnitTest` executed 143 tests with zero failures/errors. Debug, Release and M0Bench lint and APK assembly completed; strict dependency verification passed. A source search confirmed the removed external wallpaper/demo extras and `applyFile()` have no remaining references. `git diff --check` is clean.
 
-Artifacts: release APK assembled unsigned at 12,251,631 bytes, SHA-256 `FE6E1E30C0A549B298E84F5A932BCFEE1146C2F7AE9FDF8F30F7B2E4E1400CAB`; debug and M0Bench APKs assembled. The production release package ID is `app.nimbule`, daily debug package ID is `app.nimbule.debug`, and M0Bench is `app.nimbule.m0bench`. The merged release manifest confirms `Bus165Activity`, `PolaroidActivity` and `WallpaperDayPartReceiver` are not exported. The release DEX package listing contains no M0Bench diagnostics package. No artifact from this audit was installed on the phone.
+Artifacts: release APK assembled unsigned at 12,251,631 bytes, SHA-256 `3183103E99198CAEB0178055398F7F7E7EB33B33E7DBC15DC99DE1054D853274`; debug and M0Bench APKs assembled. The production release package ID is `app.nimbule`, daily debug package ID is `app.nimbule.debug`, and M0Bench is `app.nimbule.m0bench`. The merged release manifest confirms `Bus165Activity`, `PolaroidActivity` and `WallpaperDayPartReceiver` are not exported. The release DEX package listing contains no M0Bench diagnostics package. No artifact from this audit was installed on the phone.
 
 Dependency locking is enabled and lockfiles are present (`app/gradle.lockfile`, `settings-gradle.lockfile`); Gradle dependency verification has checksums, while signature verification is disabled in `gradle/verification-metadata.xml`. This provides artifact-integrity checking against the checked-in checksums, not publisher-signature verification.
 

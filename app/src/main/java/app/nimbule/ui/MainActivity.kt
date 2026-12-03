@@ -86,7 +86,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        applyWallpaperExtra(intent)
         enableEdgeToEdge()
         setContent {
             NimbuleTheme {
@@ -97,46 +96,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        applyWallpaperExtra(intent)
-    }
-
-    private fun applyWallpaperExtra(intent: Intent?) {
-        if (intent == null) return
-        if (intent.hasExtra(EXTRA_DEMO_HOUR)) {
-            val hour = intent.getIntExtra(EXTRA_DEMO_HOUR, -1)
-            app.nimbule.data.NimbuleTime.demoHour24 = hour.takeIf { it in 0..23 }
-        }
-        val id = intent.getStringExtra(EXTRA_APPLY_WALLPAPER)
-        val file = intent.getStringExtra(EXTRA_APPLY_FILE)
-        if (id == null && file == null && !intent.hasExtra(EXTRA_DEMO_HOUR)) return
-        ioScope.launch {
-            var title: String? = null
-            if (id != null) {
-                val option = NimbuleWallpaper.pack.firstOrNull { it.id == id }
-                if (option != null && NimbuleWallpaper.apply(this@MainActivity, option)) {
-                    title = option.title
-                }
-            }
-            if (file != null && NimbuleWallpaper.applyFile(this@MainActivity, file)) {
-                title = title ?: "Wallpaper"
-            }
-            WidgetRefresh.request(this@MainActivity, WidgetRefreshReason.WALLPAPER_APPLIED)
-            val shown = title
-            if (shown != null) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, "$shown set", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    companion object {
-        const val EXTRA_APPLY_WALLPAPER = "apply_wallpaper"
-        const val EXTRA_DEMO_HOUR = "demo_hour"
-        const val EXTRA_APPLY_FILE = "apply_wallpaper_file"
-    }
 }
 
 @Composable

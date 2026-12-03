@@ -140,14 +140,4 @@ object NimbuleWallpaper {
         }
     }
 
-    fun applyFile(context: Context, path: String): Boolean {
-        return try {
-            val bmp = BitmapFactory.decodeFile(path) ?: return false
-            WallpaperProbe.remember(bmp, context)
-            android.app.WallpaperManager.getInstance(context).setBitmap(bmp)
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
 }
