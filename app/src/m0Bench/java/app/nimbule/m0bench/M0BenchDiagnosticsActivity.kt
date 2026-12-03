@@ -20,6 +20,7 @@ import app.nimbule.data.LatestPhoto
 import app.nimbule.data.LatestPhotoReader
 import app.nimbule.data.MusicNowPlaying
 import app.nimbule.data.MusicPublisher
+import app.nimbule.data.MusicArtLoader
 import app.nimbule.widgets.BusLineCycleReceiver
 import app.nimbule.widgets.BusLineFastPush
 import app.nimbule.widgets.BusLineReceiver
@@ -69,6 +70,10 @@ class M0BenchDiagnosticsActivity : Activity() {
             ACTION_BUS_RENDER -> runBusRender(intent.getIntExtra(EXTRA_ITERATIONS, 100).coerceIn(1, 500))
             ACTION_MEMORY -> runMemory(intent.getIntExtra(EXTRA_ITERATIONS, 100).coerceIn(1, 500))
             ACTION_MUSIC_SYNTHETIC -> runSyntheticMusic(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
+            ACTION_MUSIC_ART_DECODE -> runMusicArtDecode(
+                intent.getIntExtra(EXTRA_ITERATIONS, 5).coerceIn(1, 10),
+                intent.getStringExtra(EXTRA_FIXTURE),
+            )
             ACTION_UPDATE_ALL -> runProviderUpdates(intent.getIntExtra(EXTRA_ITERATIONS, 20).coerceIn(1, 100))
             ACTION_UPDATE_PROVIDER -> runIsolatedProviderUpdates(
                 intent.getStringExtra(EXTRA_PROVIDER).orEmpty(),
@@ -686,6 +691,67 @@ class M0BenchDiagnosticsActivity : Activity() {
         }
     }
 
+    /** Decodes only named, app-private synthetic fixtures through the production music-art URI loader. */
+    private fun runMusicArtDecode(iterations: Int, fixtureFilter: String?) {
+        ioScope.launch {
+            val fixtures = JSONArray()
+            try {
+                val requested = fixtureFilter?.let(::listOf) ?: listOf(
+                    "jpeg-1080p", "jpeg-48mp", "png-1080p", "png-48mp",
+                )
+                require(requested.isNotEmpty() && requested.all { it in M0BenchSyntheticPhotoProvider.fixtureIds() }) {
+                    "Unknown synthetic music artwork fixture: $fixtureFilter"
+                }
+                for (fixtureId in requested) {
+                    val metadata = M0BenchSyntheticPhotoProvider.metadata(fixtureId)
+                    val file = File(requireNotNull(getExternalFilesDir("m1-fixtures")), metadata.fileName)
+                    check(file.isFile) { "Missing synthetic fixture file ${metadata.fileName}" }
+                    val uri = M0BenchSyntheticPhotoProvider.uri(this@M0BenchDiagnosticsActivity, fixtureId)
+                    val samples = JSONArray()
+                    repeat(iterations) { index ->
+                        val pssBeforeKb = Debug.getPss()
+                        val nativeBeforeBytes = Debug.getNativeHeapAllocatedSize()
+                        val started = SystemClock.elapsedRealtimeNanos()
+                        val bitmap = requireNotNull(MusicArtLoader.loadFromUri(this@M0BenchDiagnosticsActivity, uri)) {
+                            "Music artwork decode returned null for $fixtureId"
+                        }
+                        val elapsedNs = SystemClock.elapsedRealtimeNanos() - started
+                        samples.put(JSONObject()
+                            .put("iteration", index + 1)
+                            .put("decodeElapsedNs", elapsedNs)
+                            .put("outputWidth", bitmap.width)
+                            .put("outputHeight", bitmap.height)
+                            .put("bitmapAllocationBytes", bitmap.allocationByteCount)
+                            .put("nativeHeapSnapshotDeltaBytes", Debug.getNativeHeapAllocatedSize() - nativeBeforeBytes)
+                            .put("pssSnapshotDeltaKb", Debug.getPss() - pssBeforeKb))
+                        bitmap.recycle()
+                    }
+                    fixtures.put(JSONObject()
+                        .put("fixture", fixtureId)
+                        .put("mimeType", metadata.mimeType)
+                        .put("sourceWidth", metadata.width)
+                        .put("sourceHeight", metadata.height)
+                        .put("sourceBytes", file.length())
+                        .put("targetMaximumDimensionPx", 512)
+                        .put("samples", samples))
+                }
+                mainHandler.post {
+                    finishWith(JSONObject()
+                        .put("scenario", "synthetic-music-art-uri-decode")
+                        .put("iterationsPerFixture", iterations)
+                        .put("fixtures", fixtures)
+                        .put("personalMediaAccessed", false)
+                        .put("networkAccessed", false)
+                        .put("mediaSessionAccessed", false)
+                        .put("widgetPublicationPerformed", false)
+                        .put("note", "Production MusicArtLoader content-URI decode over app-private synthetic fixtures only. Bitmap allocation is exact output allocation; PSS/native deltas are noisy snapshots, not peak-memory attribution."))
+                }
+            } catch (error: Exception) {
+                mainHandler.post { finishWith("synthetic music artwork decode failed: ${error.message}") }
+            }
+        }
+    }
+
     private fun memorySnapshot(iteration: Int): JSONObject {
         val info = Debug.MemoryInfo()
         Debug.getMemoryInfo(info)
@@ -782,6 +848,7 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val ACTION_BUS_RENDER = "bus-render"
         const val ACTION_MEMORY = "memory"
         const val ACTION_MUSIC_SYNTHETIC = "music-synthetic"
+        const val ACTION_MUSIC_ART_DECODE = "music-art-decode"
         const val ACTION_UPDATE_ALL = "update-all"
         const val ACTION_UPDATE_PROVIDER = "update-provider"
         const val ACTION_WIDGET_MEMORY = "widget-memory"

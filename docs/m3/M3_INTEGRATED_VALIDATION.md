@@ -1,6 +1,6 @@
 # M3 — Integrated validation
 
-Status: **wired startup comparison complete; Mode C guarded Bus interaction passed 20/20; matched direct synthetic Polaroid and 100-update Polaroid/Bus memory checks recorded; candidate-only five-minute screen-off charging smoke recorded; broader matched provider/background comparisons and unplugged battery validation remain pending**
+Status: **wired startup comparison complete; Mode C guarded Bus interaction passed 20/20; matched synthetic Polaroid, music-metadata and Bus/Polaroid memory checks recorded; candidate-only bounded music-art decoding recorded; operation-scoped CPU comparison, broader widget/background checks and unplugged battery validation remain pending**
 Branch: `m3/integrated-validation`  
 M2.5 source base: `e3dc3dc8321211b14fb021f473967b40842cf004`  
 `main` remains the frozen pre-optimization source anchor `c714396b7e61bc031410d7b13b0a7206e4e2fa86`.
@@ -14,6 +14,8 @@ The frozen baseline is `captures/m2/baseline-c714396/app.nimbule.m0bench-install
 The candidate built from M2.5 source commit `e3dc3dc8321211b14fb021f473967b40842cf004` is `app/build/outputs/apk/m0Bench/app-m0Bench.apk`, SHA-256 `1A01ADC462B7708BE21C842527B7F4630750CE37D90C07301EDF90419B3DF429`. Both APKs use package `app.nimbule.m0bench`, version code 52, and the same previously verified signing certificate `b181e608963c94483efde5cfbe2f88abb749e905c7fcba1097b363e7b49e1d41`.
 
 The locally assembled Macrobenchmark APK is `macrobenchmark/build/outputs/apk/m0Bench/macrobenchmark-m0Bench.apk`, SHA-256 `87E4909D2C98EBC8F8C6507339100A1D455B5EF5486363F2323A3F75A06EEE07`, package `app.nimbule.benchmark`, signed with the same local debug certificate. It is a local ignored artifact and has not been installed.
+
+The M3 candidate used for matched Polaroid, Bus and synthetic music-metadata comparisons is SHA-256 `21A56EB62A54EA2B982B92B8C2812224FCC0FB6C4F35976968381E3115CF96CC`. A later M0Bench-only diagnostic build that adds the named synthetic music-art decode action is SHA-256 `358842096298E95511EDB5E86351BFBC0B47160ADD1E64AA8BEA1C31CC258C9F`; it is installed in place and used for the candidate-only decode and trace below. No production application source was changed by that diagnostic addition.
 
 Run the artifact-only gate before device work:
 
@@ -180,3 +182,20 @@ USB charging, Battery Saver OFF, thermal status 0. Each run published the isolat
 | Bus | Candidate | 63,859 / 66,461 / 63,248 / 66,184 | 56,290 | 231,859 |
 
 The checkpoint values fluctuated rather than rising monotonically. After cooldown, the candidate app snapshots were lower in these single sequential runs, while whole-launcher PSS varied by about 0.4–2.1 MiB and cannot be attributed to Nimbule. These samples are not sufficient to establish a memory reduction or rule out leaks; process-start and run-order effects remain. No personal media was queried. Raw JSON, PSS dumps, APK copies and manifests remain local under ignored `captures/m3/runs/20261203-matched-polaroid-memory-100/` and `captures/m3/runs/20261203-matched-bus-memory-100/`.
+
+### Matched synthetic music metadata and candidate artwork decode (2026-12-03)
+
+The frozen M0Bench baseline and M3 candidate were installed in place on the same USB-connected phone. The benchmark submitted two warm-ups and 20 measured synthetic metadata changes per build through `MusicPublisher.pushSyntheticForBenchmark`; no MediaSession, Bluetooth state, artwork or personal media was read. Direct app-call duration was baseline median 30.983 ms / p95 68.176 ms / maximum 85.852 ms, versus candidate median 29.570 ms / p95 74.500 ms / maximum 83.832 ms. This is one sequential Mode C run; the candidate median was 4.6% lower while its p95 was 9.3% higher. The mixed tail result does not establish a consistent speedup. It measures app-side metadata persistence and Glance update dispatch, not completed composition, visible launcher completion, artwork work, CPU cost or energy. Raw samples and APK copies are retained under ignored `captures/m3/runs/20261203-matched-music-synthetic-20/`.
+
+A benchmark-only `music-art-decode` action was added to M0Bench and built as APK SHA-256 `358842096298E95511EDB5E86351BFBC0B47160ADD1E64AA8BEA1C31CC258C9F`. It accepts only fixture IDs from the existing app-private, read-only synthetic provider and invokes production `MusicArtLoader.loadFromUri`; it does not enumerate MediaStore, contact a network, read a MediaSession or publish widgets. The synthetic-photo guard was explicitly enabled and logged before this workload. Three decode samples per fixture produced:
+
+| Synthetic fixture | SHA-256 | Source bytes | Output | Output allocation | Decode median (range) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| JPEG 1080p | `556d0a201b5085f4e0c1fa4ce529b2b916ca6f296cd870ce49eb2b007e180d18` | 1,161,810 | 512 × 288 | 589,824 B | 23.41 ms (22.43–32.52) |
+| JPEG 48 MP | `1c42320448910fe0c5a94a196d2ea09632f1583ab45f9742cc0403dc15ebd5c7` | 10,633,297 | 512 × 384 | 786,432 B | 194.13 ms (183.62–196.08) |
+| PNG 1080p | `eb62569b0301f7fdf3e1a1befd2bb54ac1f0b732e9b578b2ce0e5e5d188b5999` | 4,396,667 | 512 × 288 | 589,824 B | 43.49 ms (43.35–50.81) |
+| PNG 48 MP | `de4960624ddce501d5f5c7b9b1a29bcda1aa904ec13793f28c231c6d129bd3c4` | 34,982,141 | 512 × 384 | 786,432 B | 811.71 ms (811.47–845.09) |
+
+These are candidate-only synthetic provider decodes, not MediaSession-delivered art, HTTP decoding, or an A/B comparison. Output bitmap allocation is exact for the returned bitmap; native-heap and PSS snapshots taken around decoding are noisy and do not capture peak decoder memory. The output dimensions confirm the 512-pixel bound, while large PNG input remains decode-expensive. Reproduction on M0Bench: `adb shell am start -n app.nimbule.m0bench/app.nimbule.m0bench.M0BenchDiagnosticsActivity --es m1.action music-art-decode --ei m1.iterations 3`. Fixture files and raw samples are retained locally in ignored `captures/m3/runs/20261203-music-art-decode/`.
+
+A 12-second Perfetto trace overlapped a second 20-update synthetic metadata run. Trace Processor found 20 `MusicPublisher.pushOptimistic` spans and 100 per-widget update spans; four obfuscated update names were present and one had 40 spans, consistent with one provider serving both Rich instances, but its mapping was not independently resolved. Scheduler slices and the M0Bench process were present. Packet-loss and buffer-overwrite counters were zero. However, `ftrace_setup_errors` was 1, indicating one or more requested ftrace/atrace sources failed to enable. Therefore no operation-scoped CPU distribution is accepted from this trace; full trace-window app CPU is not used as operation cost. The trace and validation SQL remain local under the same ignored run directory. USB power was true, Battery Saver OFF, battery 100%, thermal status 0, and battery temperature 34°C at the post-run snapshot. The daily APK was re-pulled and its SHA-256 remained `8EE5335FABBB9A53FE64E1040E75802EB48DFAA9C89D2DA9A64CBD06EEFCFCFD`.
