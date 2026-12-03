@@ -17,6 +17,8 @@ The locally assembled Macrobenchmark APK is `macrobenchmark/build/outputs/apk/m0
 
 The M3 candidate used for matched Polaroid, Bus and synthetic music-metadata comparisons is SHA-256 `21A56EB62A54EA2B982B92B8C2812224FCC0FB6C4F35976968381E3115CF96CC`. A later M0Bench-only diagnostic build that adds the named synthetic music-art decode action is SHA-256 `358842096298E95511EDB5E86351BFBC0B47160ADD1E64AA8BEA1C31CC258C9F`; it is installed in place and used for the candidate-only decode and trace below. No production application source was changed by that diagnostic addition.
 
+After pushing the diagnostic source, the APK was rebuilt from committed revision `ed8bf5fb8682201d5663336c5b8271e06e9598fb`; the artifact gate passed and the rebuilt APK SHA-256 is `994CCED39E1F67A0597E35615A117BC5D46A768B0916D562720FCEEEED1AB908`. It was installed in place and its synthetic music-art action passed a one-sample JPEG smoke. The installed APK matched this hash; the 11 M0Bench and five daily widget instances remained, and the daily APK hash remained unchanged.
+
 Run the artifact-only gate before device work:
 
 ```powershell
