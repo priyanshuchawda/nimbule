@@ -57,7 +57,7 @@ class PolaroidActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            NimbuleTheme {
+            NimbuleTheme(AppAppearanceMode.read(this@PolaroidActivity)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     PolaroidScreen()
                 }

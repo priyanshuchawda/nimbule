@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
@@ -92,10 +94,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            NimbuleTheme {
-                NimbuleAppShell(settingsContent = { initialCategory, onCategoryChange ->
-                    SettingsHome(initialCategory, onCategoryChange)
-                })
+            var appearanceMode by remember { mutableStateOf(AppAppearanceMode.read(this@MainActivity)) }
+            NimbuleTheme(appearanceMode) {
+                NimbuleAppShell(
+                    settingsContent = { initialCategory, onCategoryChange, onAppearanceChange ->
+                        SettingsHome(initialCategory, onCategoryChange, appearanceMode, onAppearanceChange)
+                    },
+                    onAppearanceChange = { mode ->
+                        AppAppearanceMode.save(this@MainActivity, mode)
+                        appearanceMode = mode
+                    },
+                )
             }
         }
     }
@@ -108,7 +117,12 @@ private enum class SettingsCategory(val label: String) {
 }
 
 @Composable
-private fun SettingsHome(initialCategory: String, onCategoryChange: (String) -> Unit) {
+private fun SettingsHome(
+    initialCategory: String,
+    onCategoryChange: (String) -> Unit,
+    appearanceMode: AppAppearanceMode,
+    onAppearanceChange: (AppAppearanceMode) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var category by remember(initialCategory) {
@@ -352,6 +366,7 @@ private fun SettingsHome(initialCategory: String, onCategoryChange: (String) -> 
         }
         }
         if (category == SettingsCategory.APPEARANCE) {
+        AppearancePresetSection(appearanceMode, onAppearanceChange)
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -460,6 +475,57 @@ private fun SettingsHome(initialCategory: String, onCategoryChange: (String) -> 
         }
         }
         Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun AppearancePresetSection(
+    selected: AppAppearanceMode,
+    onSelected: (AppAppearanceMode) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("App appearance", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Choose colors for Nimbule. Widget appearance remains independently controlled by your wallpaper.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        AppAppearanceMode.entries.forEach { mode ->
+            val isSelected = selected == mode
+            val swatches = when (mode) {
+                AppAppearanceMode.SOFT -> listOf(Color(0xFFF7F0E4), Color(0xFFE9DFCE), Color(0xFF52644B))
+                AppAppearanceMode.OBSIDIAN -> listOf(Color(0xFF171A21), Color(0xFF303543), Color(0xFFC8DBA4))
+                AppAppearanceMode.ADAPTIVE -> listOf(Color(0xFF20242C), Color(0xFF39434A), Color(0xFFB7D1C2))
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().selectable(
+                    selected = isSelected,
+                    role = Role.RadioButton,
+                    onClick = { onSelected(mode) },
+                ),
+                shape = RoundedCornerShape(20.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer
+                else MaterialTheme.colorScheme.surface,
+                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                else null,
+            ) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        swatches.forEach { color ->
+                            Box(
+                                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(color),
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(mode.label, fontWeight = FontWeight.SemiBold)
+                            Text(mode.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        }
+                        if (isSelected) Text("Selected", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
     }
 }
 

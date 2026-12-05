@@ -77,7 +77,7 @@ class Bus165Activity : ComponentActivity() {
             }
         }
         setContent {
-            NimbuleTheme {
+            NimbuleTheme(AppAppearanceMode.read(this@Bus165Activity)) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     BusPlaceList(now = nowMinutes)
                 }

@@ -75,7 +75,10 @@ private enum class AppDestination(val title: String, val glyph: String) {
 }
 
 @Composable
-fun NimbuleAppShell(settingsContent: @Composable (String, (String) -> Unit) -> Unit) {
+fun NimbuleAppShell(
+    settingsContent: @Composable (String, (String) -> Unit, (AppAppearanceMode) -> Unit) -> Unit,
+    onAppearanceChange: (AppAppearanceMode) -> Unit,
+) {
     var destination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
     var settingsCategory by rememberSaveable { mutableStateOf("ACCESS") }
     Scaffold(
@@ -114,7 +117,9 @@ fun NimbuleAppShell(settingsContent: @Composable (String, (String) -> Unit) -> U
             AppDestination.WIDGETS -> WidgetGalleryScreen(contentPadding = innerPadding)
             AppDestination.SETTINGS -> Box(
                 Modifier.fillMaxSize().padding(innerPadding),
-            ) { settingsContent(settingsCategory) { settingsCategory = it } }
+            ) {
+                settingsContent(settingsCategory, { settingsCategory = it }, onAppearanceChange)
+            }
         }
     }
 }
