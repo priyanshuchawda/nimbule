@@ -24,6 +24,8 @@
     <string name="widget_bus_open_timetable">Open bus timetable</string>
     <string name="widget_bus_open_timetable_at_stop">Open bus timetable. Current stop: %1$s</string>
     <string name="widget_bus_cycle_stop">Switch to the next bus stop</string>
+    <string name="widget_bus_default_label">HOME · TRANSIT</string>
+    <string name="widget_bus_cycle_arrow" translatable="false">›</string>
     <string name="widget_polaroid_name">Nimbule Polaroid</string>
     <string name="widget_polaroid_description">A random gallery photo, tilted like a print. Tap the picture for Gallery, the white Polaroid box to shuffle. New shot each unlock.</string>
     <string name="widget_polaroid_shuffle">Shuffle photo</string>

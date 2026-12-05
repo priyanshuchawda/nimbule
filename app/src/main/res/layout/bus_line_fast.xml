@@ -32,7 +32,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:text="HOME · TRANSIT"
+                android:text="@string/widget_bus_default_label"
                 android:textColor="#FFC3C6D0"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -96,13 +96,15 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <View
+        <TextView
             android:id="@+id/bus_divider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="6dp"
-            android:background="#33424A56" />
+            android:background="#33424A56"
+            android:importantForAccessibility="no"
+            android:text="" />
 
         <LinearLayout
             android:id="@+id/bus_secondary"
@@ -162,7 +164,7 @@
         android:contentDescription="@string/widget_bus_cycle_stop"
         android:focusable="true"
         android:gravity="center"
-        android:text="›"
+        android:text="@string/widget_bus_cycle_arrow"
         android:textColor="#FFF4EFE7"
         android:textSize="25sp" />
 </FrameLayout>
