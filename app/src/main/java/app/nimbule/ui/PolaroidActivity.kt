@@ -11,11 +11,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,7 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -73,57 +81,83 @@ private fun PolaroidScreen() {
             loadMutex.unlock()
         }
     }
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val bmp = frame.bitmap
-        if (bmp != null) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = "Random photo",
-                contentScale = ContentScale.Crop,
+    val bmp = frame.bitmap
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("PHOTOS", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                Text("Little moments", color = MaterialTheme.colorScheme.onBackground, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+                Text(frame.stamp.ifBlank { "A photo from your collection" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+            Text(
+                "‹",
                 modifier = Modifier
-                    .fillMaxSize()
-                    .clickable {
+                    .clickable { (context as? android.app.Activity)?.finish() }
+                    .padding(10.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 28.sp,
+            )
+        }
+
+        Box(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bmp != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable {
                         context.startActivity(LatestPhotoReader.viewIntent(context, frame.uri))
                     },
-            )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))
-                .padding(start = 24.dp, end = 24.dp, top = 48.dp, bottom = 28.dp),
-        ) {
-            Text(
-                text = "Photos",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-            )
-            Text(
-                text = frame.stamp.ifBlank { LatestPhotoCopy.emptyLabel() },
-                color = Color(0xCCFFFFFF),
-                fontSize = 14.sp,
-            )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000))))
-                .padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (bmp == null) {
-                Text(
-                    text = if (!LatestPhotoReader.hasPermission(context)) {
-                        "Allow photos in Nimbule settings to see a random shot here."
-                    } else {
-                        LatestPhotoCopy.emptyLabel()
-                    },
-                    color = Color.White,
-                )
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFFEDE3D3),
+                    shadowElevation = 3.dp,
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "Open photo${frame.stamp.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(5.dp)),
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(frame.stamp.ifBlank { "A little moment" }, color = Color(0xFF453D36), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("↗", color = Color(0xFF453D36), fontSize = 20.sp)
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("▧", color = MaterialTheme.colorScheme.primary, fontSize = 32.sp)
+                        Text("Your photo space", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (!LatestPhotoReader.hasPermission(context)) {
+                                "Allow photo access in Settings to show a gallery image here."
+                            } else {
+                                LatestPhotoCopy.emptyLabel()
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = {
                     if (!loadMutex.tryLock()) return@Button
@@ -138,12 +172,18 @@ private fun PolaroidScreen() {
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f).height(52.dp),
                 enabled = LatestPhotoReader.hasPermission(context) && !loading,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(17.dp),
             ) {
-                Text("Next random photo")
+                Text(if (loading) "Finding a photo…" else "Shuffle photo")
             }
+            OutlinedButton(
+                onClick = { context.startActivity(LatestPhotoReader.viewIntent(context, frame.uri)) },
+                modifier = Modifier.height(52.dp),
+                enabled = frame.uri != null,
+                shape = RoundedCornerShape(17.dp),
+            ) { Text("Open") }
         }
     }
 }

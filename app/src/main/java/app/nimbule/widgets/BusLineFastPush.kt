@@ -13,6 +13,7 @@ import app.nimbule.M1Trace
 import app.nimbule.R
 import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.BusPlaceStore
+import app.nimbule.data.BusPlaces
 import app.nimbule.ui.Bus165Activity
 
 object BusLineFastPush {
@@ -62,40 +63,69 @@ object BusLineFastPush {
                     }
                     val groups = BusWidgetUpdatePlan.groups(instances, density)
                     for ((size, groupIds) in groups) {
-                        val renderStartNs = SystemClock.elapsedRealtimeNanos()
-                        event(
-                            "bus_render_begin",
-                            "widgetIds=${groupIds.joinToString()} widthPx=${size.widthPx} heightPx=${size.heightPx}",
-                        )
-                        val bitmap = M1Trace.section("BusLineFastPush.render") {
-                            BusLineCache.face(app, place, size.widthPx, size.heightPx, nowMinutes)
+                        val model = M1Trace.section("BusLineFastPush.prepareNativeContent") {
+                            BusPlaces.glance(place, nowMinutes)
                         }
+                        val nextLine = model.lines
+                            .filterNot { it.doneToday }
+                            .minByOrNull { it.nextMinutes }
+                        val primary = nextLine ?: model.lines.firstOrNull()
+                        val secondary = model.lines
+                            .filter { it != primary && !it.doneToday }
+                            .minByOrNull { it.nextMinutes }
+                        val compact = size.heightPx / density < 100f || size.widthPx / density < 210f
                         event(
-                            "bus_render_end",
-                            "widgetIds=${groupIds.joinToString()} elapsedNs=${SystemClock.elapsedRealtimeNanos() - renderStartNs}",
+                            "bus_remoteviews_build",
+                            "widgetIds=${groupIds.joinToString()} widthDp=${size.widthPx / density} heightDp=${size.heightPx / density} compact=$compact",
                         )
-                        val control = BusWidgetUpdatePlan.cycleControlGeometry(size)
                         val views = RemoteViews(app.packageName, R.layout.bus_line_fast).apply {
-                            setImageViewBitmap(R.id.bus_face, bitmap)
+                            setTextViewText(R.id.bus_stop, "${place.title.uppercase()} · TRANSIT")
+                            setTextViewText(R.id.bus_countdown, model.nextCountdownLabel)
+                            setTextViewText(R.id.bus_primary_line, primary?.let { BusPlaces.displayLine(it.line) } ?: "—")
+                            setTextViewText(R.id.bus_primary_destination, primary?.shortTo ?: "No departures")
+                            setTextViewText(
+                                R.id.bus_primary_time,
+                                primary?.takeUnless { it.doneToday }?.let { Bus165Schedule.formatHm(it.nextMinutes) }.orEmpty(),
+                            )
+                            setTextViewText(R.id.bus_secondary_line, secondary?.let { BusPlaces.displayLine(it.line) }.orEmpty())
+                            setTextViewText(R.id.bus_secondary_destination, secondary?.shortTo.orEmpty())
+                            setTextViewText(
+                                R.id.bus_secondary_time,
+                                secondary?.let { Bus165Schedule.formatHm(it.nextMinutes) }.orEmpty(),
+                            )
+                            setViewVisibility(
+                                R.id.bus_secondary,
+                                if (!compact && secondary != null) android.view.View.VISIBLE else android.view.View.GONE,
+                            )
+                            setViewVisibility(
+                                R.id.bus_divider,
+                                if (!compact && secondary != null) android.view.View.VISIBLE else android.view.View.GONE,
+                            )
+                            setViewPadding(
+                                R.id.bus_list,
+                                (if (compact) 10 else 12).let { (it * density).toInt() },
+                                (if (compact) 6 else 10).let { (it * density).toInt() },
+                                (58 * density).toInt(),
+                                (if (compact) 6 else 10).let { (it * density).toInt() },
+                            )
+                            if (compact) {
+                                setTextViewTextSize(R.id.bus_primary_line, TypedValue.COMPLEX_UNIT_SP, 11f)
+                                setTextViewTextSize(R.id.bus_primary_destination, TypedValue.COMPLEX_UNIT_SP, 13f)
+                                setTextViewTextSize(R.id.bus_primary_time, TypedValue.COMPLEX_UNIT_SP, 15f)
+                            }
                             setContentDescription(
                                 R.id.bus_list,
-                                app.getString(R.string.widget_bus_open_timetable_at_stop, place.title),
-                            )
-                            setViewLayoutWidth(
-                                R.id.bus_cycle,
-                                control.widthPx,
-                                TypedValue.COMPLEX_UNIT_PX,
-                            )
-                            setViewLayoutHeight(
-                                R.id.bus_cycle,
-                                control.heightPx,
-                                TypedValue.COMPLEX_UNIT_PX,
-                            )
-                            setViewLayoutMargin(
-                                R.id.bus_cycle,
-                                RemoteViews.MARGIN_END,
-                                control.endMarginPx,
-                                TypedValue.COMPLEX_UNIT_PX,
+                                buildString {
+                                    append(app.getString(R.string.widget_bus_open_timetable_at_stop, place.title))
+                                    primary?.takeUnless { it.doneToday }?.let {
+                                        append(". Next ")
+                                        append(BusPlaces.displayLine(it.line))
+                                        append(" to ")
+                                        append(it.to)
+                                        append(" at ")
+                                        append(Bus165Schedule.formatHm(it.nextMinutes))
+                                    }
+                                },
                             )
                             setOnClickPendingIntent(
                                 R.id.bus_list,
@@ -125,7 +155,7 @@ object BusLineFastPush {
                         }
                         event(
                             "bus_publish_update_returned",
-                            "widgetIds=${groupIds.joinToString()} elapsedNs=${SystemClock.elapsedRealtimeNanos() - publishStartNs} route=$place",
+                            "widgetIds=${groupIds.joinToString()} elapsedNs=${SystemClock.elapsedRealtimeNanos() - publishStartNs} route=$place native=true",
                         )
                     }
                     event(

@@ -22,12 +22,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -89,19 +93,27 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             NimbuleTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    SettingsHome()
-                }
+                NimbuleAppShell(settingsContent = { initialCategory, onCategoryChange ->
+                    SettingsHome(initialCategory, onCategoryChange)
+                })
             }
         }
     }
 
 }
+private enum class SettingsCategory(val label: String) {
+    ACCESS("Access"),
+    WIDGETS("Widgets"),
+    APPEARANCE("Appearance"),
+}
 
 @Composable
-private fun SettingsHome() {
+private fun SettingsHome(initialCategory: String, onCategoryChange: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var category by remember(initialCategory) {
+        mutableStateOf(SettingsCategory.entries.firstOrNull { it.name == initialCategory } ?: SettingsCategory.ACCESS)
+    }
     var hasLocation by remember {
         mutableStateOf(LocationResolver.hasLocationPermission(context))
     }
@@ -149,32 +161,51 @@ private fun SettingsHome() {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Spacer(modifier = Modifier.height(40.dp))
         Text(
-            text = "Nimbule",
-            fontSize = 34.sp,
+            text = "SETTINGS",
+            fontSize = 12.sp,
+            letterSpacing = 1.4.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = "Your preferences",
+            fontSize = 30.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = "Wallpaper ↔ color engine ↔ contextual Now.",
+            text = "Control what Nimbule can access and how your widgets behave.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            Text(
-                text = "Add one: Nimbule Context (morphs). Optional: Weather bubble · Clock. Skip stacking Calendar+Music forever.",
-                modifier = Modifier.padding(16.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsCategory.entries.forEach { option ->
+                Surface(
+                    onClick = {
+                        category = option
+                        onCategoryChange(option.name)
+                    },
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    color = if (category == option) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            option.label,
+                            color = if (category == option) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (category == option) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    }
+                }
+            }
         }
+        if (category == SettingsCategory.ACCESS) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -215,7 +246,7 @@ private fun SettingsHome() {
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Notification access powers WhatsApp previews and the music card. On HyperOS, allow Autostart / no battery restriction for Nimbule.",
+                    text = "Notification access can provide optional message previews and current media details. You can change this at any time in system settings.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
@@ -235,7 +266,7 @@ private fun SettingsHome() {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = if (hasBluetooth) {
-                        "Bluetooth allowed — Music Poster shows a lime chip with earbuds and battery when they connect."
+                        "Bluetooth is available — music widgets can show connected audio devices when present."
                     } else {
                         "Allow Bluetooth so idle Music / Context can show connected earbuds."
                     },
@@ -295,8 +326,32 @@ private fun SettingsHome() {
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (hasPhotos) "Photo access is available. Nimbule uses it for the Polaroid widget and photo screen."
+                    else "Photo access is optional. Grant it only if you want to use Polaroid.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!hasPhotos) {
+                    Button(
+                        onClick = {
+                            photosPermissionLauncher.launch(app.nimbule.data.LatestPhotoReader.permissionsToRequest())
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Choose photo access") }
+                }
+            }
+        }
+        }
+        if (category == SettingsCategory.WIDGETS) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
             MusicWidgetsSection()
         }
+        }
+        if (category == SettingsCategory.APPEARANCE) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -350,13 +405,15 @@ private fun SettingsHome() {
                 }
             }
         }
+        }
+        if (category == SettingsCategory.WIDGETS) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = stringResource(R.string.new_widgets_hint),
+                    text = "Add the Bus or Polaroid widget from the gallery. Your launcher confirms placement.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
@@ -377,23 +434,10 @@ private fun SettingsHome() {
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = if (hasPhotos) {
-                        "Photos allowed — Polaroid shows a random gallery shot (screenshots skipped)."
-                    } else {
-                        "Allow photos so Polaroid can show a random gallery shot."
-                    },
+                    text = if (hasPhotos) "Your Polaroid widget can show a recent photo."
+                    else "Grant photo access in the Access section to use gallery photos.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!hasPhotos) {
-                    Button(
-                        onClick = {
-                            photosPermissionLauncher.launch(
-                                app.nimbule.data.LatestPhotoReader.permissionsToRequest(),
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Allow photos") }
-                }
                 Button(
                     onClick = { app.nimbule.widgets.WidgetPin.request(context, app.nimbule.widgets.PolaroidReceiver::class.java) },
                     modifier = Modifier.fillMaxWidth(),
@@ -413,6 +457,7 @@ private fun SettingsHome() {
                     ) { Text("Shuffle Polaroid") }
                 }
             }
+        }
         }
         Spacer(modifier = Modifier.height(32.dp))
     }
@@ -709,22 +754,4 @@ private fun DayPartTimeline(
             }
         }
     }
-}
-
-@Composable
-fun NimbuleTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val tones = remember { WallpaperTone.resolve(context) }
-    val scheme = darkColorScheme(
-        primary = Color(tones.accent),
-        onPrimary = Color(app.nimbule.data.AlbumArtPalette.inkOn(tones.accent)),
-        secondary = Color(tones.accentSoft),
-        background = Color(0xFF0B0614),
-        surface = Color(0xFF161022),
-        surfaceVariant = Color(0xFF221A33),
-        onBackground = Color(tones.ink),
-        onSurface = Color(tones.ink),
-        onSurfaceVariant = Color(tones.inkMuted),
-    )
-    MaterialTheme(colorScheme = scheme, content = content)
 }

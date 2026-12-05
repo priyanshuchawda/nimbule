@@ -13,6 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,12 +94,12 @@ class Bus165Activity : ComponentActivity() {
 private enum class TransitKind { BUS, METRO }
 
 private object BusTimetablePalette {
-    val text = Color(0xFFF4F0FA)
-    val secondaryText = Color(0xFFD0C9DA)
-    val pastText = Color(0xFFAAA3B5)
-    val selectedFill = Color(0xFFDCC6FF)
-    val selectedText = Color(0xFF241B32)
-    val unselectedFill = Color(0xFF30283A)
+    val text = Color(0xFFF4EFE7)
+    val secondaryText = Color(0xFFC3C6D0)
+    val pastText = Color(0xFF9299A5)
+    val selectedFill = Color(0xFFC8DBA4)
+    val selectedText = Color(0xFF263126)
+    val unselectedFill = Color(0xFF303543)
 }
 
 @Composable
@@ -125,7 +132,6 @@ private fun BusPlaceList(now: Int) {
             route.line to BusPlaces.upcoming(route, now, 1).firstOrNull()
         }
     }
-    val soonest = nextByLine.values.filterNotNull().minOrNull()
     val nextDeparture = remember(rows, nextByLine) {
         BusRouteFilters.nextDeparture(rows, nextByLine)
     }
@@ -138,35 +144,56 @@ private fun BusPlaceList(now: Int) {
             BusLineFastPush.show(context.applicationContext)
         }
     }
-    LaunchedEffect(place, kind, activeRouteFilter.id, soonest) {
+    LaunchedEffect(place, kind, activeRouteFilter.id) {
         if (rows.isNotEmpty()) {
             listState.scrollToItem(BusRouteFilters.scrollStartIndex(rows, nextByLine))
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 48.dp, bottom = 12.dp)) {
-            Text(
-                text = if (kind == TransitKind.METRO) "Metro" else "PMPML",
-                color = BusTimetablePalette.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-            )
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.size(44.dp).clickable { (context as? android.app.Activity)?.finish() },
+                    shape = RoundedCornerShape(15.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("‹", color = MaterialTheme.colorScheme.onSurface, fontSize = 28.sp)
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "TRANSIT",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.2.sp,
+                    )
+                    Text("Scheduled departures", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
+            }
             Text(
                 text = place.stopName,
-                color = BusTimetablePalette.text,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 4.dp),
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
             )
             Text(
                 text = if (kind == TransitKind.BUS) activeRouteFilter.description else routeSubtitle(routes),
-                color = BusTimetablePalette.secondaryText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                maxLines = 2,
+                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
             )
             Row(
                 modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -186,7 +213,7 @@ private fun BusPlaceList(now: Int) {
                     text = "Filter by bus route",
                     color = BusTimetablePalette.secondaryText,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -254,12 +281,13 @@ private fun BusPlaceList(now: Int) {
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
+        val displayedRows = remember(rows, nextDeparture) { rows.filterNot { it == nextDeparture } }
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(rows, key = { "${kind}-${it.line}-${it.destination}-${it.minutes}" }) { row ->
+            items(displayedRows, key = { "${kind}-${it.line}-${it.destination}-${it.minutes}" }) { row ->
                 DepartureRow(
                     line = row.line,
                     to = row.destination,
@@ -291,11 +319,11 @@ private fun BusChoiceButton(
                 role = Role.RadioButton,
             ),
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) BusTimetablePalette.selectedFill else BusTimetablePalette.unselectedFill,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = when {
-            !enabled -> BusTimetablePalette.pastText
-            selected -> BusTimetablePalette.selectedText
-            else -> BusTimetablePalette.text
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+            selected -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.onSurface
         },
     ) {
         Box(
@@ -331,46 +359,23 @@ private fun NextDepartureCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 6.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = BusTimetablePalette.unselectedFill,
+            .padding(top = 8.dp, bottom = 8.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = BusTimetablePalette.selectedFill,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = BusPlaces.displayLine(departure.line),
-                    color = BusTimetablePalette.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = departure.destination,
-                    color = BusTimetablePalette.secondaryText,
-                    fontSize = 12.sp,
-                )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+                Text(BusPlaces.displayLine(departure.line), color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(departure.destination, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = Bus165Schedule.formatHm(departure.minutes),
-                    color = BusTimetablePalette.selectedFill,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = BusDepartureCountdown.label(departure.minutes, now),
-                    color = BusTimetablePalette.secondaryText,
-                    fontSize = 12.sp,
-                )
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(Bus165Schedule.formatHm(departure.minutes), color = MaterialTheme.colorScheme.primary, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                Text(BusDepartureCountdown.label(departure.minutes, now), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
     }
@@ -385,42 +390,46 @@ private fun DepartureRow(
     isNext: Boolean,
 ) {
     val past = minutes < now
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = BusPlaces.displayLine(line),
-                color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = to,
-                color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.secondaryText,
-                fontSize = 13.sp,
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = Bus165Schedule.formatHm(minutes),
-                color = when {
-                    past -> BusTimetablePalette.pastText
-                    isNext -> BusTimetablePalette.selectedFill
-                    else -> BusTimetablePalette.text
-                },
-                fontSize = 20.sp,
-                fontWeight = if (isNext) FontWeight.Medium else FontWeight.Normal,
-            )
-            Text(
-                text = BusDepartureCountdown.label(minutes, now),
-                color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.secondaryText,
-                fontSize = 12.sp,
-            )
+        Row(
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = BusPlaces.displayLine(line),
+                    color = if (past) BusTimetablePalette.pastText else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = to,
+                    color = if (past) BusTimetablePalette.pastText else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = Bus165Schedule.formatHm(minutes),
+                    color = when {
+                        past -> BusTimetablePalette.pastText
+                        isNext -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                    fontSize = 19.sp,
+                    fontWeight = if (isNext) FontWeight.Medium else FontWeight.SemiBold,
+                )
+                Text(
+                    text = BusDepartureCountdown.label(minutes, now),
+                    color = if (past) BusTimetablePalette.pastText else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                )
+            }
         }
     }
 }
