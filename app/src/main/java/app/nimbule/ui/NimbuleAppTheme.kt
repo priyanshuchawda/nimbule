@@ -2,7 +2,6 @@ package app.nimbule.ui
 
 import android.app.Activity
 import android.content.Context
-import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -13,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
+import androidx.core.content.edit
 
 enum class AppAppearanceMode(val label: String, val description: String) {
     SOFT("Soft", "Warm, light surfaces"),
@@ -28,7 +28,9 @@ enum class AppAppearanceMode(val label: String, val description: String) {
         }.getOrDefault(OBSIDIAN)
 
         fun save(context: Context, mode: AppAppearanceMode) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MODE, mode.name).apply()
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+                putString(KEY_MODE, mode.name)
+            }
         }
     }
 }
@@ -87,11 +89,7 @@ fun NimbuleTheme(mode: AppAppearanceMode, content: @Composable () -> Unit) {
         when (mode) {
             AppAppearanceMode.SOFT -> NimbuleSoft
             AppAppearanceMode.OBSIDIAN -> NimbuleObsidian
-            AppAppearanceMode.ADAPTIVE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                dynamicDarkColorScheme(context)
-            } else {
-                NimbuleObsidian
-            }
+            AppAppearanceMode.ADAPTIVE -> dynamicDarkColorScheme(context)
         }
     }
     SideEffect {

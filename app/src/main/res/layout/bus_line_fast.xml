@@ -34,7 +34,7 @@
                 android:singleLine="true"
                 android:text="@string/widget_bus_default_label"
                 android:textColor="#FFC3C6D0"
-                android:textSize="10sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView
