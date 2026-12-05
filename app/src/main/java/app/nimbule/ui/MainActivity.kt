@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -113,7 +114,7 @@ class MainActivity : ComponentActivity() {
 private enum class SettingsCategory(val label: String) {
     ACCESS("Access"),
     WIDGETS("Widgets"),
-    APPEARANCE("Appearance"),
+    APPEARANCE("Style"),
 }
 
 @Composable
@@ -140,6 +141,7 @@ private fun SettingsHome(
     var hasPhotos by remember {
         mutableStateOf(app.nimbule.data.LatestPhotoReader.hasPermission(context))
     }
+    var selectedManualWallpaperId by rememberSaveable { mutableStateOf<String?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
@@ -199,11 +201,14 @@ private fun SettingsHome(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsCategory.entries.forEach { option ->
                 Surface(
-                    onClick = {
-                        category = option
-                        onCategoryChange(option.name)
-                    },
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).selectable(
+                        selected = category == option,
+                        role = Role.Tab,
+                        onClick = {
+                            category = option
+                            onCategoryChange(option.name)
+                        },
+                    ),
                     shape = RoundedCornerShape(15.dp),
                     color = if (category == option) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.surfaceVariant,
@@ -379,37 +384,53 @@ private fun SettingsHome(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Manual wallpapers — picking one pauses auto day/night until you turn it back on.",
+                    text = "Choose a wallpaper to preview. Your current wallpaper changes only when you apply it.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 NimbuleWallpaper.pack.filter { it.dayPart == null }.forEach { option ->
-                    Button(
-                        onClick = {
-                            scope.launch(Dispatchers.IO) {
-                                WallpaperScheduleStore(context).setManualOverride()
-                                val ok = NimbuleWallpaper.apply(context, option)
-                                if (ok) {
-                                    WidgetRefresh.request(context, WidgetRefreshReason.WALLPAPER_APPLIED)
-                                }
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(
-                                        context,
-                                        if (ok) "${option.title} set (auto paused)"
-                                        else "Couldn't set wallpaper",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+                    val selected = selectedManualWallpaperId == option.id
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { selectedManualWallpaperId = option.id },
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surface,
+                        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                     ) {
-                        Text(option.title)
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(option.title, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                            Text(option.blurb, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            if (selected) Text("Selected", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                        }
                     }
-                    Text(
-                        text = option.blurb,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                    )
+                }
+                selectedManualWallpaperId?.let { selectedId ->
+                    val option = NimbuleWallpaper.byId(selectedId)
+                    if (option != null) {
+                        WallpaperAssetPreview(option)
+                        Button(
+                            onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    WallpaperScheduleStore(context).setManualOverride()
+                                    val ok = NimbuleWallpaper.apply(context, option)
+                                    if (ok) WidgetRefresh.request(context, WidgetRefreshReason.WALLPAPER_APPLIED)
+                                    withContext(Dispatchers.Main) {
+                                        if (ok) selectedManualWallpaperId = null
+                                        Toast.makeText(
+                                            context,
+                                            if (ok) "${option.title} set (automatic changes paused)"
+                                            else "Couldn't set wallpaper",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Apply ${option.title}") }
+                    }
                 }
                 TextButton(
                     onClick = {
@@ -605,10 +626,12 @@ private fun DynamicWallpaperSection() {
     var autoOn by remember { mutableStateOf(false) }
     var family by remember { mutableStateOf(WallpaperFamily.HYBRID) }
     var pinnedPart by remember { mutableStateOf(DayPart.SUNSET) }
+    var previewPart by remember { mutableStateOf<DayPart?>(null) }
     val clockPart = remember { DayPartResolver.fromEpoch() }
     val part = if (autoOn) clockPart else pinnedPart
-    val slotTitle = remember(family, part) {
-        NimbuleWallpaper.byId(family.wallpaperIdFor(part))?.title ?: "—"
+    val selectedPart = previewPart ?: part
+    val slotTitle = remember(family, selectedPart) {
+        NimbuleWallpaper.byId(family.wallpaperIdFor(selectedPart))?.title ?: "—"
     }
     val nextChange = remember { DayPartResolver.nextChangeLabel() }
 
@@ -619,20 +642,7 @@ private fun DynamicWallpaperSection() {
     }
 
     fun previewSlot(p: DayPart) {
-        scope.launch(Dispatchers.IO) {
-            val ok = WallpaperDayPartEngine.applyPartNow(context, p)
-            withContext(Dispatchers.Main) {
-                if (ok) {
-                    pinnedPart = p
-                    autoOn = false
-                }
-                Toast.makeText(
-                    context,
-                    if (ok) "${p.label} · ${family.wallpaperIdFor(p)}" else "Couldn't apply",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
+        previewPart = p
     }
 
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -673,14 +683,17 @@ private fun DynamicWallpaperSection() {
         }
         DayPartTimeline(
             family = family,
-            current = part,
+            current = selectedPart,
             onPreview = ::previewSlot,
         )
         Text(
-            text = "Now: ${part.label} · $slotTitle · ${part.glassHint}",
-            color = Color(part.accentColor),
+            text = "${if (previewPart == null) "Current" else "Preview"}: ${selectedPart.label} · $slotTitle · ${selectedPart.glassHint}",
+            color = Color(selectedPart.accentColor),
             fontSize = 14.sp,
         )
+        NimbuleWallpaper.byId(family.wallpaperIdFor(selectedPart))?.let { option ->
+            WallpaperAssetPreview(option)
+        }
         Text(
             text = if (autoOn) "Next: $nextChange" else "Pinned · no automatic change",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -695,16 +708,16 @@ private fun DynamicWallpaperSection() {
         WallpaperFamily.entries.forEach { f ->
             val selected = f == family
             Surface(
-                onClick = {
+                modifier = Modifier.fillMaxWidth().selectable(
+                    selected = selected,
+                    role = Role.RadioButton,
+                    onClick = {
                     family = f
                     scope.launch {
                         store.setFamily(f)
-                        if (autoOn) {
-                            WallpaperDayPartScheduler.runNow(context, force = true)
-                        }
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
+                    },
+                ),
                 shape = RoundedCornerShape(14.dp),
                 color = if (selected) {
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
@@ -746,23 +759,21 @@ private fun DynamicWallpaperSection() {
         Button(
             onClick = {
                 scope.launch {
-                    val result = WallpaperDayPartEngine.applyCurrentIfNeeded(context, force = true)
-                    val msg = when (result) {
-                        is WallpaperDayPartEngine.ApplyResult.Applied ->
-                            "Set ${result.title} for ${result.part.label}"
-                        is WallpaperDayPartEngine.ApplyResult.Unchanged ->
-                            "Already on ${result.title}"
-                        is WallpaperDayPartEngine.ApplyResult.Failed ->
-                            "Couldn't apply ${result.title}"
-                        is WallpaperDayPartEngine.ApplyResult.Skipped ->
-                            result.reason
+                    val ok = WallpaperDayPartEngine.applyPartNow(context, selectedPart)
+                    val msg = if (ok) {
+                        pinnedPart = selectedPart
+                        autoOn = false
+                        previewPart = null
+                        "Set ${selectedPart.label} · ${family.wallpaperIdFor(selectedPart)}"
+                    } else {
+                        "Couldn't apply ${selectedPart.label}"
                     }
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Apply current slot now")
+            Text("Apply ${selectedPart.label} wallpaper")
         }
     }
 }
@@ -784,6 +795,7 @@ private fun DayPartTimeline(
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(p.stripColor))
                     .border(
@@ -791,7 +803,11 @@ private fun DayPartTimeline(
                         color = if (selected) accent else Color(0x33FFFFFF),
                         shape = RoundedCornerShape(12.dp),
                     )
-                    .clickable { onPreview(p) }
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onPreview(p) },
+                    )
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
