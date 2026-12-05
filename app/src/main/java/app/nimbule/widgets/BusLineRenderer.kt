@@ -9,6 +9,7 @@ import android.graphics.RectF
 import app.nimbule.data.BusLineGlance
 import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaceGlance
+import app.nimbule.data.BusPlaces
 import app.nimbule.M1Trace
 import app.nimbule.ui.WallpaperTone
 
@@ -70,6 +71,21 @@ object BusLineRenderer {
             ink = tones.accent,
             muted = tokens.inkMuted,
         )
+
+        val countdown = WidgetType.label(
+            context,
+            glance.nextCountdownLabel,
+            sizePx = if (many) h * 0.105f else h * 0.125f,
+            colorArgb = tones.accent,
+            mediumWeight = true,
+            maxWidthPx = (maxW * 0.48f).toInt().coerceAtLeast(44),
+        )
+        val countdownX = textRight - countdown.width
+        val dotsEnd = pad + place.width + h * 0.07f +
+            (BusPlace.entries.size - 1) * (h * 0.036f).coerceIn(3.2f, 5.4f) * 3.2f
+        if (countdownX > dotsEnd + h * 0.08f) {
+            canvas.drawBitmap(countdown, countdownX, headerY + (place.height - countdown.height) / 2f, paint)
+        }
 
         if (glance.lines.size == 1) {
             drawSingle(context, canvas, glance.lines.first(), pad, headerY + place.height + 2f, maxW, h, tokens, paint)
@@ -180,7 +196,7 @@ object BusLineRenderer {
     ): Bitmap {
         val label = WidgetType.label(
             context,
-            line,
+            BusPlaces.displayLine(line),
             sizePx = textPx,
             colorArgb = tokens.onChip,
             mediumWeight = true,

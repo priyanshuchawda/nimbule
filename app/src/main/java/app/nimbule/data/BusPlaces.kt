@@ -58,7 +58,19 @@ data class BusLineGlance(
 data class BusPlaceGlance(
     val place: BusPlace,
     val lines: List<BusLineGlance>,
-)
+    val nowMinutes: Int,
+) {
+    val nextInMinutes: Int?
+        get() = lines.asSequence()
+            .filterNot { it.doneToday }
+            .map { (it.nextMinutes - nowMinutes).coerceAtLeast(0) }
+            .minOrNull()
+
+    val nextCountdownLabel: String
+        get() = nextInMinutes?.let { minutes ->
+            if (minutes == 0) "Next now" else "in ${minutes}m"
+        } ?: "Done today"
+}
 
 object BusPlaces {
     val home165 = BusRoute("165", "Ma.Na.Pa Bhavan", Bus165Schedule.departures)
@@ -206,8 +218,11 @@ object BusPlaces {
             )
             else -> routes(place).map { lineGlance(it, nowMinutes) }
         }
-        return BusPlaceGlance(place = place, lines = lines)
+        return BusPlaceGlance(place = place, lines = lines, nowMinutes = nowMinutes)
     }
+
+    fun displayLine(line: String): String =
+        if (line.equals(MetroAqua.LINE, ignoreCase = true)) "Metro" else line
 
     fun upcoming(route: BusRoute, nowMinutes: Int, count: Int = 2): List<Int> =
         route.departures.filter { it >= nowMinutes }.take(count)

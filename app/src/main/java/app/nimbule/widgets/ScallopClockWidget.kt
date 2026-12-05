@@ -127,6 +127,7 @@ class ClockTickReceiver : BroadcastReceiver() {
         M1Trace.section("ClockTickReceiver.onReceive") {
             if (intent.action != ClockTicker.ACTION_TICK) return@section
             ClockTicker.showNow(context)
+            ClockTicker.showBusNow(context)
             ClockTicker.schedule(context)
         }
     }
@@ -141,16 +142,19 @@ object ClockTicker {
     private val handler = Handler(Looper.getMainLooper())
     private val schedulingLock = Any()
     private val minuteLock = Any()
+    private val busMinuteLock = Any()
     @Volatile private var screenWatch: BroadcastReceiver? = null
     @Volatile private var lastShownMinute: Int = -1
+    @Volatile private var lastBusShownMinute: Int = -1
     private val pulse = object : Runnable {
         override fun run() {
             val app = appContext.get() ?: return
-            if (!isScreenInteractive(app) || !hasClock(app)) {
+            if (!isScreenInteractive(app) || (!hasClock(app) && !hasBus(app))) {
                 cancel(app)
                 return
             }
-            showNow(app)
+            if (hasClock(app)) showNow(app)
+            showBusNow(app)
             schedule(app)
         }
     }
@@ -169,9 +173,7 @@ object ClockTicker {
                                 showNow(c)
                                 schedule(c)
                                 PolaroidUnlock.onScreenOn(c)
-                                if (hasBus(c)) {
-                                    BusLineFastPush.show(c)
-                                }
+                                showBusNow(c, force = true)
                             }
                             Intent.ACTION_USER_PRESENT -> PolaroidUnlock.onUnlocked(c)
                         }
@@ -188,15 +190,26 @@ object ClockTicker {
         }
         showNow(app)
         schedule(app)
-        if (hasBus(app) && isScreenInteractive(app)) {
-            BusLineFastPush.show(app)
-        }
+        if (isScreenInteractive(app)) showBusNow(app, force = true)
     }
 
     fun showNow(context: Context, force: Boolean = false) {
         val app = context.applicationContext
         if (!claimMinuteForDisplay(app, force)) return
         scope.launch { ScallopClockFastPush.show(app) }
+    }
+
+    fun showBusNow(context: Context, force: Boolean = false) {
+        val app = context.applicationContext
+        if (!hasBus(app)) return
+        val stamp = currentMinuteStamp()
+        val shouldShow = synchronized(busMinuteLock) {
+            if (!force && stamp == lastBusShownMinute) false else {
+                lastBusShownMinute = stamp
+                true
+            }
+        }
+        if (shouldShow) scope.launch { BusLineFastPush.show(app) }
     }
 
     /** Synchronous publication used by bounded goAsync refresh batches. */
@@ -208,11 +221,7 @@ object ClockTicker {
 
     private fun claimMinuteForDisplay(context: Context, force: Boolean): Boolean {
         if (!hasClock(context)) return false
-        val cal = NimbuleTime.calendar()
-        val stamp = cal.get(Calendar.YEAR) * 366 * 24 * 60 +
-            cal.get(Calendar.DAY_OF_YEAR) * 24 * 60 +
-            cal.get(Calendar.HOUR_OF_DAY) * 60 +
-            cal.get(Calendar.MINUTE)
+        val stamp = currentMinuteStamp()
         return synchronized(minuteLock) {
             if (!force && stamp == lastShownMinute) {
                 false
@@ -223,18 +232,28 @@ object ClockTicker {
         }
     }
 
+    private fun currentMinuteStamp(): Int {
+        val cal = NimbuleTime.calendar()
+        return cal.get(Calendar.YEAR) * 366 * 24 * 60 +
+            cal.get(Calendar.DAY_OF_YEAR) * 24 * 60 +
+            cal.get(Calendar.HOUR_OF_DAY) * 60 +
+            cal.get(Calendar.MINUTE)
+    }
+
     fun schedule(context: Context) {
         val app = context.applicationContext
         synchronized(schedulingLock) {
             appContext.set(app)
             handler.removeCallbacks(pulse)
-            if (!hasClock(app) || !isScreenInteractive(app)) {
+            val clockPlaced = hasClock(app)
+            val busPlaced = hasBus(app)
+            if ((!clockPlaced && !busPlaced) || !isScreenInteractive(app)) {
                 app.getSystemService(AlarmManager::class.java)?.cancel(pending(app))
                 return
             }
             val am = app.getSystemService(AlarmManager::class.java)
-            val at = NimbuleTime.nextMinuteEpochMs()
-            if (am != null) {
+            if (clockPlaced && am != null) {
+                val at = NimbuleTime.nextMinuteEpochMs()
                 val pi = pending(app)
                 try {
                     if (am.canScheduleExactAlarms()) {
@@ -245,6 +264,8 @@ object ClockTicker {
                 } catch (_: SecurityException) {
                     am.setWindow(AlarmManager.RTC, at, 20_000L, pi)
                 }
+            } else {
+                am?.cancel(pending(app))
             }
             handler.postDelayed(pulse, msUntilNextMinute())
         }

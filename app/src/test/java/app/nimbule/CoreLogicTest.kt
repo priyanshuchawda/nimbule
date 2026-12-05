@@ -988,6 +988,28 @@ class BusPlacesTest {
         assertThat(glance.lines[1].line).isEqualTo("metro")
         assertThat(glance.lines[1].nextLabel).isEqualTo("11:00")
         assertThat(glance.lines[1].shortTo).isEqualTo("Vanaz")
+        assertThat(glance.nextInMinutes).isEqualTo(0)
+        assertThat(glance.nextCountdownLabel).isEqualTo("Next now")
+    }
+
+    @Test
+    fun homeCountdownShowsMinutesUntilNextDeparture() {
+        val glance = BusPlaces.glance(BusPlace.HOME, nowMinutes = 10 * 60 + 59)
+        assertThat(glance.nextInMinutes).isEqualTo(1)
+        assertThat(glance.nextCountdownLabel).isEqualTo("in 1m")
+    }
+
+    @Test
+    fun countdownIsDoneWhenNoRouteHasAnotherDepartureToday() {
+        val glance = BusPlaces.glance(BusPlace.RAMWADI, nowMinutes = 24 * 60 - 1)
+        assertThat(glance.nextInMinutes).isNull()
+        assertThat(glance.nextCountdownLabel).isEqualTo("Done today")
+    }
+
+    @Test
+    fun metroDisplayLabelIsCapitalizedWithoutChangingScheduleIdentity() {
+        assertThat(BusPlaces.displayLine("metro")).isEqualTo("Metro")
+        assertThat(BusPlaces.homeMetro.line).isEqualTo("metro")
     }
 
     @Test

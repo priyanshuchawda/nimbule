@@ -318,7 +318,7 @@ private fun BusChoiceButton(
 private fun routeSubtitle(routes: List<BusRoute>): String = when {
     routes.isEmpty() -> "no times here"
     routes.size == 1 -> "towards ${routes.first().to}"
-    else -> routes.joinToString("  ·  ") { "${it.line} → ${it.to}" }
+    else -> routes.joinToString("  ·  ") { "${BusPlaces.displayLine(it.line)} → ${it.to}" }
 }
 
 @Composable
@@ -348,7 +348,7 @@ private fun NextDepartureCard(
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = departure.line,
+                    text = BusPlaces.displayLine(departure.line),
                     color = BusTimetablePalette.text,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -394,7 +394,7 @@ private fun DepartureRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = line,
+                text = BusPlaces.displayLine(line),
                 color = if (past) BusTimetablePalette.pastText else BusTimetablePalette.text,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
