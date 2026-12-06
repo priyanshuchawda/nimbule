@@ -33,6 +33,13 @@ class BusWidgetUpdatePlanTest {
     }
 
     @Test
+    fun usesCompactPresentationForSmallWidgetSizesOnly() {
+        assertThat(BusWidgetUpdatePlan.isCompact(widthDp = 188f, heightDp = 82f)).isTrue()
+        assertThat(BusWidgetUpdatePlan.isCompact(widthDp = 338f, heightDp = 166f)).isFalse()
+        assertThat(BusWidgetUpdatePlan.isCompact(widthDp = 210f, heightDp = 100f)).isFalse()
+    }
+
+    @Test
     fun restorePairsTargetReplacementWidgetIds() {
         assertThat(BusWidgetUpdatePlan.restoredPairs(intArrayOf(7, 8), intArrayOf(27, 28)))
             .containsExactly(7 to 27, 8 to 28).inOrder()

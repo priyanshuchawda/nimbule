@@ -73,14 +73,24 @@ object BusLineFastPush {
                         val secondary = model.lines
                             .filter { it != primary && !it.doneToday }
                             .minByOrNull { it.nextMinutes }
-                        val compact = size.heightPx / density < 100f || size.widthPx / density < 210f
+                        val compact = BusWidgetUpdatePlan.isCompact(
+                            widthDp = size.widthPx / density,
+                            heightDp = size.heightPx / density,
+                        )
                         event(
                             "bus_remoteviews_build",
                             "widgetIds=${groupIds.joinToString()} widthDp=${size.widthPx / density} heightDp=${size.heightPx / density} compact=$compact",
                         )
                         val views = RemoteViews(app.packageName, R.layout.bus_line_fast).apply {
-                            setTextViewText(R.id.bus_stop, "${place.title.uppercase()} · TRANSIT")
-                            setTextViewText(R.id.bus_countdown, model.nextCountdownLabel)
+                            setTextViewText(
+                                R.id.bus_stop,
+                                if (compact) place.title else "${place.title.uppercase()} · TRANSIT",
+                            )
+                            setTextViewText(
+                                R.id.bus_countdown,
+                                if (compact) compactCountdownLabel(app, model.nextInMinutes)
+                                else model.nextCountdownLabel,
+                            )
                             setTextViewText(R.id.bus_primary_line, primary?.let { BusPlaces.displayLine(it.line) } ?: "—")
                             setTextViewText(R.id.bus_primary_destination, primary?.shortTo ?: "No departures")
                             setTextViewText(
@@ -98,6 +108,10 @@ object BusLineFastPush {
                                 if (!compact && secondary != null) android.view.View.VISIBLE else android.view.View.GONE,
                             )
                             setViewVisibility(
+                                R.id.bus_primary_destination,
+                                if (compact) android.view.View.INVISIBLE else android.view.View.VISIBLE,
+                            )
+                            setViewVisibility(
                                 R.id.bus_divider,
                                 if (!compact && secondary != null) android.view.View.VISIBLE else android.view.View.GONE,
                             )
@@ -105,13 +119,14 @@ object BusLineFastPush {
                                 R.id.bus_list,
                                 (if (compact) 10 else 12).let { (it * density).toInt() },
                                 (if (compact) 6 else 10).let { (it * density).toInt() },
-                                (58 * density).toInt(),
+                                ((if (compact) 52 else 58) * density).toInt(),
                                 (if (compact) 6 else 10).let { (it * density).toInt() },
                             )
                             if (compact) {
+                                setTextViewTextSize(R.id.bus_stop, TypedValue.COMPLEX_UNIT_SP, 10f)
+                                setTextViewTextSize(R.id.bus_countdown, TypedValue.COMPLEX_UNIT_SP, 10f)
                                 setTextViewTextSize(R.id.bus_primary_line, TypedValue.COMPLEX_UNIT_SP, 11f)
-                                setTextViewTextSize(R.id.bus_primary_destination, TypedValue.COMPLEX_UNIT_SP, 13f)
-                                setTextViewTextSize(R.id.bus_primary_time, TypedValue.COMPLEX_UNIT_SP, 15f)
+                                setTextViewTextSize(R.id.bus_primary_time, TypedValue.COMPLEX_UNIT_SP, 14f)
                             }
                             setContentDescription(
                                 R.id.bus_list,
@@ -147,6 +162,14 @@ object BusLineFastPush {
                                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                                 ),
                             )
+                            setContentDescription(
+                                R.id.bus_cycle,
+                                app.getString(
+                                    R.string.widget_bus_cycle_to_stop,
+                                    place.title,
+                                    place.next().title,
+                                ),
+                            )
                         }
                         val publishStartNs = SystemClock.elapsedRealtimeNanos()
                         event("bus_publish_update_start", "widgetIds=${groupIds.joinToString()}")
@@ -168,5 +191,11 @@ object BusLineFastPush {
             event("bus_publish_end", "outcome=failed error=${failure.javaClass.simpleName}")
             throw failure
         }
+    }
+
+    private fun compactCountdownLabel(context: Context, minutes: Int?): String = when (minutes) {
+        null -> context.getString(R.string.widget_bus_countdown_done)
+        0 -> context.getString(R.string.widget_bus_countdown_now)
+        else -> context.getString(R.string.widget_bus_countdown_compact_minutes, minutes)
     }
 }

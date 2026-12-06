@@ -24,6 +24,10 @@
     <string name="widget_bus_open_timetable">Open bus timetable</string>
     <string name="widget_bus_open_timetable_at_stop">Open bus timetable. Current stop: %1$s</string>
     <string name="widget_bus_cycle_stop">Switch to the next bus stop</string>
+    <string name="widget_bus_cycle_to_stop">Switch from %1$s to %2$s</string>
+    <string name="widget_bus_countdown_now">Now</string>
+    <string name="widget_bus_countdown_done">Done</string>
+    <string name="widget_bus_countdown_compact_minutes">%1$dm</string>
     <string name="widget_bus_default_label">HOME · TRANSIT</string>
     <string name="widget_bus_cycle_arrow" translatable="false">›</string>
     <string name="widget_polaroid_name">Nimbule Polaroid</string>

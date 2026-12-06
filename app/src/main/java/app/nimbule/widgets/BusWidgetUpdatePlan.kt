@@ -20,6 +20,8 @@ internal data class BusCycleControlGeometry(
 internal object BusWidgetUpdatePlan {
     private const val DEFAULT_WIDTH_DP = 220
     private const val DEFAULT_HEIGHT_DP = 80
+    private const val COMPACT_WIDTH_DP = 210f
+    private const val COMPACT_HEIGHT_DP = 100f
 
     private val systemRefreshActions = setOf(
         Intent.ACTION_TIME_CHANGED,
@@ -36,6 +38,9 @@ internal object BusWidgetUpdatePlan {
             heightPx = (heightDp * safeDensity).toInt().coerceAtLeast(1),
         )
     }
+
+    fun isCompact(widthDp: Float, heightDp: Float): Boolean =
+        widthDp < COMPACT_WIDTH_DP || heightDp < COMPACT_HEIGHT_DP
 
     /** Maps the cycle affordance into host pixels after the background bitmap is scaled to fit. */
     fun cycleControlGeometry(hostSize: BusWidgetPixelSize): BusCycleControlGeometry {
