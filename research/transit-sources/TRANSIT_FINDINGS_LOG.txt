@@ -303,3 +303,37 @@ matching Pink route, stop list, headway windows, and last-train rows are
 verified in the generated asset. User-facing map wording now says timetable
 estimate without redundant live-tracking disclaimers. Python compiler tests:
 11 passed. Android build and device verification after the update are pending.
+
+2026-12-06 — Archived 133A/165 timetable-page audit
+--------------------------------------------------
+
+Read the route tables in `archives/pmpml-bus-timetable-compress.pdf` and
+counted the printed departure entries by table row on pages 22 and 29:
+
+- 133A UP, Ma.Na.Pa -> Sainath Nagar: 48 listed departures, 05:15–22:15.
+- 133A DOWN, Sainath Nagar -> Ma.Na.Pa: 48 listed departures, 06:20–23:50.
+- 165 UP, Ma.Na.Pa -> Vadgaon Sheri: 74 listed departures, 05:15–22:10.
+- 165 DOWN, Vadgaon Sheri -> Ma.Na.Pa: 74 listed departures, 06:10–23:25.
+
+These tables are the broadest detailed route-specific static schedules in the
+local research archive. They are in a 63-page rehosted PDF whose provenance
+is uncertain; counts and times are what the document prints, not proof of a
+current official PMPML schedule. They differ from the September 2026 Moovit
+text captures and may differ from the current operational timetable. Preserve
+the PDF as a comparison candidate, not as an authoritative replacement until
+its source and freshness are confirmed.
+
+The archived standard GTFS (`bus.zip`) is a separate, shorter snapshot valid
+2026-11-14 through 2027-05-13: 30 trips each way for 165 and 22 each way for
+133A. The sampled 165 Vadgaon Sheri -> Ma.Na.Pa route-detail response has 30
+starts, 06:10–15:10; the separate schedule endpoint has 27, 06:10–14:50. The
+sampled 133A route details have 22 starts per direction, with spans 06:20–15:15
+and 05:15–13:55. These GTFS/API records are related Chartr-derived data, not
+independent confirmations. GTFS intermediate-stop times are modeled by the
+generator and should not be treated as exact observed stop times.
+
+The public live fleet endpoint was sampled once and returned vehicle positions
+and route assignments, but raw coordinates/vehicle IDs were not retained. It
+is a live snapshot, not a saved route timetable or historical arrival archive.
+The documented `/buses-on-route` operation was not exercised. No repeated API
+polling or new live request was made during this audit.
