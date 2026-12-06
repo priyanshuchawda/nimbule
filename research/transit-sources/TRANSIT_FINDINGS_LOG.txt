@@ -337,3 +337,47 @@ and route assignments, but raw coordinates/vehicle IDs were not retained. It
 is a live snapshot, not a saved route timetable or historical arrival archive.
 The documented `/buses-on-route` operation was not exercised. No repeated API
 polling or new live request was made during this audit.
+
+2026-12-06 — Python comparison of archived times with Nimbule
+-------------------------------------------------------------
+
+A local Python comparison parsed the printed time cells on PDF pages 22/29,
+the archived bus GTFS stop-time records, and the Kotlin timetable lists. No
+network requests were made.
+
+Against the rehosted timetable PDF endpoint tables:
+- 165 Vadgaon Sheri -> Ma.Na.Pa: every Nimbule time is present (65/74); PDF
+  has 9 additional departures. Through 15:00, 33/33 Nimbule times match the
+  PDF, which lists 38 departures in that interval (5 not in Nimbule).
+- 165 Ma.Na.Pa -> Vadgaon Sheri: every Nimbule time is present (57/74); PDF
+  has 17 additional departures. Through 15:00, 34/34 match; PDF lists 42
+  departures (8 not in Nimbule).
+- 133A Ma.Na.Pa -> Sainath Nagar: every Nimbule time is present (41/48); PDF
+  has 7 additional departures. Through 15:00, 24/24 match; PDF lists 28
+  departures (4 not in Nimbule).
+- Nimbule has no matching full reverse-direction 133A origin list for the
+  PDF's Sainath Nagar -> Ma.Na.Pa table. Its Ramwadi 133A list is an
+  intermediate stop list, not the reverse route.
+
+Against the archived GTFS origin times:
+- 165 Vadgaon Sheri -> Ma.Na.Pa: through 15:00, 27 of 29 GTFS origin starts
+  match Nimbule. GTFS starts 08:50 and 13:40 are absent from Nimbule; Nimbule
+  has additional starts in this interval. At 15:10, the feed's final listed
+  start is present in Nimbule.
+- 165 Ma.Na.Pa -> Vadgaon Sheri: all 30 GTFS origin starts (through 13:40)
+  match Nimbule; Nimbule has additional later departures.
+- 133A Ma.Na.Pa -> Columbia Hospital: all 22 GTFS origin starts (through
+  13:55) match Nimbule; Nimbule has two additional later departures.
+
+The Nimbule intermediate-stop lists are fixed offsets from their Ma.Na.Pa
+lists: Ramwadi 165 is +21 minutes for all 57 entries; Ramwadi 133A is +22
+minutes for all 41. GTFS-derived Ramwadi times are modeled and differ (roughly
+3 minutes for 165 and 2 minutes for 133A in the sampled rows); this does not
+independently validate actual Ramwadi passing times.
+
+Conclusion: Nimbule's listed Ma.Na.Pa endpoint times through 15:00 are a
+subset of every corresponding time printed in the rehosted PDF. The PDF adds
+trips, and its provenance/currentness remains uncertain. The GTFS also
+matches most or all selected origin starts, but shares the Chartr-derived
+snapshot and is limited to 22/30 trips. This is a schedule-file comparison,
+not confirmation of current real-world operation.
