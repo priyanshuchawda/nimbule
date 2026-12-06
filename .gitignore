@@ -21,3 +21,4 @@ bin/
 gen/
 out/
 .kotlin/
+/.worktrees/
