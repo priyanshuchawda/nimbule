@@ -1,0 +1,298 @@
+NIMBULE — PUNE METRO SCHEDULE-BASED MAP PLAN
+============================================
+
+Created: 2026-12-06
+Purpose: Plan, with the owner, a useful and efficient Pune Metro map that
+estimates scheduled train positions from the local GTFS data.
+Status: Planning only. No app source, timetable, API, phone, or widget changed.
+
+
+1. THE IDEA AS UNDERSTOOD
+-------------------------
+
+Build one clean, interactive Pune Metro map inspired by the supplied
+metro.reclaim.city screenshot. It shows the rail network and, when selected,
+animated markers for scheduled journeys that should be running at the chosen
+time. The owner can filter the map to Purple, Aqua, Pink, or all lines, see
+directions, tap stations, and inspect a train's estimated progress and next
+station.
+
+The first version is schedule-based and local. A marker means “the timetable
+predicts a train should be here”; it does not mean the train's physical
+location has been observed. Actual delays, cancellations, short turns, and
+service changes cannot be known from static GTFS alone.
+
+The initial product is a single map screen. A schematic map, journey planner,
+route search, live GPS integration, historical learning, and widgets are later
+options, not requirements for the first implementation.
+
+
+2. WHAT DATA IS ALREADY AVAILABLE
+---------------------------------
+
+The supplied local Pune Metro GTFS has:
+
+- Three route records: Purple Line 1, Aqua Line 2, Pink Line 3.
+- 1,600 trip templates, 44 stops, and 23,298 stop-time rows.
+- Route shapes and station coordinates for map geometry.
+- Weekday, Saturday, and Sunday service calendars.
+- Feed validity from 2026-12-04 through 2027-12-04.
+- Purple: 786 templates, listed stop-time span 06:00–23:35.
+- Aqua: 786 templates, listed stop-time span 06:00–23:33.
+- Pink: 28 templates, listed stop-time span 06:00–24:31, plus 22 frequency
+  records. Pink's frequency rows use exact_times=0 and headways of 6 or 12
+  minutes; these define service windows/headways, not guaranteed individual
+  train departure times.
+
+The feed is static and described in the inventory as unofficial. Its presence
+does not prove every line is currently in passenger service or that every
+record matches current operations. Validate service calendars, directions,
+station sequences, shapes, and feed dates before displaying predictions.
+
+The local Nimbule app currently has a hand-built Aqua schedule only. Purple
+and Pink have not been integrated or independently checked on the device.
+The separate copies of the Metro GTFS already found locally are byte-identical
+and are not independent corroborating sources.
+
+Primary local evidence:
+- research/transit-sources/INVENTORY.md
+- research/transit-sources/TRANSIT_FINDINGS_LOG.txt
+- research/transit-sources/extracted/metro/
+
+
+3. WHAT CAN AND CANNOT BE ESTIMATED
+-----------------------------------
+
+Can be derived from GTFS, after validation:
+- Which scheduled journeys are active at a selected service date and time.
+- Their line, direction, ordered stations, scheduled arrival/departure times,
+  and expected next station.
+- A position estimate between adjacent stations, following the rail shape.
+- Approximate time to the next station based on scheduled times.
+- Train density and headway implied by the selected service pattern.
+- A historical or future timetable view, if that is later wanted.
+
+Cannot be established from static GTFS alone:
+- A train's observed physical location or actual delay.
+- Whether an individual scheduled run was cancelled, short-turned, or skipped.
+- Physical trainset identity or train number.
+- A guaranteed real-time arrival, operational status, or disruption alert.
+
+Use wording such as “Estimated from schedule” or “Scheduled position”. Avoid
+“Live location”, “GPS”, “arriving in” without qualification, or a precise
+physical train identifier. A displayed marker should represent a scheduled
+journey instance, not a known trainset.
+
+
+4. POSITION ESTIMATION MODEL
+----------------------------
+
+For each service date and current local time:
+
+1. Resolve active GTFS service using calendar.txt and calendar_dates.txt when
+   present. Use Asia/Kolkata consistently. Correctly support GTFS times beyond
+   24:00 (for example 24:31), which belong to the service day that began on the
+   prior calendar date.
+2. Expand frequency-based service only according to its GTFS semantics. Where
+   exact_times=0, represent generated runs as approximate/headway-based
+   departures and label confidence accordingly; do not imply exact individual
+   dispatch times.
+3. Select journey instances whose scheduled start/end interval includes the
+   selected time. Do not show completed, not-yet-started, or inactive trips as
+   currently moving trains.
+4. Find the adjacent scheduled stops bracketing the selected time. During a
+   scheduled dwell, hold the marker at the station. Between departure and next
+   arrival, compute a bounded progress fraction from elapsed scheduled time.
+5. Place the marker along the corresponding trip shape segment, using shape
+   distance/stop sequence matching rather than a straight line between station
+   coordinates. Validate shape alignment and direction. If matching fails,
+   use a clearly lower-confidence straight segment or omit the marker rather
+   than placing it incorrectly.
+6. Derive next station and estimated scheduled time-to-arrival from the same
+   selected stop-time pair. Clamp progress to [0,1] and handle duplicate times,
+   midnight, missing times, and terminal dwell safely.
+
+This is a deterministic schedule simulation, not a machine-learning model.
+First implement a correct, testable resolver; visual animation comes after
+the resolver passes data tests.
+
+
+5. FIRST MAP EXPERIENCE
+-----------------------
+
+One screen, one map, restrained controls:
+
+- Map canvas with all validated operational/in-scope rail lines and stations.
+- Line chips: All, Purple, Aqua, Pink. A selected line is visually clear and
+  also exposed through accessibility semantics. The filter affects both line
+  geometry and train markers.
+- Direction filter: both directions by default; optionally filter by terminal
+  after the direction metadata is validated.
+- Zoom and pan that work with one finger/multi-touch as appropriate. Fit the
+  selected line/network to the viewport with a reset/fit action.
+- Station tap opens a compact station detail with line, scheduled departures
+  in both directions, and an explicit schedule-estimate label.
+- Train marker tap opens a compact detail: line, direction/destination, current
+  segment, next station, scheduled ETA, and confidence/source note.
+- Optional “Now” and time selector only if it helps testing; timeline playback
+  is not required for the first release. Do not make a draggable simulation
+  slider look like a live data feed.
+- Empty/off-service state explains that no scheduled journey is active at the
+  selected time. Avoid leaving stale train markers visible after the service
+  window ends.
+
+The map can be geographic (GTFS shapes/coordinates) or a schematic depiction.
+For the first implementation, choose one after inspecting the actual Pune shape
+quality and prototype at phone screen size. Do not build both modes at once.
+Keep line identity/colors distinct, station labels legible, interchanges clear,
+and train markers visually separate from station nodes.
+
+
+6. DATA PREPARATION AND VALIDATION
+----------------------------------
+
+Before implementation, make a small reproducible GTFS audit/preprocessor that
+reports, per line and direction:
+
+- Route and trip counts, service IDs, calendar coverage, exceptions, and
+  feed-validity dates.
+- Ordered station sequence and duplicate/missing stop references.
+- First/last service span by day type, departures at key stations, and trips
+  crossing midnight.
+- Frequency windows and exact_times semantics.
+- Shape count, point count, direction alignment, shape-to-stop coverage, and
+  unmatched stops/shape segments.
+- Gaps, duplicate trips, malformed times, impossible negative dwell/travel
+  intervals, and departures outside service calendar.
+
+Compare the checked Aqua schedule against Nimbule's current Kotlin pattern and
+retain the prior limited result accurately: the checked Aqua stop/day cases
+matched, but this is not a full-row, all-lines, or operational validation.
+Review Purple and Pink similarly before putting their markers on the map.
+
+Use a checked-in summary and tests with synthetic fixed timestamps. Do not
+check generated binaries, personal data, or raw API responses into the app.
+Record source URL/name, feed version, retrieval date, license/attribution and
+SHA-256. Keep the large source archives in the existing ignored research area.
+
+
+7. EFFICIENCY AND IMPLEMENTATION APPROACH
+-----------------------------------------
+
+- Bundle only the compact, validated Metro data needed at runtime; do not parse
+  23,000 rows every frame or query a server for static schedule calculations.
+- Preprocess GTFS into compact line/trip/stop/shape records at build time or
+  first-load with a bounded cache. Choose based on APK size, simplicity, and
+  measured startup cost. Do not add a database dependency unless query needs
+  justify it.
+- Resolve journey positions only while the map screen is visible. Stop timers
+  and animation when backgrounded or not visible. No foreground service,
+  location permission, wake lock, periodic polling, or background tracking.
+- The schedule engine computes a snapshot when time changes. Smooth movement
+  can interpolate between two already-computed positions in the foreground;
+  use a modest frame/update policy and pause immediately off-screen. Avoid
+  recomputing all trips at display refresh rate.
+- Filter line/direction data before drawing. Keep visible train count bounded
+  by active scheduled journeys and optionally cluster/declutter at low zoom.
+- Keep geometry immutable and reuse projections/path segments. Invalidate only
+  when viewport, filter, selected time, or data version changes.
+- Keep the map offline and deterministic. No live endpoint, polling interval,
+  analytics, or telemetry is needed for schedule simulation.
+- Respect existing project architecture and protected clock/music widgets.
+  The map should initially be an app screen, not a new widget or a rewrite of
+  the existing transit widget.
+
+
+8. STAGED DELIVERY
+------------------
+
+Stage 0 — Agree the product boundary
+  Confirm a single map, line filters, station/train details, and schedule-only
+  estimate labels. No coding until the desired first screen is agreed.
+
+Stage 1 — Data audit
+  Validate the feed's dates, line/direction model, station orders, trip times,
+  frequency rules, shapes, and route readiness. Publish a short auditable
+  result per line. Exclude unsupported/inactive services with a clear reason.
+
+Stage 2 — Schedule resolver
+  Implement a pure Kotlin resolver from service date/time to active scheduled
+  journey instances, next stop/ETA, and shape progress. Test day types, service
+  exceptions, midnight, dwell, frequency windows, no-service times, and
+  malformed rows. No UI animation yet.
+
+Stage 3 — Static map prototype
+  Draw validated lines/stations and filters from bundled data. Confirm labels,
+  geometry, line colors, zoom and touch behavior at actual phone dimensions.
+
+Stage 4 — Estimated train markers
+  Add current-time journey snapshots and tap details. Clearly mark estimates;
+  test fixed timestamps against hand-calculated examples. Add foreground-only
+  interpolation only after correctness is accepted.
+
+Stage 5 — All-line integrated verification
+  Verify weekday/Saturday/Sunday schedules, both directions, line filtering,
+  service start/end, frequency confidence, shape adherence, screen rotation,
+  process recreation, accessibility, and offline operation. Compare with a
+  small number of carefully selected timetable references; do not claim actual
+  train location accuracy without observations.
+
+Stage 6 — Optional later enhancement
+  Consider permitted operational/live data only after separate authorization
+  scope, endpoint reliability, field meaning, update cadence, data retention,
+  network cost, attribution and fallback behavior are understood. Keep the
+  static schedule simulator working offline and treat live data as an optional
+  correction layer, not a prerequisite.
+
+
+9. ACCEPTANCE CHECKLIST FOR A FIRST USEFUL VERSION
+-------------------------------------------------
+
+[ ] All three line datasets pass structural and service-calendar checks.
+[ ] Direction and interchange metadata are correct.
+[ ] Schedule resolver returns correct runs at fixed test instants.
+[ ] GTFS times beyond 24:00 and service-day boundaries work.
+[ ] Pink frequency-based trains are shown as approximate, not exact trips.
+[ ] Position follows matched rail geometry and stops correctly during dwell.
+[ ] No train marker is presented as GPS-confirmed or physically identified.
+[ ] All/Purple/Aqua/Pink filters and direction filters work.
+[ ] Station and train details show schedule-based ETA and source context.
+[ ] No active scheduled service produces a clear empty state.
+[ ] Map calculations/animation stop when the screen is not visible.
+[ ] No new location permission, background service, wake lock, or polling.
+[ ] Map works offline and does not affect existing bus/Metro widgets.
+[ ] Existing tests, build and lint pass; baseline and clock/music behavior stay
+    unchanged.
+[ ] App screenshot review on the Redmi at compact and normal font scales.
+
+
+10. KNOWN LIMITS AND OPEN QUESTIONS
+-----------------------------------
+
+- Is the supplied feed sufficiently current and licensed for the intended
+  private-app use? Inventory identifies it as unofficial; check source terms
+  and attribution before bundling/re-distributing it.
+- Are all three lines and all listed runs currently in passenger operation on
+  the target date? GTFS completeness alone does not prove this.
+- How accurate are route shapes and stop-to-shape alignments, especially at
+  interchanges and termini?
+- Does Pink's frequency data describe operational service for the feed period?
+  It is approximate headway data, not exact departures.
+- A schedule-based marker can drift from reality as soon as operations are
+  delayed or changed. The UI must say this plainly.
+- “Seven or eight trains on a line” should emerge from active scheduled runs;
+  do not hardcode a count or invent extra journeys to make the map look busy.
+- A train trip is not a physical trainset identity. Avoid stable “Train 04”
+  labels unless a real source provides that identity.
+- Do not alter the existing Aqua widget or schedules as part of this planning
+  document. Any data-source replacement is a later, separately reviewed task.
+
+
+CURRENT DECISION
+----------------
+
+Plan a single offline map screen whose markers are computed estimates from
+validated static GTFS. Start with data validation, then a deterministic
+schedule resolver, then map rendering and interaction. Keep live tracking,
+widgets, historical prediction, route planning, and a second map mode out of
+the initial scope. No source code or app data has been changed by this plan.

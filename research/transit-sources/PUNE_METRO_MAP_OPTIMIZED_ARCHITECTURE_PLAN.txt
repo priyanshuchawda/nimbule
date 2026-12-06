@@ -1,0 +1,708 @@
+# **Nimbule — Pune Metro Map: Optimized Architecture**
+
+I have reviewed your complete **NIMBULE — PUNE METRO SCHEDULE-BASED MAP PLAN**, including the dataset, position estimation, UI, efficiency requirements and staged delivery. I have also looked into the official Android, Jetpack Compose, MapLibre, GTFS and performance-monitoring documentation.
+
+The existing plan is fundamentally good. I would retain its product scope, but make several important architectural improvements.
+
+Considering that Nimbule is already a native Kotlin application and our primary target is your **Redmi 13 5G with Snapdragon 4 Gen 2 AE**, my recommendation is different from building a conventional web-based map application.
+
+**We should build a lightweight, hardware-accelerated native metro visualization engine, with the CPU responsible for schedule calculations and the GPU responsible for rendering.**
+
+We do not need a heavy GIS engine, machine learning model, continuously running background process or full mapping SDK unless we actually require detailed street maps.
+
+## **1. Recommended technology stack**
+
+| Component                   | Recommended technology                        |
+| --------------------------- | --------------------------------------------- |
+| UI                          | Jetpack Compose + Material 3                  |
+| Metro map                   | Hardware-accelerated Compose Canvas           |
+| Schedule engine             | Pure Kotlin/JVM                               |
+| GTFS preprocessing          | Python standard library                       |
+| GTFS validation             | MobilityData GTFS Validator                   |
+| Geometry storage            | Packed primitive arrays                       |
+| Schedule storage            | Compact, versioned binary asset               |
+| Animation                   | Compose frame clock with adaptive redraw      |
+| Gesture handling            | Compose pointer input                         |
+| State management            | StateFlow and localized Compose state         |
+| Performance measurement     | Macrobenchmark + Perfetto                     |
+| Startup optimization        | Baseline Profiles, if measurements justify it |
+| Optional geographic basemap | MapLibre Native Android                       |
+
+This approach minimizes additional dependencies while retaining the ability to build a polished map.
+
+## **2. Choosing the best map-rendering technology**
+
+There are several possible approaches. We should choose based on our actual requirements rather than simply adopting the most powerful mapping library.
+
+| Technology                 | Runtime overhead            | Suitability                                              |
+| -------------------------- | --------------------------- | -------------------------------------------------------- |
+| Compose Canvas             | Low expected                | **Best for our initial version**                         |
+| Native Android custom View | Low expected                | Alternative if profiling identifies a Compose bottleneck |
+| MapLibre Native            | Moderate                    | Best for a detailed geographic street map                |
+| Google Maps SDK            | Moderate                    | Unnecessary for an offline metro-only map                |
+| WebView + Leaflet          | Additional browser overhead | Not recommended                                          |
+| WebView + MapLibre GL JS   | Additional browser overhead | Not recommended                                          |
+| Custom Vulkan renderer     | High development complexity | Unnecessary                                              |
+| Custom OpenGL ES renderer  | High development complexity | Unnecessary                                              |
+
+These are architectural assessments, not measured benchmark results.
+
+Android already supports hardware-accelerated 2D Canvas rendering. We can benefit from GPU acceleration without writing our own shaders, Vulkan pipelines or rendering infrastructure.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.android.com\&sz=32)
+
+developer.android.com+1
+
+
+
+Recommended design direction
+
+[Схема линий Московского метро 5.0](https://images.openai.com/static-rsc-4/A0ZG0ywvVm098CtB-K5Rw0XTz1TLNffJ2VMMeHnFOa4JZHsiwUczikM-jrzNTg3jMSDVxlr6nVMXERt203vboYVHIDbxxZmeNVbE4We1gx29RYIwkl5ODnHKqQtYscWSQI2r1atbTuNPlI9u-aneFrzLuMmmYbVO3AY5YiwuA2s?purpose=inline)
+
+**Default metro map**
+
+Focused, lightweight, geographically accurate rail network.
+
+[Return to Basics: Redesigning Taipei's Metro Map - The News Lens International Edition](https://images.openai.com/static-rsc-4/_fEJUAToPzCXN9nWFJh0EL1dzfP8rgGCOzj75hkoQXsD0P_AdoupEkaY-CUFppXcpQngUrbYLm9xQMTS1XJcSM1AmN0jfa0TFFzs4vltZkJMQmAgholDh8DqBn0_dwNQitmrblrwNOh6KW42mtuSxpPwgvOLELg67QiIcxHGLcQ?purpose=inline)
+
+**Light theme**
+
+Same rendering engine, adaptive colors and legible station labels.
+
+I would build the geographically positioned rail network first, without a street-map background. This provides actual track geometry without requiring map tiles, an online provider or a separate mapping engine.
+
+## **3. Optimal CPU and GPU workload distribution**
+
+### **CPU**
+
+Schedule and application logic
+
+- Resolve active trips
+- Calendar calculations
+- Station timing
+- Position interpolation
+- Visibility checks
+- Train selection
+
+### **GPU**
+
+Hardware-accelerated graphics
+
+- Drawing rail paths
+- Train icons
+- Map transformations
+- Zoom and pan
+- Compositing
+- Visual animation
+
+### **What we should avoid**
+
+- Sending timetable calculations to the GPU.
+- Creating one coroutine for every metro.
+- Giving every train its own continuously running animation.
+- Loading the complete GTFS dataset on every app launch.
+- Performing database queries every second.
+- Recreating map paths during animation.
+- Repeatedly measuring static station labels.
+- Running at 120 FPS when trains barely move on screen.
+- Keeping the map engine active while using other Nimbule features.
+
+For this workload, reducing unnecessary computation is much more valuable than attempting to use every available CPU or GPU core.
+
+## **4. Improved rendering architecture**
+
+This is probably the biggest improvement I would make to the existing plan.
+
+**Separate the map into independently invalidated rendering layers.**
+
+| Layer                 | When it should update                    |
+| --------------------- | ---------------------------------------- |
+| Background            | Theme or geographic dataset changes      |
+| Rail network          | Line filter or geometry changes          |
+| Stations              | Zoom level, filter or font-scale changes |
+| Train positions       | Time progression                         |
+| Detail panel          | Selected station or train changes        |
+| Camera transformation | Pan or zoom interaction                  |
+
+A train moving should not cause the entire Compose screen to recompose.
+
+Android's documentation specifically recommends reading frequently changing state during the drawing or layout phases to avoid unnecessary recomposition. `drawWithCache` also allows us to reuse expensive drawing objects.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.android.com\&sz=32)
+
+developer.android.com+2
+
+
+
+### **Recommended rendering APIs**
+
+| API                       | Purpose                                   |
+| ------------------------- | ----------------------------------------- |
+| `Canvas`                  | Vector geometry and train drawing         |
+| `drawWithCache`           | Cache railway paths and drawing objects   |
+| `graphicsLayer`           | Isolate drawing and apply transformations |
+| `GraphicsLayer.record()`  | Optional recorded static drawing reuse    |
+| `TextMeasurer`            | Cache station label layouts               |
+| `pointerInput`            | Handle custom map gestures                |
+| `detectTransformGestures` | Zoom and pan                              |
+| `semantics`               | Accessibility support                     |
+
+`TextMeasurer`, for example, provides an internal layout cache. We should use that or retain premeasured labels rather than laying out all station names repeatedly.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.android.com\&sz=32)
+
+developer.android.com
+
+
+
+One important detail: a graphics layer does not automatically guarantee a performance improvement. Large offscreen buffers can increase GPU memory and bandwidth usage. We should measure recorded vector-layer rendering against ordinary cached Canvas drawing.
+
+## **5. Adaptive animation instead of continuous 60/120 FPS**
+
+The previous plan suggests computing train positions every second and then smoothly animating them.
+
+We can make that even smarter.
+
+**The map should render according to visible movement, not merely elapsed time.**
+
+### **Adaptive rendering strategy**
+
+Illustrative initial policy — tune using actual Redmi benchmarks.
+
+**Zoom level**
+
+1×
+
+User is actively panning or zooming
+
+Map screen is visible
+
+Suspended
+
+0 target frames/min
+
+| Situation                      | Suggested initial policy                 |
+| ------------------------------ | ---------------------------------------- |
+| Entire network visible         | On-demand, approximately 1–5 updates/sec |
+| Medium zoom                    | Up to 10–15 FPS                          |
+| Close-up moving train          | Up to 30 FPS                             |
+| Active pan or zoom             | Display-synchronized rendering           |
+| Visible trains are stationary  | Draw only when something changes         |
+| Map hidden or app backgrounded | Zero map updates                         |
+
+An even better policy is to calculate how many screen pixels the fastest visible metro travels per second.
+
+If it moves only two pixels per second, there is little reason to generate 60 frames every second.
+
+Android also documents that unnecessarily high refresh-rate residency can consume extra power. Adaptive refresh-rate controls can help on supported devices, but support on your Redmi must be verified rather than assumed.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.android.com\&sz=32)
+
+developer.android.com
+
+
+
+## **6. Make the schedule engine more efficient**
+
+The dataset contains 23,298 stop-time rows, but we should not need to traverse all of them continuously.
+
+### **Build-time preprocessing**
+
+I would introduce a dedicated GTFS compiler.
+
+\#chatgpt-mermaid-\_r_5p6\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_5p6\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5p6\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5p6\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_5p6\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5p6\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_5p6\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_5p6\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_5p6\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_5p6\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_5p6\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_5p6\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5p6\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5p6\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_5p6\_ p{margin:0;}#chatgpt-mermaid-\_r_5p6\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5p6\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5p6\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5p6\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_5p6\_ .label text,#chatgpt-mermaid-\_r_5p6\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5p6\_ .node rect,#chatgpt-mermaid-\_r_5p6\_ .node circle,#chatgpt-mermaid-\_r_5p6\_ .node ellipse,#chatgpt-mermaid-\_r_5p6\_ .node polygon,#chatgpt-mermaid-\_r_5p6\_ .node path{fill:rgb(19, 33, 54);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_5p6\_ .rough-node .label text,#chatgpt-mermaid-\_r_5p6\_ .node .label text,#chatgpt-mermaid-\_r_5p6\_ .image-shape .label,#chatgpt-mermaid-\_r_5p6\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_5p6\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_5p6\_ .rough-node .label,#chatgpt-mermaid-\_r_5p6\_ .node .label,#chatgpt-mermaid-\_r_5p6\_ .image-shape .label,#chatgpt-mermaid-\_r_5p6\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_5p6\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_5p6\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5p6\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5p6\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_5p6\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_5p6\_ .edgeLabel{background-color:rgb(14, 14, 14);text-align:center;}#chatgpt-mermaid-\_r_5p6\_ .edgeLabel p{background-color:rgb(14, 14, 14);}#chatgpt-mermaid-\_r_5p6\_ .edgeLabel rect{opacity:0.5;background-color:rgb(14, 14, 14);fill:rgb(14, 14, 14);}#chatgpt-mermaid-\_r_5p6\_ .labelBkg{background-color:rgba(14, 14, 14, 0.5);}#chatgpt-mermaid-\_r_5p6\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_5p6\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5p6\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5p6\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_5p6\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5p6\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_5p6\_ .icon-shape,#chatgpt-mermaid-\_r_5p6\_ .image-shape{background-color:rgb(14, 14, 14);text-align:center;}#chatgpt-mermaid-\_r_5p6\_ .icon-shape p,#chatgpt-mermaid-\_r_5p6\_ .image-shape p{background-color:rgb(14, 14, 14);padding:2px;}#chatgpt-mermaid-\_r_5p6\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_5p6\_ .image-shape .label rect{opacity:0.5;background-color:rgb(14, 14, 14);fill:rgb(14, 14, 14);}#chatgpt-mermaid-\_r_5p6\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_5p6\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_5p6\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_5p6\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_5p6\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_5p6\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_5p6\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5p6\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_5p6\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5p6\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5p6\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5p6\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_5p6\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_5p6\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_5p6\_ .node rect,#chatgpt-mermaid-\_r_5p6\_ .node circle,#chatgpt-mermaid-\_r_5p6\_ .node ellipse,#chatgpt-mermaid-\_r_5p6\_ .node polygon,#chatgpt-mermaid-\_r_5p6\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_5p6\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_5p6\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_5p6\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_5p6\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5p6\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Raw GTFS filesFeed validationNormalize schedulesDeduplicate geometryBuild timetable indexesCompact runtime assetAndroid schedule engine
+
+The compiler should perform all the expensive, repetitive operations outside the Android runtime.
+
+| Operation                  | Where it happens |
+| -------------------------- | ---------------- |
+| CSV parsing                | Build time       |
+| Data validation            | Build time       |
+| String-to-time conversion  | Build time       |
+| Shape-to-station matching  | Build time       |
+| Geographic projection      | Build time       |
+| Route direction validation | Build time       |
+| Calendar selection         | Runtime          |
+| Active trip selection      | Runtime          |
+| Train position calculation | Runtime          |
+
+I recommend using the official open-source [MobilityData GTFS Validator](https://github.com/MobilityData/gtfs-validator?utm_source=chatgpt.com) alongside our own Pune-specific validation script. It provides a standalone CLI that can be integrated into our build and verification pipeline.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
+
+GitHub
+
+
+
+### **Smart active-trip indexing**
+
+Instead of searching through all 1,600 trip templates repeatedly:
+
+1. Group journeys by service calendar, line and direction.
+2. Sort journeys by their starting times.
+3. Maintain sorted journey start and end events.
+4. Use binary search to initialize the active set.
+5. Add or remove journeys when their scheduled boundary is reached.
+6. Calculate positions only for the relevant active journeys.
+
+| Operation            | Basic implementation   | Optimized implementation             |
+| -------------------- | ---------------------- | ------------------------------------ |
+| Find active trains   | Scan all trips         | Indexed lookup and event cursor      |
+| Find current station | Scan all stops         | Cursor or binary search              |
+| Find track position  | Scan complete shape    | Binary search on cumulative distance |
+| Apply line filters   | Filter after rendering | Filter before position calculation   |
+| Update clock         | Rebuild trip state     | Advance existing state               |
+
+At this dataset size, even a straightforward implementation should be relatively inexpensive. However, this optimized structure makes future expansion easier and eliminates unnecessary runtime work.
+
+## **7. Compact offline data representation**
+
+We do not necessarily need Room, SQLite or a database for the first version.
+
+The metro network is small, mostly immutable, and can be indexed entirely in memory.
+
+| Storage option      | Recommendation                                           |
+| ------------------- | -------------------------------------------------------- |
+| Raw GTFS CSV        | Development and validation only                          |
+| JSON                | Initial debugging prototype                              |
+| Room / SQLite       | Consider if advanced persistent queries become necessary |
+| Protocol Buffers    | Good alternative for versioned structured data           |
+| Packed binary asset | Recommended after measurement                            |
+
+### **How small could the schedule data be?**
+
+For illustration, consider storing each stop-time record using three 32-bit integers:
+
+- Station index
+- Arrival time
+- Departure time
+
+Illustrative raw array size
+
+# **273 KiB**
+
+23,298 records × 12 bytes
+
+This excludes shape geometry, station names, trip indexes, calendar records and file-format overhead.
+
+Even before compression, we are dealing with a reasonably small dataset.
+
+We should also check whether weekday, Saturday and Sunday trips share identical stop-time sequences with different offsets. If they do, we can eliminate duplication using reusable journey patterns.
+
+### **Kotlin data structures**
+
+Prefer primitive arrays for runtime geometry and schedule indexes:
+
+```
+IntArray   // Station indexes and scheduled seconds
+FloatArray // Projected track coordinates
+DoubleArray // Cumulative distances, where precision matters
+```
+
+Avoid unnecessarily creating thousands of boxed objects solely for drawing.
+
+However, we should not implement a complicated custom binary format until a simple representation has been benchmarked. Correctness and maintainability remain important.
+
+## **8. Improve the metro location prediction**
+
+We should build something slightly smarter than direct interpolation between latitude and longitude.
+
+### **Track-distance interpolation**
+
+For each route shape, precompute cumulative distance along the railway.
+
+Actual GTFS shape
+
+Straight-line approximation
+
+The calculation becomes:
+
+\\[ d(t)=d_A+f(t)(d_B-d_A) \\]
+
+Where:
+
+- \\(d_A\\) is the cumulative track distance of the previous station.
+- \\(d_B\\) is the cumulative track distance of the next station.
+- \\(f(t)\\) is the scheduled journey progress.
+
+The engine then finds the corresponding coordinate along the railway path.
+
+The GTFS specification provides shape-distance fields that can support this matching when populated correctly.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://gtfs.org\&sz=32)
+
+General Transit Feed Specification
+
+
+
+### **Should we simulate acceleration and braking?**
+
+Yes, but only as an optional, clearly labeled improvement.
+
+0%30%60%90%120%0102030405060708090100
+
+Constant speedIllustrative acceleration and braking
+
+A simple smooth-step function would provide visually believable acceleration and braking:
+
+\\[ f(p)=3p^2-2p^3 \\]
+
+But it will not necessarily improve real-world position accuracy. Without actual train speed and arrival observations, it is merely a different assumption about train motion.
+
+For the first release, I would use linear track-distance interpolation, preserve scheduled station dwell, and make the motion model replaceable.
+
+## **9. Important issue with Pink Line frequency data**
+
+Your plan correctly identifies that Pink Line has `exact_times=0` frequency records.
+
+This deserves special treatment.
+
+According to the GTFS specification, these records describe a service that operates at regular headways rather than guaranteed exact individual departure times.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://gtfs.org\&sz=32)
+
+General Transit Feed Specification
+
+
+
+| Purple and Aqua               | Pink frequency-based journeys |
+| ----------------------------- | ----------------------------- |
+| Explicit scheduled trip times | Approximate dispatch pattern  |
+| Timetable-derived positions   | Headway-model positions       |
+| Scheduled ETA                 | Approximate service ETA       |
+| Normal train marker           | Distinct approximate marker   |
+
+I would use different marker styles.
+
+**Timetable-estimated journey**
+
+Based on explicit scheduled stop times
+
+**Frequency-estimated journey**
+
+Approximate location based on modeled departures
+
+We should never invent confidence percentages like 95% accurate without collecting observations.
+
+Instead, show the prediction method and its limitations.
+
+# **10. Best UI and UX design for Nimbule**
+
+I would keep this as a premium-looking, map-first, native Android screen.
+
+No unnecessary navigation panels, large headings, gradients, heavy blur effects or dashboard components consuming the map area.
+
+## **Metro**
+
+Pune · Estimated positions
+
+AllPurpleAquaPink
+
+Aqua LineIllustrative journey details
+
+Direction
+
+Ramwadi
+
+Scheduled ETA
+
+# **2 min**
+
+Location estimated using timetable data, not live GPS.
+
+*Interactive design concept only — geometry, train locations and times are illustrative.*
+
+### **Visual improvements**
+
+- Edge-to-edge map.
+- Native Material 3 filter chips.
+- Theme support consistent with existing Nimbule.
+- Color-coded tracks and directional train arrows.
+- Clearly distinguishable interchange stations.
+- Compact expandable bottom sheet.
+- Fit-to-network and fit-to-selected-line controls.
+- Smooth pinch-to-zoom and panning.
+- No unnecessary animated effects.
+
+### **Smart zoom behavior**
+
+| Zoom level       | Display                                        |
+| ---------------- | ---------------------------------------------- |
+| Network overview | Routes, interchange stations and train markers |
+| Medium zoom      | All station nodes and selected labels          |
+| Close zoom       | All labels and detailed train directions       |
+| Selected train   | Highlighted journey and next station           |
+| Selected station | Incoming scheduled services                    |
+
+Station labels should use collision detection and priority rules. Since there are only 44 stops, a simple bounding-box collision strategy is sufficient initially; we do not need a complex spatial-indexing library.
+
+# **11. What if we need actual geographic streets?**
+
+If later we want the map to display roads, rivers, buildings and other geographic features, I recommend **MapLibre Native Android**.
+
+[GitHub - versatiles-org/versatiles-style: Toolkit for generating MapLibre styles.](https://images.openai.com/static-rsc-4/JACWExdctyAsUhBJ8gjLnkKOKSDPH2WOhOuyoCfV9eCodM5xwMT8UAyJKkbV7N3Y2K6yRHhBer8cNwMKLILOYAk4meE7DzIbFNU_vuZ8ODlVxB5GkTLwK7_YM9iR9hTGEhHsU8ZszJpcbheU_rRvSHmokGYg2dH89ZQsB6YtHNM?purpose=inline)
+
+**MapLibre Native**
+
+Full geographic context.
+
+[Transit style routing map with colored lines and stations](https://images.openai.com/static-rsc-4/VimAVPWwO2lj5k7HfzJkdDBQV6nEt2uyaNalGjamUZpo3knH8GCZb49eJ4ktUUbQU3tNm0LVWDrTZvS3P83ML8h__2BWMgOc9FxLHhOz4UYQHLmRzjJ6ywxWsqjRs4wTwp80miaJqxK007yBsaynywCpf5fcXrH8BClSxIcCqVYD2VpgAanTrjf_oLh5pzG3?purpose=inline)
+
+**Custom Canvas**
+
+Focused transit visualization.
+
+MapLibre supports GeoJSON sources, line and symbol layers, offline map packages and maximum renderer frame-rate controls.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://maplibre.org\&sz=32)
+
+maplibre.org+2
+
+
+
+If we integrate it later, we should:
+
+- Have one static source for railway geometry.
+- Have one static source for stations.
+- Have one small dynamic source for all active metros.
+- Reuse styles and images.
+- Avoid rebuilding GeoJSON for the entire network during train animation.
+- Use a minimal offline map style.
+- Validate the licensing and attribution of any bundled map tiles.
+
+**Do not add MapLibre merely to display three railway lines.** That problem is small enough for our own native renderer.
+
+# **12. Complete internal architecture**
+
+\#chatgpt-mermaid-\_r_5t4\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_5t4\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5t4\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5t4\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_5t4\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5t4\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_5t4\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_5t4\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_5t4\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_5t4\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_5t4\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_5t4\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5t4\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5t4\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_5t4\_ p{margin:0;}#chatgpt-mermaid-\_r_5t4\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5t4\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5t4\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5t4\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_5t4\_ .label text,#chatgpt-mermaid-\_r_5t4\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5t4\_ .node rect,#chatgpt-mermaid-\_r_5t4\_ .node circle,#chatgpt-mermaid-\_r_5t4\_ .node ellipse,#chatgpt-mermaid-\_r_5t4\_ .node polygon,#chatgpt-mermaid-\_r_5t4\_ .node path{fill:rgb(19, 33, 54);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_5t4\_ .rough-node .label text,#chatgpt-mermaid-\_r_5t4\_ .node .label text,#chatgpt-mermaid-\_r_5t4\_ .image-shape .label,#chatgpt-mermaid-\_r_5t4\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_5t4\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_5t4\_ .rough-node .label,#chatgpt-mermaid-\_r_5t4\_ .node .label,#chatgpt-mermaid-\_r_5t4\_ .image-shape .label,#chatgpt-mermaid-\_r_5t4\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_5t4\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_5t4\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5t4\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5t4\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_5t4\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_5t4\_ .edgeLabel{background-color:rgb(14, 14, 14);text-align:center;}#chatgpt-mermaid-\_r_5t4\_ .edgeLabel p{background-color:rgb(14, 14, 14);}#chatgpt-mermaid-\_r_5t4\_ .edgeLabel rect{opacity:0.5;background-color:rgb(14, 14, 14);fill:rgb(14, 14, 14);}#chatgpt-mermaid-\_r_5t4\_ .labelBkg{background-color:rgba(14, 14, 14, 0.5);}#chatgpt-mermaid-\_r_5t4\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_5t4\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5t4\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5t4\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_5t4\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5t4\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_5t4\_ .icon-shape,#chatgpt-mermaid-\_r_5t4\_ .image-shape{background-color:rgb(14, 14, 14);text-align:center;}#chatgpt-mermaid-\_r_5t4\_ .icon-shape p,#chatgpt-mermaid-\_r_5t4\_ .image-shape p{background-color:rgb(14, 14, 14);padding:2px;}#chatgpt-mermaid-\_r_5t4\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_5t4\_ .image-shape .label rect{opacity:0.5;background-color:rgb(14, 14, 14);fill:rgb(14, 14, 14);}#chatgpt-mermaid-\_r_5t4\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_5t4\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_5t4\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_5t4\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_5t4\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_5t4\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_5t4\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5t4\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_5t4\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5t4\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5t4\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5t4\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_5t4\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_5t4\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_5t4\_ .node rect,#chatgpt-mermaid-\_r_5t4\_ .node circle,#chatgpt-mermaid-\_r_5t4\_ .node ellipse,#chatgpt-mermaid-\_r_5t4\_ .node polygon,#chatgpt-mermaid-\_r_5t4\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_5t4\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_5t4\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_5t4\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_5t4\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5t4\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Validated GTFS assetMetro data repositoryService calendar resolverActive journey engineTrain position engineCached track geometryMap render stateCompose CanvasFilters and gesturesStation and train details
+
+### **Suggested project structure**
+
+```
+metro/
+├── data/
+│   ├── MetroDataRepository.kt
+│   ├── MetroAssetReader.kt
+│   └── MetroDataset.kt
+├── engine/
+│   ├── ServiceCalendarResolver.kt
+│   ├── ActiveJourneyIndex.kt
+│   ├── JourneyPositionEngine.kt
+│   └── StationArrivalResolver.kt
+├── geometry/
+│   ├── TrackGeometry.kt
+│   ├── ShapeInterpolator.kt
+│   └── MapProjection.kt
+├── rendering/
+│   ├── MetroMapCanvas.kt
+│   ├── StationRenderer.kt
+│   ├── TrainRenderer.kt
+│   ├── LabelLayoutEngine.kt
+│   └── MapFrameScheduler.kt
+└── ui/
+    ├── MetroMapScreen.kt
+    ├── MetroMapViewModel.kt
+    ├── LineFilterBar.kt
+    ├── StationDetails.kt
+    └── TrainDetails.kt
+```
+
+This is a proposed structure. During implementation, it should be adapted to Nimbule's actual package organization rather than introducing an unrelated architecture.
+
+# **13. Efficiency rules for your Redmi 13 5G**
+
+We should establish strict engineering rules similar to those we have used for Nimbule's widget efficiency work.
+
+| Resource            | Optimization                                                |
+| ------------------- | ----------------------------------------------------------- |
+| CPU                 | Event-driven scheduling and primitive numeric calculations  |
+| GPU                 | Hardware-accelerated Canvas and cached drawing instructions |
+| RAM                 | Compact immutable geometry and bounded caches               |
+| Battery             | Adaptive update frequency                                   |
+| Storage             | Small bundled data asset                                    |
+| Network             | No network use for schedule simulation                      |
+| Main thread         | No GTFS parsing or file I/O during rendering                |
+| Garbage collection  | Avoid repeated hot-path allocations                         |
+| Background activity | Stop animation and calculations when screen is hidden       |
+| Startup             | Lazy initialization when opening Metro Map                  |
+
+### **Lifecycle management**
+
+We should start the map engine only when the Metro Map destination is actually visible.
+
+Using `collectAsStateWithLifecycle` and lifecycle-aware coroutine cancellation is appropriate, but lifecycle-aware state collection alone is not sufficient: the upstream computation must also stop.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.android.com\&sz=32)
+
+developer.android.com
+
+
+
+This means:
+
+- No foreground service.
+- No WorkManager task.
+- No alarm.
+- No wake lock.
+- No background metro calculations.
+- No GPS permission.
+- No background refresh affecting existing widgets.
+
+When reopening the screen, calculate the correct current position directly from the clock. There is no need to replay missed animation frames.
+
+# **14. Performance benchmarking plan**
+
+We should verify the improvements on your physical Redmi, not just assume that the architecture is efficient.
+
+## **Initial engineering targets**
+
+Position calculation
+
+# **Under 1 ms**
+
+P95 for active journey snapshots
+
+Interactive frame budget
+
+# **16.7 ms**
+
+At 60 FPS
+
+Network requests
+
+# **0**
+
+Offline schedule mode
+
+Background map updates
+
+# **0**
+
+When screen is not visible
+
+These are proposed targets, not achieved benchmark results.
+
+## **Benchmarks to perform**
+
+| Benchmark                    | What to measure                     |
+| ---------------------------- | ----------------------------------- |
+| Open map screen              | Initial and full display time       |
+| Idle network view            | CPU usage, GPU activity, power      |
+| Single-line filter           | Response latency                    |
+| Continuous zoom and pan      | Frame timing and jank               |
+| Selected train tracking      | Rendering consistency               |
+| Maximum active journey count | Computation and allocation overhead |
+| All trains stationary        | Unnecessary redraw frequency        |
+| Map closed                   | Remaining CPU work and active jobs  |
+| Offline mode                 | Complete functionality              |
+| Existing Nimbule widgets     | Performance regression              |
+
+Android Macrobenchmark provides frame timing measurements, including CPU frame duration and frame deadline overruns. We should compare P50, P95 and P99 rather than depending only on average FPS.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.android.com\&sz=32)
+
+developer.android.com
+
+
+
+### **Tools to use**
+
+| Tool                                                                                                                                  | Purpose                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| [Android Macrobenchmark](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview?utm_source=chatgpt.com) | Repeatable end-to-end benchmarks          |
+| [Perfetto](https://perfetto.dev/?utm_source=chatgpt.com)                                                                              | CPU scheduling and frame analysis         |
+| Android GPU rendering profiler                                                                                                        | Visual inspection of rendering cost       |
+| GPU overdraw inspection                                                                                                               | Identify unnecessary drawing              |
+| ADB                                                                                                                                   | Lifecycle, memory and device measurements |
+| Baseline Profiles                                                                                                                     | Startup and execution optimization        |
+| Android Studio Memory Profiler                                                                                                        | Heap allocation analysis                  |
+
+Perfetto can expose battery counters and power-rail measurements where supported by the hardware. We should first verify which measurement sources your device actually exposes.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://perfetto.dev\&sz=32)
+
+Perfetto Tracing Docs
+
+
+
+I would also test repeated 15–30-minute sessions at identical display brightness and refresh-rate settings to compare different rendering policies.
+
+# **15. Revised development roadmap**
+
+M0
+
+**GTFS audit and compilation**
+
+Validate data, station geometry, calendars, frequency semantics, licensing and operational status.
+
+M1
+
+**Deterministic schedule engine**
+
+Pure Kotlin implementation, indexed trip selection, station dwell and midnight support.
+
+M2
+
+**Native map renderer**
+
+Cached geometry, geographic projection, themes, line filters, zoom and pan.
+
+M3
+
+**Dynamic metro tracking**
+
+Estimated train markers, direction arrows, station ETAs and journey details.
+
+M4
+
+**Adaptive rendering optimization**
+
+Visibility-aware updates, pixel-based movement thresholds, drawing isolation and cache optimization.
+
+M5
+
+**Physical device benchmarking**
+
+Verify correctness, CPU, GPU, RAM, battery, animation smoothness and existing widget regression.
+
+M6
+
+**Optional future enhancements**
+
+Offline basemap, measured timetable calibration and verified real-time data integration.
+
+# **16. Official documentation and libraries**
+
+These are the primary references I recommend for implementation.
+
+| Documentation                                                                                                                             | Application                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| [GTFS Schedule Specification](https://gtfs.org/documentation/schedule/reference/?utm_source=chatgpt.com)                                  | Correct timetable semantics           |
+| [MobilityData GTFS Validator](https://github.com/MobilityData/gtfs-validator?utm_source=chatgpt.com)                                      | Feed validation                       |
+| [Compose Performance Phases](https://developer.android.com/develop/ui/compose/performance/phases?utm_source=chatgpt.com)                  | Minimize recomposition                |
+| [Compose Graphics Modifiers](https://developer.android.com/develop/ui/compose/graphics/draw/modifiers?utm_source=chatgpt.com)             | Cached hardware-accelerated rendering |
+| [Compose Graphics](https://developer.android.com/develop/ui/compose/graphics/draw/overview?utm_source=chatgpt.com)                        | Native Canvas drawing                 |
+| [Compose Gestures](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures?utm_source=chatgpt.com) | Pan, zoom and touch interactions      |
+| [Lifecycle-aware Coroutines](https://developer.android.com/topic/libraries/architecture/coroutines?utm_source=chatgpt.com)                | Suspend invisible screen computations |
+| [Adaptive Refresh Rate](https://developer.android.com/develop/ui/views/animations/adaptive-refresh-rate?utm_source=chatgpt.com)           | Rendering and power efficiency        |
+| [GPU Overdraw Optimization](https://developer.android.com/topic/performance/rendering/overdraw?utm_source=chatgpt.com)                    | Reduce unnecessary GPU work           |
+| [MapLibre Native](https://maplibre.org/maplibre-native/?utm_source=chatgpt.com)                                                           | Optional future geographic map        |
+| [Perfetto Documentation](https://perfetto.dev/docs/?utm_source=chatgpt.com)                                                               | Detailed performance tracing          |
+
+# **Final recommendation**
+
+I would go ahead with the existing plan, with these architectural changes:
+
+- **Native Compose Canvas** instead of immediately introducing a mapping SDK.
+- **Build-time GTFS preprocessing** instead of repeated runtime parsing.
+- **Track-distance interpolation** instead of straight-line movement.
+- **Indexed active journey resolution** instead of scanning every trip.
+- **Independently cached rendering layers** instead of redrawing the complete map.
+- **Adaptive, visibility-aware animation** instead of a permanent frame loop.
+- **Actual device benchmarking** instead of assuming CPU and GPU optimizations are effective.
+
+I would not introduce machine learning, Vulkan, OpenGL ES, Rust, C++, WebView or a backend server at this stage. None is justified by the size and complexity of this problem.
+
+The remaining uncertainties are the actual quality of the local GTFS geometries, whether all listed services are operational, the feed's redistribution terms, and the measured rendering performance on your Redmi. I reviewed your supplied plan and official documentation, but have not yet inspected the current Nimbule source code or independently audited the raw GTFS files in this turn.
+
+**The ultimate goal should be a beautiful, completely offline, lightweight Pune Metro digital twin that behaves like a live transit map while consuming as little CPU, GPU, memory and battery as practical.**

@@ -1,0 +1,216 @@
+NIMBULE — PUNE METRO ESTIMATED MAP IMPLEMENTATION PLAN
+======================================================
+
+Status: Awaiting owner review of the task sequence before production changes.
+Branch: feature/pune-metro-estimated-map
+Base: main at 7440894 (verified before branch creation)
+Design: PUNE_METRO_MAP_IMPLEMENTATION_DESIGN.txt
+
+Goal
+Build one offline Compose map screen that draws validated Pune Metro track
+geometry and schedule-estimated active journeys for Purple, Aqua, and Pink,
+with line filters, station/train details, accessible gestures, and no background
+map activity. Preserve existing widgets, especially clock and music.
+
+Architecture
+Use a development-time Python standard-library GTFS compiler/validator, a
+small validated local data asset, a pure Kotlin/JVM service and position
+engine, and a Compose Canvas screen. Pick the actual asset encoding only after
+measuring generated size and load time. Draw static geometry separately from
+the foreground train overlay. No live API, MapLibre, new map SDK, service,
+polling, or location permission in the initial implementation.
+
+Tech stack
+Existing Kotlin, Jetpack Compose, Material 3, coroutines, Android lifecycle,
+and Macrobenchmark. Python 3 standard library for offline preprocessing.
+MobilityData GTFS Validator is a development-only external check if available;
+it is not bundled in the APK. Add no runtime dependency unless evidence
+requires one.
+
+Global constraints
+- Keep main and existing widget behavior unchanged; work on this branch.
+- Only render/update the map while its screen is visible; hidden map work = 0.
+- Static GTFS positions must be labeled estimates, never GPS/live observations.
+- Interpret Asia/Kolkata service calendars and GTFS times beyond 24:00 correctly.
+- Pink `exact_times=0` frequency service is approximate, not exact train runs.
+- No new location permission, network request, alarm, worker, wake lock, or
+  foreground service for the Metro map.
+- No fixed 60/120 FPS loop or per-train animation coroutine.
+- Keep clock/music visual and behavioral implementation unchanged.
+- Test all code changes; record commands and outcomes; commit small milestones.
+
+Review focus
+1. Calendar exceptions, service date, midnight and >24:00 handling.
+2. Correct route direction, station order, stop times and shape alignment.
+3. Frequency-window semantics and confidence for Pink line.
+4. Position during station dwell, missing times/shapes, and terminal service.
+5. Accessibility/touch targeting when map objects are Canvas-drawn.
+
+Files planned
+- Create `scripts/metro/compile_metro_gtfs.py`: deterministic preprocessing,
+  structural/domain checks, digest and machine-readable summary.
+- Create `scripts/metro/test_compile_metro_gtfs.py`: Python unittest fixtures,
+  malformed references/times/calendar/frequency and deterministic output.
+- Create `app/src/test/java/app/nimbule/metro/MetroScheduleEngineTest.kt`:
+  service, active-run, ETA, shape and boundary tests.
+- Create `app/src/main/java/app/nimbule/metro/data/MetroDataset.kt` and
+  `MetroAssetReader.kt`: immutable runtime records and safe versioned asset
+  loading, if Stage 1 selects an asset format.
+- Create `app/src/main/java/app/nimbule/metro/engine/ServiceCalendarResolver.kt`,
+  `ActiveJourneyResolver.kt`, `JourneyPositionEngine.kt`, and
+  `ShapeInterpolator.kt`: pure schedule and geometry logic.
+- Create `app/src/main/java/app/nimbule/metro/ui/MetroMapActivity.kt`,
+  `MetroMapScreen.kt`, `MetroMapCanvas.kt`, and focused UI state/filter types.
+- Modify `app/src/main/AndroidManifest.xml` for a non-exported Metro map
+  activity; modify `NimbuleAppShell.kt` only to add an entry to this screen.
+- Add generated runtime asset under `app/src/main/assets/metro/` only after
+  Stage 1 decides its representation. Do not check in raw source archives.
+- Extend `macrobenchmark` only after UI works, for map open/filter/gesture
+  scenarios; existing startup benchmark is not evidence about this screen.
+- Update `research/transit-sources/INVENTORY.md` and
+  `TRANSIT_FINDINGS_LOG.txt` with verified audit findings and source digest.
+
+Task 1 — Establish the feed audit and data format
+------------------------------------------------
+
+- [ ] Inspect the exact local Metro GTFS archive and compare extracted member
+  hashes with the inventory; record source digest and feed metadata.
+- [ ] Run MobilityData GTFS Validator as a development tool if it is available
+  for this environment; record version, command and complete result. If tool
+  acquisition or Java runtime blocks it, record that and still run our focused
+  structural checks. Do not treat a validator pass as operational verification.
+- [ ] Add Python unittest fixtures and implement deterministic checks for IDs,
+  calendars/exceptions, route/trip/stop-time references, monotonic sequence,
+  time parsing (>24h), frequencies, shapes, and stop-to-shape matching.
+- [ ] Run the audit on all 3 lines and report direction/day-type counts,
+  service spans, unmatched geometry, frequency confidence, and data warnings.
+- [ ] Measure candidate runtime data formats (compressed CSV/JSON and a simple
+  versioned binary) for APK size, load time, parse time, and resident model
+  bytes. Select the simplest format that meets measured needs.
+- [ ] Save the audit and format decision in `research/transit-sources/` and
+  update the findings log. No Android dependency or UI changes in this task.
+- [ ] Run Python tests; verify repeat runs produce identical output/digests.
+- [ ] Commit as `docs/transit: audit metro GTFS for schedule map`.
+
+Task 2 — Build the pure Kotlin Metro data and schedule engine
+------------------------------------------------------------
+
+- [ ] Add fixed-time Kotlin tests first for service calendars, no-service days,
+  exceptions, midnight, times after 24:00, and correct Asia/Kolkata behavior.
+- [ ] Implement immutable data records and `ServiceCalendarResolver` using
+  injected `LocalDate`/`LocalTime` inputs; avoid Android clock access in core.
+- [ ] Add tests for active journey selection by line/direction and trip start/
+  end; include Pink headway estimates as approximate instances.
+- [ ] Implement `ActiveJourneyResolver` over pre-indexed route/service data. Do
+  not optimize beyond the measured data size; avoid full GTFS scans per frame.
+- [ ] Add tests for dwell hold, travel progress, ETA, terminal state, invalid
+  times, missing stop-time values, and no active runs.
+- [ ] Implement `ShapeInterpolator` using matched stop-to-shape cumulative
+  distance and direction-aware geometry; fail closed or lower confidence when
+  a shape cannot be matched.
+- [ ] Add codec tests for bad magic/version/count/offset/truncation if a binary
+  format was selected. Keep runtime asset parsing off the main thread.
+- [ ] Run focused Kotlin unit tests and full existing unit suite; confirm clock,
+  music, Bus and photo source files were not modified.
+- [ ] Commit as `feat(transit): resolve schedule-based metro positions`.
+
+Task 3 — Implement static map, filters, and accessible interactions
+-------------------------------------------------------------------
+
+- [ ] Add `MetroMapActivity` as non-exported and open it from a clear Metro Map
+  entry in the Home screen; do not replace the existing Bus timetable action.
+- [ ] Add screen loading/error/offline states and load the validated asset
+  lazily on IO when the screen opens.
+- [ ] Implement Canvas layers for base, rail paths, station symbols/labels,
+  train overlay, and selection/detail; cache immutable paths and text layouts
+  only as long as their size/theme/data inputs remain valid.
+- [ ] Add All/Purple/Aqua/Pink filters and selected-direction control only if
+  direction metadata passed audit; selection must be indicated by text/state,
+  not color alone.
+- [ ] Implement pan/zoom/reset with one camera transform shared by rendering
+  and hit testing. Ensure tap/drag discrimination and appropriate touch radius.
+- [ ] Provide accessible station and train labels/actions for Canvas-drawn
+  objects; test TalkBack semantics and detail-panel alternatives.
+- [ ] Add fixed-fixture UI tests/screenshots at representative phone size and
+  font scale; verify theme contrast and non-clipped labels.
+- [ ] Run focused tests, all unit tests, lint and debug assembly.
+- [ ] Install only the benchmark/debug candidate if a device test is needed;
+  preserve daily package and all widget placements.
+- [ ] Commit as `feat(transit): add offline metro map screen`.
+
+Task 4 — Add schedule-estimated train markers and foreground-only motion
+------------------------------------------------------------------------
+
+- [ ] Bind the pure resolver to a screen-scoped clock/state source and compute
+  an initial journey snapshot on entry and when relevant time/filter changes.
+- [ ] Draw marker direction, service line, next station, scheduled ETA and the
+  explicit “Estimated from schedule” label.
+- [ ] Add one shared foreground animation/update driver, not one per train.
+  Start with adaptive modest redraw (hypotheses: roughly 1–5 updates/s at
+  network overview, up to 10–15 when motion/zoom justifies it); tune after
+  Redmi testing. Use normal frame-synchronized updates for active gestures.
+- [ ] Skip redraw when no visible marker changes enough in pixels to matter;
+  hold markers stationary during timetable dwell.
+- [ ] Cancel ticker and calculation work at lifecycle stop; on resume, resolve
+  current time directly rather than replaying missed frames.
+- [ ] Test schedule boundaries, both directions, no active service, Pink
+  approximate frequency labeling, filter changes, pause/resume, and stale-state
+  clearing with deterministic time.
+- [ ] Run full tests/build/lint; verify no new alarm, worker, network, location,
+  foreground-service, or wake-lock path was added.
+- [ ] Commit as `feat(transit): show schedule-estimated metro journeys`.
+
+Task 5 — Device verification and measured optimization
+------------------------------------------------------
+
+- [ ] Verify current build/device identity before installation; do not touch
+  the daily package. Preserve the daily five and benchmark eleven widgets.
+- [ ] On the Redmi, test all line filters, station/train taps, fit, pan/zoom,
+  empty service periods, app background/return, rotation and process recreation.
+- [ ] Verify map updates stop when leaving the screen and work offline.
+- [ ] Extend Macrobenchmark for map first display/filter/gesture only if stable
+  and meaningful; record APK hash, build variant, device/power/thermal context.
+- [ ] Use supported Perfetto/FrameTiming data; if device sources fail, report
+  failure and use supported CPU/allocation/PSS measures without claiming GPU
+  utilization or energy.
+- [ ] Measure first map load, journey snapshot latency, frames/jank during pan
+  and moving markers, CPU time, allocations/GC, app PSS, and idle update count.
+- [ ] Adjust data format or redraw policy only when measurements identify a
+  bottleneck. Do not introduce MapLibre/NDK or extra cache based on theory.
+- [ ] Run tests/build/lint again and inspect `git diff --check`.
+- [ ] Commit measured fixes and validation report separately.
+
+Task 6 — Documentation and branch completion
+--------------------------------------------
+
+- [ ] Record feature scope, feed provenance/version, date range, line coverage,
+  position-estimate limitations, Pink frequency semantics and performance
+  results in the Metro plan/log.
+- [ ] Audit final diff to ensure only Metro feature, its app entry, tests,
+  scripts, assets, and docs changed. Explicitly inspect protected clock/music
+  files and existing widget providers.
+- [ ] Run strict dependency verification, focused tests, full unit tests,
+  relevant lint tasks, debug/release/M0Bench builds as practical.
+- [ ] Commit independently reviewable changes and push
+  `feature/pune-metro-estimated-map`; keep `main` unchanged until acceptance.
+- [ ] Report what is implemented, verified on device, measured, and still
+  limited by the static schedule source separately.
+
+Commands and expected checks
+----------------------------
+
+Python audit tests (after Task 1 creates them):
+  python -m unittest scripts.metro.test_compile_metro_gtfs -v
+Expected: all fixture tests pass; compiler output is deterministic.
+
+Kotlin engine tests (after Task 2):
+  .\gradlew.bat --dependency-verification=strict :app:testDebugUnitTest
+Expected: all existing and new tests pass.
+
+Final applicable Android checks (after UI exists):
+  .\gradlew.bat --dependency-verification=strict :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleM0Bench :macrobenchmark:assembleM0Bench
+Expected: zero task failures; review any new lint warnings.
+
+All command outcomes, external validator version/results, device build hash,
+trace limitations, and screenshots/test evidence must be recorded rather than
+assumed. Testing is explicitly requested by the owner.

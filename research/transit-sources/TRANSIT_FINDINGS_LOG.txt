@@ -1,0 +1,252 @@
+NIMBULE TRANSIT DATA RESEARCH LOG
+=================================
+
+Purpose
+-------
+Append dated discoveries about Pune PMPML and Metro schedules, route coverage,
+live data, source quality, usage rights, and possible Nimbule use. Keep raw
+archives and extracted GTFS in the ignored research folders. Do not add personal
+data, unneeded live GPS coordinates, or vehicle identifiers to this log.
+
+2026-12-06 — Chartr route schedule and live-tracker spot check
+--------------------------------------------------------------
+
+Question: Does Chartr/Apli PMPML provide better 165/other route times or usable
+live vehicle data than the GTFS and Nimbule's stored timetable?
+
+Requests and observations (one-time, read-only; no polling):
+
+1. Chartr routes endpoint returned 1,132 route records. The route map identifies
+   165DOWN (ID 247) as Vadgaon Sheri -> Ma Na Pa Dengle Pul Nadikathi and
+   165UP (ID 248) as the reverse. Direction names matter; some timetable sites
+   label orientation differently.
+2. The live site's route-detail response for 165DOWN returned 22 stops and 30
+   trip start times, 06:10 through 15:10. The current local PMPML GTFS has the
+   same 30 origin starts for route 247 (06:10–15:10).
+3. The separate Chartr schedule endpoint for 165DOWN returned 27 starts,
+   06:10–14:50. It omitted three times present in the 30-time route-detail/feed
+   list (10:40, 12:40, 15:10). This is an internal/source-snapshot difference;
+   it is not evidence that the shorter list is a complete current day schedule.
+4. Chartr route details for the sampled routes returned these origin schedules:
+   - 133ADOWN: 22 trips, 06:20–15:15; 133AUP: 22, 05:15–13:55.
+   - 149DOWN: 34, 05:30–12:05; 149UP: 52, 04:30–14:50.
+   - 200DOWN: 10, 05:50–10:10; 200UP: 19, 05:25–12:40.
+   These counts match the checked-in standard GTFS route counts. This is not
+   independent corroboration: the GTFS generator obtains data from Chartr.
+5. A single public live-fleet snapshot had about 1,630 records, with roughly
+   1,300 assigned routes and about 320 unassigned. Most timestamps were recent.
+   Route-165 assignments were observed in both directions, but their split
+   changed between nearby snapshots. Treat this as a transient operational
+   snapshot, not an archived schedule or guaranteed ETA. No raw coordinates or
+   vehicle IDs were retained.
+6. The site's advertised CSV flow uses the live vehicle list plus a GPS/vendor
+   CSV. One read of that CSV endpoint returned 8,030 rows (~651 KB) with
+   latitude/longitude, vehicle/device ID, timestamp, AC, depot, agency and
+   vendor fields; it contained timestamps reaching back to 2006. It is not a
+   route timetable and should not be assumed to be clean historical AVL data.
+7. The live page's anomaly endpoint returned HTTP 502 once; it was not retried.
+
+Comparison for route 165 from Vadgaon Sheri to Ma.Na.Pa:
+
+Source                         Count / span          Evidence quality
+-----------------------------  --------------------  -----------------------------
+Chartr route details           30; 06:10–15:10       Direct response; API rights unknown
+Chartr schedule endpoint       27; 06:10–14:50       Direct response; differs internally
+Local standard GTFS route 247  30; 06:10–15:10       Same Chartr-derived snapshot
+Nimbule stored schedule        65; 06:10–23:25       Existing list; exact freshness unverified
+Moovit route PDF (Nov 30 file) span 06:10–23:25     Fresh service span, no full list in PDF
+Rehosted timetable PDF         through 23:25         Full list, authenticity/currentness uncertain
+
+The third-party Moovit PDF reports operation hours of 06:10–23:25 toward
+Ma.Na.Pa and 05:15–22:10 toward Vadgaon Sheri. This supports that a 3:10 PM
+GTFS cutoff is not necessarily the last daily bus, but it does not validate
+every departure in Nimbule's 65-item list. The separate PDF hosted on
+msrtc.org.in has an HTTP Last-Modified of 2026-03-24, but internal metadata says
+title is a hash-like .xlsx name, author Work3, producer ilovepdf, and modified
+2024-02-23. Its provenance is insufficient to treat it as an authoritative
+current PMPML timetable.
+
+Live-tracker applicability:
+
+- Chartr's public product page describes Pune AVLS/live GPS integrated with
+  stops and schedules; Apli PMPML is listed on Google Play as PMPML's official
+  app. Sources: https://chartr.in/products/ and
+  https://play.google.com/store/apps/details?id=in.chartr.pmpml
+- The browser site exposes a live vehicle list, route filters, a bus-number
+  filter and a Download CSV control. One sample proves the public page is
+  operational and has current records, but one sample is not an uptime or ETA
+  validation.
+- A live bus location could enrich a schedule display, but route-position data
+  alone does not provide an accurate stop ETA. That requires route matching,
+  traffic/stop-arrival logic, repeated samples, freshness handling and a
+  documented data license. Repeated polling would add battery/network activity.
+
+Usage and rights:
+
+Chartr Terms of Service:
+https://chartr.in/terms-of-service.txt
+
+The published terms prohibit spidering/crawling/scraping and copying or
+exploiting the service without express written permission. A public URL or
+working endpoint is not proof of a free public developer API or redistribution
+rights. Stop bulk route queries, historical collection, repeated polling, or
+Nimbule integration unless Chartr grants permission or publishes applicable
+open-data terms. The small checks above were a one-time research probe; no
+vehicle-level response was saved.
+
+Decision / next useful work:
+
+- Keep existing Nimbule schedules unchanged for now; do not replace the 65-trip
+  list with the 27/30-trip Chartr-derived snapshot.
+- For route 165, the best current public evidence says the 3:10 PM cutoff is
+  incomplete as a full-day span, but the exact late-day departures still need
+  current authoritative verification. The Moovit first/last span is a useful
+  cross-check, not a primary schedule file.
+- Ask Chartr/PMPML for explicit API/data reuse permission and a schedule version
+  date, or use a PMPML-published timetable provided by the owner. No message was
+  sent.
+- Continue investigating independently licensed/open static GTFS or owner-
+  supplied timetable files. For any future check, append date, URL, route and
+  direction, exact counts/spans, freshness, license, and comparison outcome.
+
+2026-12-06 — Route-only map viewing
+-----------------------------------
+
+The live tracker frontend has separate Route and Bus Number filters and gets
+route options from `/api/routes`; it renders the vehicle list from `/api/buses`.
+Its route choices distinguish `165DOWN` (Vadgaon Sheri -> Ma.Na.Pa) from
+`165UP` (Ma.Na.Pa -> Vadgaon Sheri). The existing API sample confirms that the
+vehicle response includes coordinates and route assignment, so a route-only
+view is technically possible through the tracker UI. The normal way to inspect
+it is to open the live page and select `165DOWN` or `165UP` in Route, rather
+than inspect the crowded all-bus map.
+
+No separate 165-only map image was produced in this check. The attempt to open a
+browser-control session failed because the local CUA native pipe was unavailable;
+no new bus snapshot was requested. Do not present a filtered map as verified
+until the tracker UI has actually been opened and the filter applied.
+
+Files:
+
+- research/transit-sources/INVENTORY.md — archive and dataset catalog.
+- research/transit-sources/archives/pmpml-bus-timetable-compress.pdf — local
+  evidence copy of the rehosted PDF; hash and metadata are noted in INVENTORY.
+
+2026-12-06 — Inventory-first direction and documented route endpoint
+---------------------------------------------------------------------
+
+Owner says signed documents authorize Pune PMPML data use for the private
+Nimbule app. Record this as owner-provided authorization context. The signed
+documents are not in this repository, so exact permitted endpoints, retention,
+polling cadence, and redistribution terms have not been transcribed here.
+
+Before additional live/API experiments, owner asked to first list exactly what
+bus and Metro data is already available and plan the next checks together. No
+new API request was made in response to that direction.
+
+The archived OpenAPI file also documents a route-scoped live operation:
+`POST /buses-on-route` with JSON body `{"route_long_name":"256DOWN"}`. This may
+avoid downloading/filtering the whole fleet for a route-specific view. It is
+only documented in the local spec and remains untested. Nearby-bus, all-route,
+all-stop, route-detail and route-bus endpoints are also described. Candidate
+next steps should be chosen with the owner before calling them.
+
+2026-12-06 — Current Metro inventory verified from source files
+---------------------------------------------------------------
+
+Currently active in Nimbule:
+
+- Aqua Line / Line 2 only.
+- Base terminus pattern has 131 departures from 06:00 to 23:00:
+  every 10 minutes 06:00–08:00, every 6 minutes 08:00–11:00, every 10 minutes
+  11:00–16:00, every 6 minutes 16:00–20:00, then every 10 minutes through
+  23:00.
+- The current Ma.Na.Pa/District Court board uses the terminus pattern shifted
+  by 17 minutes and labels destination Ramwadi.
+- The other active board entry uses the unshifted terminus list and labels
+  destination Vanaz.
+- Sambhaji Udyan's 13-minute offset is declared in `MetroAqua.kt` but is not
+  referenced by the active `BusPlaces` route lists.
+
+Reference-only local timetable files:
+
+- `metro-2-ramwadi-vanaz.txt`: 06:00–23:00, headway-derived.
+- `metro-2-district-court-ramwadi.txt`: 06:17–23:17, +17 minutes.
+- `metro-2-sambhaji-udyan-ramwadi.txt`: 06:13–23:13, +13 minutes.
+
+Downloaded but not active in Nimbule:
+
+- Pune Metro GTFS contains Purple Line 1, Aqua Line 2, and Pink Line 3;
+  1,600 trips, 44 stops, 23,298 stop-time rows. Its service calendar spans
+  2026-12-04 through 2027-12-04 and distinguishes weekdays, Saturdays and
+  Sundays.
+- The Pink service includes 22 frequency rows with `exact_times=0`, meaning
+  headways rather than promised individual departure instants.
+- `metro.zip` and the Pune Metro copy inside `India_GTFS-main.zip` are
+  byte-identical; this is one dataset in two packages, not two sources.
+- The supplied Aqua GTFS pattern previously matched the current Nimbule Aqua
+  pattern in the checked direction/stops/service-day comparisons. This did not
+  validate Purple/Pink operation or live disruptions.
+
+No live Metro train position, ETA, disruption feed, or operational deviation
+data has been collected. No API call or timetable edit was made for this
+inventory entry.
+
+2026-12-06 — Pune Metro GTFS per-line breakdown
+-----------------------------------------------
+
+Re-read the extracted local `metro.zip` tables. It has three route records and
+the following static trip templates/service spans:
+
+- Line 1 Purple: 786 trips; stop-time span 06:00–23:35.
+- Line 2 Aqua: 786 trips; stop-time span 06:00–23:33.
+- Line 3 Pink (Hinjawadi–Shivajinagar): 28 trip templates; stop-time span
+  06:00–24:31 (the final value crosses midnight).
+- Pink also has 22 frequency records, `exact_times=0`, with headways of
+  360 or 720 seconds; these specify service frequency windows, not exact
+  promised departures.
+
+The total is 1,600 trips, 44 stops and 23,298 stop-time rows. This is one
+static GTFS feed covering all three lines, valid 2026-12-04 through 2027-12-04
+with separate weekday/Saturday/Sunday calendar services. `metro.zip` and the
+Pune Metro copy in `India_GTFS-main.zip` have identical hashes, so these are
+not two independent timetable sources.
+
+The feed has full stop-time tables and route/stop/shape metadata, but a complete
+GTFS file is not proof of official/current operational accuracy. No current
+Purple/Pink device verification or live Metro API data is present. Nimbule still
+uses Aqua only. The previously recorded Aqua comparison was limited to the
+checked stops and service-day patterns; it is not validation of every feed row.
+
+
+2026-12-06 — Schedule-based Pune Metro map planning
+---------------------------------------------------
+
+Created `PUNE_METRO_ESTIMATED_MAP_PLAN.txt` at the owner's request. It scopes a
+single offline map with Purple/Aqua/Pink filters, schedule-derived journey
+markers, station/train details and explicit estimate labeling. It defines a
+GTFS validation and position-resolution sequence, including service calendars,
+midnight times, shape matching, dwell, and Pink's approximate frequency data.
+
+No implementation, schedule, app/widget, API, or device state was changed. The
+plan explicitly excludes treating estimates as GPS/live positions and defers
+any live-data integration, second map mode, and new widget.
+
+2026-12-06 — Owner-supplied Metro map architecture plan
+-------------------------------------------------------
+
+Moved `C:\Users\Admin\Downloads\plan.txt` to
+`research/transit-sources/PUNE_METRO_MAP_OPTIMIZED_ARCHITECTURE_PLAN.txt`.
+The move was hash-verified (SHA-256
+D86394C263A500D5F98AF66BF0A95959723EFE3D13E40F53E561C625BFAAAC65); the
+Downloads source path is now absent.
+
+Created `PUNE_METRO_MAP_IMPLEMENTATION_DESIGN.txt` to combine the product
+scope with the supplied technical proposal and current repository inventory.
+It recommends Compose Canvas, local GTFS preprocessing, a pure Kotlin schedule
+engine, and no MapLibre/live API initially. It treats binary encoding and
+motion rates as measured choices, not fixed assumptions; hardware acceleration
+is not presented as a guarantee of GPU execution or energy savings.
+
+No app code, dependencies, schedules, widgets, or device state changed. The
+implementation design is awaiting owner review before production source edits.

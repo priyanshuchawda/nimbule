@@ -1,0 +1,343 @@
+NIMBULE — OFFLINE PUNE METRO ESTIMATED MAP
+=========================================
+
+Design status: Proposed for owner review before production implementation.
+Date: 2026-12-06
+Target: Existing Nimbule Android app; Redmi 13 5G is the primary device.
+Source data: Local Pune Metro GTFS already inventoried in this repository.
+
+Related documents
+- PUNE_METRO_ESTIMATED_MAP_PLAN.txt — product scope and schedule model.
+- PUNE_METRO_MAP_OPTIMIZED_ARCHITECTURE_PLAN.txt — owner's supplied detailed
+  technical proposal, moved unchanged from Downloads/plan.txt.
+- INVENTORY.md and TRANSIT_FINDINGS_LOG.txt — local source evidence.
+
+
+1. PRODUCT INTENT
+-----------------
+
+Add one simple native Metro map screen to Nimbule. It should show Pune's
+validated rail geometry, let the user filter All/Purple/Aqua/Pink, and draw
+markers for scheduled journey instances that the timetable predicts should be
+underway at the selected current time. Tapping a station or marker opens a
+small detail panel with schedule-derived information.
+
+This is a schedule simulation, not observed live tracking. The UI must say
+“Estimated from schedule” and must not imply GPS confirmation, actual delay,
+cancellation state, or physical trainset identity. No live API is needed for
+the initial feature. It must work offline.
+
+The existing Aqua departure widget and all other bus/Metro widgets remain
+unchanged. This feature is an app screen, not a new widget in the initial
+scope. Clock and music UI/source remain protected.
+
+
+2. GOALS AND NON-GOALS
+----------------------
+
+Goals:
+- Parse/validate the downloaded GTFS before runtime data is packaged.
+- Resolve active service by date, local time, service calendar, direction, and
+  trip/frequency semantics.
+- Estimate train progress along matched GTFS rail shapes, holding at stations
+  for scheduled dwell.
+- Show line filters, map pan/zoom, station selection, train selection, next
+  station, and schedule-based ETA.
+- Keep CPU, allocations, memory, battery, app size, and startup work modest on
+  the Redmi by doing work only while the map is visible.
+- Keep the engine deterministic and independently testable without Android UI.
+
+Non-goals for first release:
+- Actual GPS/live positions, live disruptions or delay corrections.
+- Server, network polling, location permission, background tracking, alarms,
+  WorkManager, foreground service, or wake locks for Metro.
+- Journey planning, multiple map modes, offline street tiles, historical
+  learning, machine learning, or a Metro home-screen widget.
+- NDK/C++, Vulkan/OpenGL, custom shader engine, or a third-party map SDK unless
+  later evidence shows the simple renderer cannot meet a concrete requirement.
+
+Failure conditions:
+- Calling schedule-derived markers live/GPS locations.
+- Rendering invalid or unsupported trips as if verified service.
+- Doing per-frame GTFS parsing, unbounded work, or work when the screen is
+  hidden.
+- Regressing existing widgets or changing protected clock/music appearance.
+
+
+3. APPROACHES CONSIDERED
+------------------------
+
+A. Native Compose Canvas + preprocessed local GTFS (recommended)
+  Reuses Nimbule's existing Compose/Material 3/Kotlin stack. It can draw the
+  chosen rail network without adding a mapping SDK, internet connection, or
+  map-tile dependency. CPU resolves schedules; Compose/Android's normal drawing
+  pipeline renders vectors. This is the smallest fit for a rail-only map.
+  Tradeoff: we own map projection, labels, hit testing, and accessibility.
+
+B. MapLibre Native with offline/local map data
+  Provides mature geographic camera, labels, and basemap options. Tradeoff:
+  larger native/runtime footprint, more map-style/data complexity, and likely
+  unnecessary street detail for the first rail-only view. Keep as a future
+  option only if the user requires roads/landmarks or Canvas proves inadequate.
+
+C. Native custom Android View or WebView map
+  A custom View can be considered if measured Compose overhead is material;
+  WebView/Leaflet would add a browser runtime and is a poor fit for this offline
+  native app. Neither is preferred initially.
+
+Recommended choice: A. This follows the user's supplied architecture proposal
+and the goal of one lightweight offline map. It is a design recommendation,
+not a claim that GPU or frame-rate gains have already been measured.
+
+
+4. CURRENT REPOSITORY FACTS
+---------------------------
+
+- The app already includes Jetpack Compose, Material 3, Glance, Kotlin,
+  coroutines, WorkManager, DataStore, and a Macrobenchmark module.
+- The app currently has a hand-built Aqua departure schedule, not a full GTFS
+  journey resolver or map.
+- No Compose metro Canvas, pan/zoom gestures, Metro StateFlow pipeline,
+  GTFS preprocessor, MobilityData validator integration, compact Metro asset,
+  Perfetto Metro benchmark, Baseline Profile generator, or MapLibre dependency
+  was found in the current workspace audit.
+- ProfileInstaller is present for benchmark support; that is not itself a
+  generated Baseline Profile.
+- The workspace is on `research/transit-data-inventory`; verify and create the
+  intended implementation branch from the accepted product baseline before
+  modifying app source.
+
+
+5. DATA PIPELINE
+----------------
+
+Development/build-time tools:
+- A small deterministic Python standard-library preprocessor reads the local
+  GTFS ZIP and emits normalized runtime data plus a human-readable audit.
+- Run the MobilityData GTFS Validator as a separate development-time check if
+  the tool can be installed/run in the environment. It is not an Android
+  dependency. Add focused project checks too, because generic GTFS validation
+  cannot decide whether this unofficial feed reflects current operations.
+- Record feed identity/version, dates, source, SHA-256 and preprocessing
+  version in the generated report/asset header. Owner reports authorization
+  documentation is handled separately; preserve source attribution metadata.
+
+Runtime format:
+- Preferred candidate: a compact, versioned, read-only asset with explicit
+  header, record counts, offsets, and documented encoding. Use packed primitive
+  coordinate/time/ID arrays where this measurably reduces memory/parse work.
+- Keep the format deliberately simple and deterministic; no custom database
+  or new serialization dependency. Validate bounds, version, counts, and
+  offsets before reading. Generate a round-trip/consistency test.
+- If the measured asset-size or load-time benefit is negligible, use a simpler
+  transparent generated text/JSON format instead of maintaining a needless
+  binary codec. Choose after measuring the actual preprocessed output.
+- Load lazily off the main thread when the Metro screen opens; retain one
+  immutable in-process data model while needed. Do not load it at application
+  startup or read GTFS text files on each screen redraw.
+
+Preprocessor checks by line/direction/service:
+- Route IDs, trip totals, ordered stop sequences, stop references, calendars,
+  calendar exceptions, first/last times, timepoint/frequency semantics,
+  duplicate/malformed times and midnight-crossing times.
+- Shape point counts, direction, shape-to-stop matching, station coordinates,
+  gaps, and shape-distance monotonicity. Report any trip/shape that cannot be
+  safely drawn; do not silently invent precision.
+- Pink frequency windows (`exact_times=0`) create approximate headway-based
+  instances, not exact promised dispatch times. Mark their confidence/source
+  distinctly in the UI and tests.
+- GTFS times above 24:00 belong to the originating service day and must be
+  resolved using service-day semantics in Asia/Kolkata.
+- The feed covers 2026-12-04 to 2027-12-04 per current inventory; fail clearly
+  or show unavailable outside its validated date range rather than implying
+  perpetual accuracy.
+
+
+6. SCHEDULE AND POSITION ENGINE
+-------------------------------
+
+Implement a pure Kotlin/JVM engine with immutable data and injected date/time.
+No Android framework calls in core calculations.
+
+1. Resolve active service IDs for a local service date from calendar and
+   calendar_dates. Handle after-midnight GTFS time without shifting a trip to
+   the wrong service day.
+2. Expand only relevant frequency journeys for the selected line/time window.
+   Do not enumerate every possible journey every animation frame.
+3. Build an indexed active-journey snapshot for a time instant. Exclude trips
+   not yet started or already ended. “Multiple trains” is the number derived
+   from the schedule; never hardcode a visually pleasing count.
+4. Locate the adjacent stop-time interval. During dwell, hold the marker at the
+   station. Between stops, compute bounded progress from scheduled departure
+   and arrival.
+5. Map that progress onto cumulative distance along the trip's matched shape,
+   then interpolate between neighboring shape points. Do not draw a straight
+   station-to-station chord when a valid track shape is available.
+6. Derive next station, destination, and scheduled ETA from the same resolved
+   trip snapshot. Missing/ambiguous shape or time data lowers confidence or
+   suppresses the position; never fabricate an exact train location.
+
+Test fixed timestamps, service-date boundaries, weekday/Saturday/Sunday,
+calendar exceptions, midnight, dwell, terminal handling, frequency windows,
+both directions, empty service periods, duplicate/invalid times, and shape
+matching. Compare selected schedules with the existing Aqua Kotlin schedule;
+prior Aqua comparisons were limited and must not be overstated.
+
+
+7. MAP UI AND DRAWING
+---------------------
+
+Screen composition:
+- Simple native screen with title/status, All/Purple/Aqua/Pink filters, one
+  map filling most of the display, and a compact bottom detail sheet.
+- One visual map style initially: dark, high-contrast rail network with
+  distinct line colors and selected-line emphasis. Add a light palette only
+  after dark-mode readability and contrast are verified.
+- Actual GTFS track geometry and station coordinates, without a street-tile
+  basemap initially. Sparse context/grid may be drawn locally if useful, but
+  must not suggest geographical detail that is not in the source.
+- Zoom/pan, fit-network reset, station tap and train marker tap. Filter and
+  selection changes update the relevant visual state only.
+- Marker panel says “Estimated from schedule”; includes line/direction,
+  current segment or station, next station, and scheduled ETA.
+- Empty/off-service state removes stale markers and explains there is no active
+  scheduled journey at that time.
+
+Rendering layers, separated by state/invalidation:
+1. Background/map projection context — changes only with theme or viewport.
+2. Rail geometry — immutable paths, line filter and viewport dependent.
+3. Station symbols and labels — line/zoom/viewport dependent.
+4. Train positions — small dynamic overlay from a current schedule snapshot.
+5. Selection/detail — selected station/train only.
+
+Use Compose Canvas and cached paths/text measurement where profiling supports
+it. Keep high-frequency time/position reads in drawing or a narrowly scoped
+overlay so changing train positions do not recompose the whole screen. Use
+ordinary Compose pointer input for pinch/pan and a shared camera transform.
+Canvas-drawn controls need accessible semantics and robust hit testing; the
+detail sheet provides equivalent named actions/content to TalkBack.
+
+“Hardware-accelerated Canvas” means using Android's standard hardware-acceler-
+ated Compose/HWUI rendering path where supported. It does not guarantee that
+every path/text operation runs on GPU or that GPU utilization is the goal.
+Measure CPU, frames and allocations on the Redmi; retain a custom View only if
+evidence shows a real bottleneck.
+
+
+8. ADAPTIVE MOTION AND POWER
+----------------------------
+
+- No global 60/120 FPS loop, no per-train animation coroutine, no timer when
+  the screen is hidden, and no background map work.
+- Compute active journey state once at screen entry and after relevant clock,
+  service-day, filter, or data changes. Interpolate visible markers from that
+  snapshot only while the map is foreground-visible.
+- During pan/zoom, follow normal display-synchronized gesture rendering. During
+  movement at rest, use one shared frame/update driver and target only enough
+  updates for visible pixel movement; pause drawing when all visible trains
+  are stationary or movement is below a visually useful threshold.
+- Treat example rates such as 10–15 FPS for overview movement or up to 30 FPS
+  when zoomed as starting hypotheses, not fixed requirements. Tune with device
+  traces and visual review. A 60 FPS animation is not automatically better or
+  more efficient.
+- On `ON_STOP`/screen invisibility, cancel the update driver and release
+  transient snapshots as appropriate. On return, recalculate from current
+  local time rather than replaying elapsed frames.
+- Do not change Android refresh rate or thermal/power policy. Respect thermal
+  throttling naturally; if measurements justify adaptation, reduce optional
+  redraw cadence, not correctness or user controls.
+
+
+9. GESTURES, STATE, AND DATA LIFECYCLE
+--------------------------------------
+
+- Keep schedule resolution pure and synchronous over already-loaded arrays;
+  perform asset I/O and preprocessing off the main thread.
+- Use a screen-scoped state holder. StateFlow is an option if a ViewModel or
+  lifecycle-aware stream makes state sharing/cancellation clearer; it is not a
+  required dependency by itself. Avoid making a global singleton update loop.
+- Keep camera, filter, selection, load state, and current schedule snapshot as
+  separate state so unrelated changes do not invalidate all drawing layers.
+- Pointer gestures update only camera state. Hit-testing stations/trains uses
+  the same transform as drawing, handles tap vs drag, and has a reasonable
+  minimum touch radius at phone scale.
+- Preserve screen/selection on rotation when practical; if process recreation
+  occurs, restore line filter and viewport with safe defaults and recompute
+  current trains from the local clock.
+- No user location permission is required to simulate scheduled trains.
+
+
+10. TEST AND PERFORMANCE PLAN
+-----------------------------
+
+Correctness first:
+- Pure Kotlin tests for service resolution, active runs, ETA, position, shape
+  projection, direction, frequency confidence, calendars, midnight, dwell,
+  malformed data, and no-service state.
+- Python preprocessor tests use deterministic fixtures; output is reproducible
+  and validated against raw GTFS counts/digests.
+- Compose/device checks: filters, station/train taps, pan/zoom, accessibility,
+  light/dark contrast, rotation, offline behavior, and process recreation.
+- Compare map screenshot at fixed time against expected station/line/train
+  geometry using synthetic/fixed fixture data.
+- Ensure existing widget/clock/music tests and visuals remain unchanged.
+
+Performance (on Redmi, after functionality):
+- Extend the existing Macrobenchmark module with Metro open, filter, pan/zoom,
+  and visible-marker scenarios. Existing module is primarily startup-focused;
+  do not claim it already measures the map.
+- Use FrameTimingMetric/JankStats or supported UI timing. Attempt Perfetto with
+  supported device data sources; prior project trace configuration had vendor
+  limitations. If unavailable, document that and use supported app CPU-time/
+  allocation measurements. Do not silently ignore errors.
+- Measure startup impact, time-to-first-map, active journey calculation,
+  allocations/GC, PSS during/after map use, frame deadline misses while moving,
+  and idle screen CPU/update counts. Separate app and launcher/system memory.
+- Verify zero map computations after leaving the screen and no network calls.
+- Use Baseline Profiles only if repeatable measurements show map opening or
+  Kotlin engine execution benefits; ProfileInstaller alone is not a profile.
+- Do not claim GPU savings/usage unless device GPU counters are actually
+  exposed and captured. Do not claim battery improvement from frame counts.
+
+
+11. STAGED IMPLEMENTATION
+-------------------------
+
+Stage A — Data audit and format decision
+  Validate all three line schedules, calendars, directions and shapes. Run the
+  external validator if available. Measure output size/load cost and choose
+  transparent generated data vs a versioned binary asset. No production UI.
+
+Stage B — Pure schedule engine
+  Implement service-day resolver, active journey index, position/ETA and shape
+  interpolation with fixed-time tests. No moving UI until the engine is right.
+
+Stage C — Static map and filters
+  Render validated tracks/stations, fit bounds, pan/zoom, line filters and
+  accessible station selection. No schedule animation yet.
+
+Stage D — Estimated train overlay
+  Draw the active scheduled journey markers, direction, next stop and clearly
+  labeled estimate details. Add the foreground-only adaptive motion driver.
+
+Stage E — Device polish and acceptance
+  Review visual fit on Redmi; benchmark map open, filtering, gestures, movement,
+  idle and exit. Fix demonstrated defects and preserve widget behavior.
+
+Stage F — Optional data enrichment
+  Only later, if wanted, add a user-approved feed refresh/update mechanism or
+  a geographic basemap after a concrete need. Neither is part of this work.
+
+
+12. IMPLEMENTATION GATE
+-----------------------
+
+This is the proposed design, not a claim that implementation is complete.
+Before editing production Kotlin/resources/build dependencies, the owner should
+approve this design or correct it. Once approved, implementation begins with
+Stage A on a dedicated Metro-map branch; keep main and the accepted existing
+app baseline untouched.
+
+No app source, dependency, Metro timetable, widget, phone state, API, or signing
+identity was changed while writing this design. The only file operation so far
+was moving the owner's supplied `Downloads/plan.txt` into this research folder.
