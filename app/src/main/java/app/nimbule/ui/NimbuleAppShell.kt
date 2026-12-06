@@ -210,6 +210,9 @@ private fun HomeScreen(
                     }
                     QuickAccessCard("Settings", "Access and privacy", "⚙", Modifier.weight(1f), openSettings)
                 }
+                QuickAccessCard("Metro map", "Estimated train positions", "↗", Modifier.fillMaxWidth()) {
+                    context.startActivity(android.content.Intent(context, MetroMapActivity::class.java))
+                }
             }
         }
         item {

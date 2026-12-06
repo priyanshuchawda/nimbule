@@ -1,0 +1,98 @@
+NIMBULE — PUNE METRO ESTIMATED MAP IMPLEMENTATION REPORT
+Date: 2026-12-06
+Branch: feature/pune-metro-estimated-map
+Base: main at 7440894 (unchanged)
+
+SCOPE
+- The runtime map is intentionally limited to Purple (Line 1), Aqua/blue
+  (Line 2), and Pink (Line 3). Planned extensions and other map-source lines
+  are excluded from the packaged runtime asset.
+- This is an offline, timetable-based estimate, not live train tracking.
+- Clock and music widget implementation files were not changed.
+
+DATA AND MAP
+- Local Pune Metro GTFS SHA-256:
+  e89ae1f1ab33c4f58b1dd5d9137bc42d3b0ea62295eb482b8d6cca1c4bf85f05.
+- MobilityData GTFS Validator CLI 9.0.1: zero notices and no system errors;
+  this checks feed format, not real-world operational accuracy.
+- Feed: 3 selected route records, 1,600 trip templates, 44 stops, 23,298
+  stop-time rows, 6 sparse GTFS shapes, and 22 Pink frequency windows.
+  Calendar coverage is 2026-12-04 through 2027-12-04.
+- Python standard-library compiler validates time syntax, required tables,
+  foreign keys, stop ordering and deterministic runtime export. The focused compiler test suite has 11 passing tests.
+- Supplied map JSON SHA-256:
+  1bbe70937adabba386456dec8f5f02ff73cf293bc68974d9c6bb9c407cd97ff1;
+  source metadata is as of 2026-11-02. Its 13-line input is filtered to the
+  three selected lines and GTFS stop sequences. The SVG is not packaged.
+- Every adjacent selected GTFS station pair maps to a supplied static track
+  curve. Runtime JSON is 496,913 bytes (112,397 bytes gzip); it has 47
+  line-station entries, 44 unique stops, 1,600 journeys and 22 approximate
+  Pink frequency templates.
+- Maximum track-endpoint offset from supplied station coordinates: Purple
+  7.7 m, Aqua 17.2 m, Pink 219.8 m at Shivajinagar. The map draws symbols at
+  track endpoints. OpenStreetMap provenance is retained in asset metadata.
+
+IMPLEMENTATION
+- Pure Kotlin schedule resolver handles service calendars/exceptions,
+  GTFS times beyond 24:00, dwell, current/next station, scheduled ETA,
+  completed journeys, and approximate `exact_times=0` Pink headway instances.
+- A non-exported Compose map activity is linked from the app Home screen.
+  It shows the three lines, All/Purple/Aqua/Pink filters, schedule-estimated
+  train symbols, station/train selection, pan and zoom.
+- Filter buttons remain readable at the phone's large text setting and the
+  screen now avoids status/navigation-bar overlap. Map overview labels are
+  reduced and collision-checked; more labels appear when zoomed in.
+- The clock refresh runs once per second only while the screen is RESUMED.
+  No Metro network, location, alarm, worker, wake lock or foreground service
+  was added. Existing Bus behavior is unchanged.
+- Pink frequency-based trains use the same visible train marker and active-line
+  styling as the other services. Map UI omits the persistent OSM label at the
+  owner's request; source and ODbL provenance remain in the asset metadata and
+  this report.
+
+VERIFICATION
+- Python compiler tests: 11 passed. The compiled runtime asset is packaged in
+  the M0Bench APK.
+- Strict `:app:testDebugUnitTest`, `:app:lintM0Bench`, and
+  `:app:assembleM0Bench` completed successfully after the final UI changes.
+- Redmi 13 5G / M0Bench: final candidate installed and launched over wired ADB
+  (`1431df87`); the daily package was not touched. On-device Pink filter
+  showed 10 scheduled journeys at the test time with the normal solid train
+  marker. Collapsed panel showed only the journey count and expand chevron;
+  unwanted source/version/overview copy and map credit were absent.
+- Screenshots are local validation artifacts and are not included in Git.
+  The device has enlarged system text; header and line filters remain visible.
+- Gesture pan/pinch, individual train selection, lifecycle recovery, and
+  TalkBack semantics were not part of this final focused verification.
+
+LIMITATIONS / RELEASE CHECKS
+- Static schedules cannot establish actual position, delays, cancellations,
+  physical train identity or live operation. Pink frequency instances are
+  approximate. Feed coverage is date-bounded and unofficial.
+- This is not a production daily release. Static schedules cannot establish
+  actual train positions, delays, cancellations or physical train identity.
+  Pink frequency-based runs remain estimates.
+- No app map-source credit is shown. Dataset provenance remains documented in
+  packaged asset metadata and this report.
+- Pan/pinch, detailed train selection, lifecycle recovery and TalkBack still
+  need broader acceptance testing.
+
+PINK LINE TIMETABLE RECONCILIATION — 2026-12-06
+- The owner-provided PITCMRL timetable images are the Pink schedule source of
+  truth. The runtime asset records the operator timetable URL and check date;
+  the older local Pink GTFS headways are not used.
+- Monday–Saturday windows: 06:00–07:30 every 8 min; 07:30–10:30 every 5;
+  10:30–17:00 every 8; 17:00–20:00 every 5; 20:00–23:40 every 8.
+- Sunday windows: 06:00–17:00 every 8 min; 17:00–20:00 every 5;
+  20:00–23:40 every 8.
+- Terminal departures and station-wise last-train times match the supplied
+  images in both directions. Maan departure is 22:30, District Court arrival
+  is 23:10; District Court departure is 23:40, Maan arrival is 00:20.
+- The timetable lists 19 stops and ends at District Court. The supplied full
+  PMRDA alignment map also depicts Shivajinagar, but its schedule image gives
+  no Pink service time there; it is therefore excluded from active timetable
+  stops. Frequency-based intermediate journeys are estimates; published
+  headways do not identify exact train departure times.
+- Python verification passes 11 tests, including exact headway boundaries,
+  both directions' station-offset sequences, the 19 active stops, and geometry
+  stitching. Strict Android unit tests, M0Bench lint/build, and focused on-device UI verification passed after this UI update.

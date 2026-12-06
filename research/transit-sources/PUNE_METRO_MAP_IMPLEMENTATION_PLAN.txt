@@ -1,7 +1,8 @@
 NIMBULE — PUNE METRO ESTIMATED MAP IMPLEMENTATION PLAN
 ======================================================
 
-Status: Implementation in progress; offline data audit and map source review underway.
+Status: Core implementation and first device filter check complete; final
+rebuild, visual spot-check, final diff review, commit and push remain.
 Branch: feature/pune-metro-estimated-map
 Base: main at 7440894 (verified before branch creation)
 Design: PUNE_METRO_MAP_IMPLEMENTATION_DESIGN.txt
@@ -224,3 +225,45 @@ assumed. Testing is explicitly requested by the owner.
 - [x] Audit repeated twice with identical JSON SHA-256.
 - [x] OSM has detailed candidate rail ways for all six line directions; station-to-track matching and usable final map asset are not yet implemented.
 - [ ] Decide final runtime asset after a compact normalized model and decode measurements.
+
+### Implementation and verification checkpoint (2026-12-06)
+
+The audit/compiler has six passing Python unit tests. MobilityData Validator
+9.0.1 reported zero notices and no system errors (format validation only).
+The deterministic runtime JSON built from `metro.zip` and the supplied map is
+496,913 bytes (112,397 bytes gzip) and contains only three lines, 47
+line-station entries, 44 unique GTFS stops, 1,600 journeys, and 22 approximate
+Pink frequency templates. The compiler whitelists Purple (1), Aqua (2), and
+Pink (3); planned extensions in the 13-line source map are excluded. Purple,
+Aqua, and Pink have 13, 16, and 18 GTFS stations respectively. Every adjacent
+GTFS stop pair has a matched static track segment. The source map is as of
+2026-11-02 and is geometry, not live location. Maximum station/track endpoint
+offsets are 7.7 m Purple, 17.2 m Aqua, and 219.8 m Pink at Shivajinagar.
+
+The pure Kotlin resolver handles service calendars/exceptions, times beyond
+24:00, dwell, ETA, completed trips, and approximate `exact_times=0` frequency
+instances. It has deterministic unit coverage for these cases. The separate
+non-exported Compose screen has schedule-estimated markers, All/Purple/Aqua/
+Pink filters, station/train selection, pan/zoom, and a Home entry; it refreshes
+at 1 Hz only while RESUMED. No Metro network, location, worker, alarm, wake
+lock, or foreground service was added. Clock/music sources and the existing
+Bus action remain unchanged.
+
+On the Redmi M0Bench package, the map opened from Home and all three line
+filters were individually exercised. A large system font exposed clipped
+header/filter content; safe-area padding and horizontally scrollable filters
+now show the title and all filter names. A Pink-line capture exposed dense
+station labels, so overview labels were reduced and collision-checked; final
+recapture after rebuild remains pending. Current M0Bench install preserved
+the benchmark package; daily app was not touched.
+
+### Remaining before branch completion
+
+- Re-run strict unit tests, M0Bench lint and assembly after the final label edit.
+- Capture final map screenshot and spot-check station/train detail and pan/zoom.
+- Review TalkBack support, final source diff, protected clock/music files,
+  benchmark widget inventory, final APK identity/hash, and three-line asset.
+- Commit and push this branch; keep `main` unchanged.
+- Static-feed limits remain: no actual positions, delays, cancellations or
+  physical train identities; Pink frequency runs are approximate and feed
+  coverage is date-bounded.

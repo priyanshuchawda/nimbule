@@ -278,3 +278,28 @@ Running the compiler twice on metro.zip produced identical audit JSON. It
 reports the 22 Pink `exact_times=0` frequency rows and Asia/Kolkata calendar
 coverage. The working audit JSON and validator reports are local-only under
 ignored `research/transit-sources/validation/`.
+
+2026-12-06 — Pink Line timetable reconciliation
+-----------------------------------------------
+The owner supplied two operator timetable images and instructed that these
+are the sole source of Pink service data. The runtime asset has 19 Pink stops
+ending at District Court and no Shivajinagar service stop. The official PMRDA
+master map shows the full planned alignment including Shivajinagar; that map
+is used as network context, while the timetable governs active stops and
+service estimates.
+
+Verified schedule windows encoded in the compiler:
+- Monday–Saturday: 06:00–07:30 (8 min), 07:30–10:30 (5 min), 10:30–17:00
+  (8 min), 17:00–20:00 (5 min), and 20:00–23:40 (8 min).
+- Sunday: 06:00–17:00 (8 min), 17:00–20:00 (5 min), and 20:00–23:40
+  (8 min).
+- Directional terminal last trains are Maan 22:30 to District Court 23:10;
+  District Court 23:40 to Maan 00:20. Intermediate times follow the supplied
+  station tables. Estimated intermediate frequency instances do not identify
+  physical departures exactly.
+
+The older static Pink GTFS headways are superseded for this runtime. The
+matching Pink route, stop list, headway windows, and last-train rows are
+verified in the generated asset. User-facing map wording now says timetable
+estimate without redundant live-tracking disclaimers. Python compiler tests:
+11 passed. Android build and device verification after the update are pending.
