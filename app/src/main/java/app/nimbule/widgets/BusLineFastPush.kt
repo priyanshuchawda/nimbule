@@ -108,10 +108,6 @@ object BusLineFastPush {
                                 if (!compact && secondary != null) android.view.View.VISIBLE else android.view.View.GONE,
                             )
                             setViewVisibility(
-                                R.id.bus_primary_destination,
-                                if (compact) android.view.View.INVISIBLE else android.view.View.VISIBLE,
-                            )
-                            setViewVisibility(
                                 R.id.bus_divider,
                                 if (!compact && secondary != null) android.view.View.VISIBLE else android.view.View.GONE,
                             )
@@ -126,6 +122,7 @@ object BusLineFastPush {
                                 setTextViewTextSize(R.id.bus_stop, TypedValue.COMPLEX_UNIT_SP, 10f)
                                 setTextViewTextSize(R.id.bus_countdown, TypedValue.COMPLEX_UNIT_SP, 10f)
                                 setTextViewTextSize(R.id.bus_primary_line, TypedValue.COMPLEX_UNIT_SP, 11f)
+                                setTextViewTextSize(R.id.bus_primary_destination, TypedValue.COMPLEX_UNIT_SP, 12f)
                                 setTextViewTextSize(R.id.bus_primary_time, TypedValue.COMPLEX_UNIT_SP, 14f)
                             }
                             setContentDescription(
