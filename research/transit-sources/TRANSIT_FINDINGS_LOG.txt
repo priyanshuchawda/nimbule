@@ -250,3 +250,31 @@ is not presented as a guarantee of GPU execution or energy savings.
 
 No app code, dependencies, schedules, widgets, or device state changed. The
 implementation design is awaiting owner review before production source edits.
+
+2026-12-06 — Static Pune Metro geometry and GTFS compiler
+--------------------------------------------------------
+
+The six directional OpenStreetMap route relations were fetched from the OSM
+API for the Purple, Aqua, and Pink lines (relation IDs 13916704, 13916710,
+13917122, 13917123, 21871930, 21872220). Each contains `railway=subway` ways
+with detailed node coordinates: Aqua has 3–4 rail ways per direction, Purple
+has 9 per direction, and Pink has 45–46 mapped ways per direction. The OSM
+relation data is much denser than the six GTFS shape polylines, which contain
+only station-aligned points. This is candidate static track geometry; relation
+coverage and alignment with every GTFS station still require a compiler audit.
+OSM source attribution and ODbL obligations must accompany any redistributed
+derived geometry. This is not live train-location data.
+
+Ran MobilityData GTFS Validator CLI 9.0.1 against the local metro.zip on
+2026-12-06 (India date, offline update disabled): 0 notices, no system errors;
+validator reported 3 routes, 1,600 trips, 44 stops and 6 shapes. The standard
+validator pass checks feed conformance, not timetable completeness or current
+operations.
+
+Added `scripts/metro/compile_metro_gtfs.py` and focused unittest fixtures.
+Five tests pass, including extended GTFS time (24:31), invalid time rejection,
+missing required table, bad stop foreign key, feed counts and input SHA-256.
+Running the compiler twice on metro.zip produced identical audit JSON. It
+reports the 22 Pink `exact_times=0` frequency rows and Asia/Kolkata calendar
+coverage. The working audit JSON and validator reports are local-only under
+ignored `research/transit-sources/validation/`.

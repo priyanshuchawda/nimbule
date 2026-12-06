@@ -106,3 +106,19 @@ Chartr's public product material describes Pune AVLS and its official Apli PMPML
 ## Not performed
 
 No app source, timetable, widget, permission, wallpaper or phone state was changed. No archive was deleted. No live-data source was installed as an app dependency, no runtime network feature was added, and no commit or push was made. No broad vehicle-history collection, route-by-route crawl, or repeated live polling was performed.
+
+## 10. Static Metro track geometry review
+
+On 2026-12-06, queried the six directional OSM relations associated with the
+three Metro route masters. The returned relations contain detailed
+`railway=subway` ways in both directions: Aqua 3–4 ways per direction, Purple
+9 per direction, Pink 45–46 per direction. This is substantially denser than
+the GTFS `shapes.txt` (six shape IDs, 94 total points, one point per station).
+The OSM ways are candidate line geometry, not proof of station-to-track
+matching, operational status, or live train position. Derived data must retain
+OpenStreetMap attribution and comply with ODbL. The raw query responses remain
+outside the repository.
+
+MobilityData GTFS Validator CLI 9.0.1 ran on 2026-12-06 with India country code
+and date 2026-12-06; result: 0 notices and no system errors. This is a format
+conformance result, not independent evidence of current timetable accuracy.

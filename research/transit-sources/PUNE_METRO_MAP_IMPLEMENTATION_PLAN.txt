@@ -1,7 +1,7 @@
 NIMBULE — PUNE METRO ESTIMATED MAP IMPLEMENTATION PLAN
 ======================================================
 
-Status: Awaiting owner review of the task sequence before production changes.
+Status: Implementation in progress; offline data audit and map source review underway.
 Branch: feature/pune-metro-estimated-map
 Base: main at 7440894 (verified before branch creation)
 Design: PUNE_METRO_MAP_IMPLEMENTATION_DESIGN.txt
@@ -70,8 +70,7 @@ Files planned
 - Update `research/transit-sources/INVENTORY.md` and
   `TRANSIT_FINDINGS_LOG.txt` with verified audit findings and source digest.
 
-Task 1 — Establish the feed audit and data format
-------------------------------------------------
+### Task 1: Establish the feed audit and data format
 
 - [ ] Inspect the exact local Metro GTFS archive and compare extracted member
   hashes with the inventory; record source digest and feed metadata.
@@ -79,9 +78,16 @@ Task 1 — Establish the feed audit and data format
   for this environment; record version, command and complete result. If tool
   acquisition or Java runtime blocks it, record that and still run our focused
   structural checks. Do not treat a validator pass as operational verification.
-- [ ] Add Python unittest fixtures and implement deterministic checks for IDs,
-  calendars/exceptions, route/trip/stop-time references, monotonic sequence,
-  time parsing (>24h), frequencies, shapes, and stop-to-shape matching.
+- [ ] Write Python unittest cases first for valid GTFS time parsing (including
+  `24:31:00`), invalid time fields, required feed tables, foreign-key checks,
+  stop-sequence ordering, frequency semantics, and shape matching. Run them
+  and verify expected failures before implementation.
+- [ ] Implement `parse_gtfs_time(value: str) -> int` and
+  `audit_feed(feed_zip: Path) -> FeedAudit` in
+  `scripts/metro/compile_metro_gtfs.py`; rerun the focused tests.
+- [ ] Add compiler determinism/summary tests, verify RED, implement
+  `build_runtime_model(feed_zip: Path) -> RuntimeModel` and a candidate asset
+  writer; rerun tests and inspect outputs.
 - [ ] Run the audit on all 3 lines and report direction/day-type counts,
   service spans, unmatched geometry, frequency confidence, and data warnings.
 - [ ] Measure candidate runtime data formats (compressed CSV/JSON and a simple
@@ -90,10 +96,9 @@ Task 1 — Establish the feed audit and data format
 - [ ] Save the audit and format decision in `research/transit-sources/` and
   update the findings log. No Android dependency or UI changes in this task.
 - [ ] Run Python tests; verify repeat runs produce identical output/digests.
-- [ ] Commit as `docs/transit: audit metro GTFS for schedule map`.
+- [ ] Commit as `feat(transit): add reproducible Metro GTFS audit/compiler`.
 
-Task 2 — Build the pure Kotlin Metro data and schedule engine
-------------------------------------------------------------
+### Task 2: Build the pure Kotlin Metro data and schedule engine
 
 - [ ] Add fixed-time Kotlin tests first for service calendars, no-service days,
   exceptions, midnight, times after 24:00, and correct Asia/Kolkata behavior.
@@ -114,8 +119,7 @@ Task 2 — Build the pure Kotlin Metro data and schedule engine
   music, Bus and photo source files were not modified.
 - [ ] Commit as `feat(transit): resolve schedule-based metro positions`.
 
-Task 3 — Implement static map, filters, and accessible interactions
--------------------------------------------------------------------
+### Task 3: Implement static map, filters, and accessible interactions
 
 - [ ] Add `MetroMapActivity` as non-exported and open it from a clear Metro Map
   entry in the Home screen; do not replace the existing Bus timetable action.
@@ -138,8 +142,7 @@ Task 3 — Implement static map, filters, and accessible interactions
   preserve daily package and all widget placements.
 - [ ] Commit as `feat(transit): add offline metro map screen`.
 
-Task 4 — Add schedule-estimated train markers and foreground-only motion
-------------------------------------------------------------------------
+### Task 4: Add schedule-estimated train markers and foreground-only motion
 
 - [ ] Bind the pure resolver to a screen-scoped clock/state source and compute
   an initial journey snapshot on entry and when relevant time/filter changes.
@@ -160,8 +163,7 @@ Task 4 — Add schedule-estimated train markers and foreground-only motion
   foreground-service, or wake-lock path was added.
 - [ ] Commit as `feat(transit): show schedule-estimated metro journeys`.
 
-Task 5 — Device verification and measured optimization
-------------------------------------------------------
+### Task 5: Device verification and measured optimization
 
 - [ ] Verify current build/device identity before installation; do not touch
   the daily package. Preserve the daily five and benchmark eleven widgets.
@@ -180,8 +182,7 @@ Task 5 — Device verification and measured optimization
 - [ ] Run tests/build/lint again and inspect `git diff --check`.
 - [ ] Commit measured fixes and validation report separately.
 
-Task 6 — Documentation and branch completion
---------------------------------------------
+### Task 6: Documentation and branch completion
 
 - [ ] Record feature scope, feed provenance/version, date range, line coverage,
   position-estimate limitations, Pink frequency semantics and performance
@@ -200,7 +201,7 @@ Commands and expected checks
 ----------------------------
 
 Python audit tests (after Task 1 creates them):
-  python -m unittest scripts.metro.test_compile_metro_gtfs -v
+  python -m unittest discover -s scripts/metro -p "test_*.py" -v
 Expected: all fixture tests pass; compiler output is deterministic.
 
 Kotlin engine tests (after Task 2):
@@ -214,3 +215,12 @@ Expected: zero task failures; review any new lint warnings.
 All command outcomes, external validator version/results, device build hash,
 trace limitations, and screenshots/test evidence must be recorded rather than
 assumed. Testing is explicitly requested by the owner.
+
+### Task 1 progress (2026-12-06)
+
+- [x] Local `metro.zip` SHA-256 matches inventory: `e89ae1f1ab33c4f58b1dd5d9137bc42d3b0ea62295eb482b8d6cca1c4bf85f05`.
+- [x] MobilityData GTFS Validator 9.0.1: 0 notices, no system errors; report output ignored locally.
+- [x] `scripts/metro/compile_metro_gtfs.py` and fixture tests added; 5 Python tests pass, including 24:31 service time and bad references.
+- [x] Audit repeated twice with identical JSON SHA-256.
+- [x] OSM has detailed candidate rail ways for all six line directions; station-to-track matching and usable final map asset are not yet implemented.
+- [ ] Decide final runtime asset after a compact normalized model and decode measurements.
