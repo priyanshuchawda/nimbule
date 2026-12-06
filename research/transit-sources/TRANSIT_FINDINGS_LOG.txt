@@ -381,3 +381,35 @@ trips, and its provenance/currentness remains uncertain. The GTFS also
 matches most or all selected origin starts, but shares the Chartr-derived
 snapshot and is limited to 22/30 trips. This is a schedule-file comparison,
 not confirmation of current real-world operation.
+
+2026-12-06 — maps.reclaim.city live PMPML API spot check
+-------------------------------------------------------
+
+Question: Can the maps.reclaim.city API locate buses 165 and 133A using live
+vehicle positions?
+
+One-time read-only requests to the Pune endpoints (no repeated polling):
+- `/pmpml/rt/status.json` and `/pmpml/rt/vehicle_positions.json` both returned
+  HTTP 200. The feed identified itself as `pune`, generated at 17:27:05 IST.
+- Status reported 1,330 vehicles in the snapshot, 997 route-assigned, newest
+  fleet GPS fix 23 seconds old, and no consecutive feed failures.
+- Matching the live route IDs to the locally archived PMPML GTFS route table
+  found 1 vehicle on 165 route 247 (Vadgaon Sheri -> Ma Na Pa), 3 on 165 route
+  248 (Ma Na Pa -> Vadgaon Sheri), and 2 each on 133A routes 116 and 117.
+  This is eight matched route records in this one snapshot.
+- Route-specific GPS fix ages ranged from 63 to 388 seconds. The overall feed's
+  newest-fix age is not representative of these eight route records; some are
+  several minutes old. A consumer must display per-vehicle freshness and avoid
+  presenting stale points as exact current locations.
+- The feed includes latitude/longitude, route IDs, stop IDs and transit status.
+  This is live vehicle-position data, distinct from static timetable estimates.
+  The companion `/pmpml/live/now.json` is a schedule/route-interpolated view and
+  should be labeled estimated, not GPS.
+
+The current snapshot proves the endpoints can return locations matched to the
+important routes, but not continuous availability, guaranteed accuracy, or
+reliable current location for every bus. No raw vehicle IDs or coordinates were
+saved. Reclaim's repository documents GTFS-Realtime position and trip-update
+feeds generally; its published feed table does not list Pune among the named
+live networks, so the specific Pune endpoint was verified directly in this
+spot check rather than inferred from that table.
