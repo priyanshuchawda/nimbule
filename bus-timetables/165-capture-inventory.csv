@@ -1,0 +1,22 @@
+﻿route,direction,departure_stop,destination,captured_rows,first_time,last_time,end_confirmed,chosen_capture,other_captures,review_flags
+165,toward Ma.Na.Pa,S Kumbharwada,Ma.Na.Pa Bhavan,58,00:04,23:34,yes,20261206-231057-165-down-current-page,0,pre-05:00 OCR candidate; same time repeated; check OCR/overlap: 13:39
+165,toward Ma.Na.Pa,6 Vrundavan,Ma.Na.Pa Bhavan,58,02:25,23:33,yes,20261206-203946-165-down-vrundavan,4,pre-05:00 OCR candidate; same time repeated; check OCR/overlap: 14:08; 5 captures exist; compare before merging
+165,toward Ma.Na.Pa,6 Gadital,Ma.Na.Pa Bhavan,57,02:27,23:32,yes,20261206-230642-165-down-current-page,0,"pre-05:00 OCR candidate; same time repeated; check OCR/overlap: 20:17,21:07"
+165,toward Ma.Na.Pa,Vadgaon Sheri,Ma.Na.Pa Bhavan,57,06:10,23:25,not recorded,20261206-193331-165-down-vadgaon-sheri,0,"legacy capture: 57 rows, end-of-list not recorded"
+165,toward Ma.Na.Pa,Datta Mandir Vadgaon Sheri,Ma.Na.Pa Bhavan,56,06:12,23:27,yes,20261206-205223-165-down-current-page,1,2 captures exist; compare before merging
+165,toward Ma.Na.Pa,Match Well Company,Ma.Na.Pa Bhavan,57,06:14,23:29,yes,20261206-205942-165-down-current-page,0,
+165,toward Ma.Na.Pa,Vadgaon Sheri Phata,Ma.Na.Pa Bhavan,57,06:21,23:36,yes,20261206-211800-165-down-current-page,0,same time repeated; check OCR/overlap: 15:01
+165,toward Ma.Na.Pa,Ramwadi Metro Station,Ma.Na.Pa Bhavan,57,06:22,23:37,yes,20261206-212308-165-down-current-page,0,
+165,toward Ma.Na.Pa,Shastrinagar,Ma.Na.Pa Bhavan,58,06:27,23:42,yes,20261206-213114-165-down-current-page,0,
+165,toward Ma.Na.Pa,6 Wadia Bungalow,Ma.Na.Pa Bhavan,57,06:29,23:44,yes,20261206-213756-165-down-current-page,0,
+165,toward Ma.Na.Pa,Gunjan Corner,Ma.Na.Pa Bhavan,56,06:30,23:45,yes,20261206-214316-165-down-current-page,0,same time repeated; check OCR/overlap: 12:35
+165,toward Ma.Na.Pa,Bund Garden ICICI Bank,Ma.Na.Pa Bhavan,57,06:34,23:49,yes,20261206-215436-165-down-current-page,0,
+165,toward Ma.Na.Pa,S Wadia College (Dhole Patil,Ma.Na.Pa Bhavan,56,06:37,23:52,yes,20261206-215936-165-down-current-page,0,
+165,toward Ma.Na.Pa,Ruby Hall Clinic,Ma.Na.Pa Bhavan,56,06:39,23:54,yes,20261206-220832-165-down-current-page,0,
+165,toward Ma.Na.Pa,Alankar Talkies,Ma.Na.Pa Bhavan,55,06:41,23:56,yes,20261206-221834-165-down-current-page,0,
+165,toward Ma.Na.Pa,Income Tax Office,Ma.Na.Pa Bhavan,55,06:42,23:57,yes,20261206-222633-165-down-current-page,0,
+165,toward Ma.Na.Pa,GPO,Ma.Na.Pa Bhavan,61,06:43,23:28,yes,20261206-223831-165-down-current-page,0,same time repeated; check OCR/overlap: 14:33
+165,toward Ma.Na.Pa,Collector Kacheri,Ma.Na.Pa Bhavan,55,06:44,23:59,yes,20261206-224452-165-down-current-page,0,same time repeated; check OCR/overlap: 13:59
+165,toward Ma.Na.Pa,Yerwada,Ma.Na.Pa Bhavan,56,06:47,23:47,yes,20261206-214917-165-down-current-page,0,same time repeated; check OCR/overlap: 13:02
+165,toward Ma.Na.Pa,Sainik Wadi,Ma.Na.Pa Bhavan,54,06:52,23:32,yes,20261206-210607-165-down-current-page,1,2 captures exist; compare before merging
+165,toward Vadgaon Sheri,Vadgaon Sheri Phata,Vadgaon Sheri,59,05:40,22:15,yes,20261206-204536-165-down-current-page,0,same time repeated; check OCR/overlap: 20:45

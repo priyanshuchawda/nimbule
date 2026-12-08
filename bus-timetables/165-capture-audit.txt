@@ -1,0 +1,32 @@
+PMPML route 165 timetable capture audit — 2026-12-06
+
+Master table CSV: bus-timetables\165-master-timetable.csv
+Inventory CSV: bus-timetables\165-capture-inventory.csv
+Master format: one row per unique stop/time event, with direction, source capture/page, source count, and confidence status. Owner edits are preserved in bus-timetables/165-manual-time-corrections.csv.
+Raw per-stop screenshots/OCR/CSVs: captures/transit-timetables/
+Derived S Kumbharwada -> Ma.Na.Pa (+1 minute, user-provided offset): bus-timetables/165-s-kumbharwada-to-manapa-derived-arrivals.csv
+
+WHAT IS PRESENT
+- 20 distinct departure-stop labels have a selected schedule toward Ma.Na.Pa Bhavan. Their selected CSVs contain 1133 rows in total; those are stop-specific departure lists, not unique bus trips when summed.
+- Stops: S Kumbharwada, 6 Vrundavan, 6 Gadital, Vadgaon Sheri, Datta Mandir Vadgaon Sheri, Match Well Company, Vadgaon Sheri Phata, Ramwadi Metro Station, Shastrinagar, 6 Wadia Bungalow, Gunjan Corner, Bund Garden ICICI Bank, S Wadia College (Dhole Patil, Ruby Hall Clinic, Alankar Talkies, Income Tax Office, GPO, Collector Kacheri, Yerwada, Sainik Wadi.
+- 1 reverse-direction stop capture: Vadgaon Sheri Phata (59 times).
+- The separate text file 165-manapa-vadgaon-sheri.txt has 57 manually extracted terminal departures from Ma.Na.Pa toward Vadgaon Sheri, but not intermediate-stop times.
+- Captured screen times are departures at the named stop. The Kumbharwada +1-minute values are derived destination arrivals, not independent observed arrival times.
+
+MISSING / NOT YET ESTABLISHED
+- Reverse direction, Ma.Na.Pa -> Vadgaon Sheri: complete intermediate-stop departure lists are missing; the screen capture only covers Vadgaon Sheri Phata, plus the separate terminal list.
+- Route 133A: no screen-captured timetable data has been added to this capture set yet.
+- Canonical stop IDs and route order, coordinates, trip identifiers, service days (weekday/weekend/holiday), and timetable validity dates are not attached to the captured CSVs.
+- A cleaned master schedule that matches each bus trip across all stops is not present; current data are separate departure-time lists by stop.
+- The +1 minute Kumbharwada-to-Ma.Na.Pa offset is owner-provided and not cross-validated with measured arrivals.
+
+REVIEW ITEMS
+- Candidate times found in OCR text but absent or conflicting in parsed CSVs are listed in bus-timetables/165-missing-time-review.csv.
+- 6 Vrundavan has two end-confirmed scans with 58 vs 54 rows, and several older partial scans; compare the two full captures.
+- OCR candidates before 05:00: S Kumbharwada 00:04; 6 Vrundavan 02:25; 6 Gadital 02:27. Verify against original screenshots.
+- Repeated times paired with destination text that differs only due to OCR noise may be overlap duplicates; see review_flags in inventory.
+- Vadgaon Sheri baseline has 57 rows but the legacy summary lacks an end-of-list confirmation flag.
+- Canonicalize OCR stop names, especially truncated S Wadia College and Vrundavan variants.
+- A few partial capture attempts are omitted from the selected inventory; raw attempts remain in capture folders.
+
+No raw screenshot, source CSV, or existing timetable text file was changed.

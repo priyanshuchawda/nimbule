@@ -1,0 +1,35 @@
+Route 165 offline timetable source and validation
+Date: 2026-12-08
+
+Runtime source
+--------------
+The app asset app/src/main/assets/bus/route-165-schedule.json is generated from
+165-timetable-matrices-source.xlsx by scripts/build_pmpml_165_schedule.py.
+The workbook is the owner's screen/OCR-derived schedule matrix. It contains 57
+journeys in each direction, with 21 stop events Vadgaon Sheri -> Ma.Na.Pa and
+20 stop events Ma.Na.Pa -> Vadgaon Sheri. Directional route geometry and stop
+coordinates come from app/src/main/assets/bus/pmpml-routes.json (routes 247/248).
+
+Validation performed
+--------------------
+scripts/validate_route165_matrix.py confirms that all 2,337 individual matrix
+time cells are present in bus-timetables/165-master-timetable.csv after stop
+name normalization. The down (Vadgaon Sheri -> Ma.Na.Pa) sheet matches the
+master. The up sheet matches except for one master-only 15:10 time at Vadgaon
+Sheri Phata. That time came from an older capture; it is not in the 57-trip
+owner matrix, so it is intentionally not added to the runtime schedule.
+
+Schedule interpretation
+-----------------------
+Offline bus positions are timetable estimates, not live GPS. At each refresh,
+the engine finds active trips from both directions and interpolates between
+the scheduled stop events along the route shape. The timetable matrix does not
+specify weekday exceptions, so the app repeats this schedule daily. The UP
+terminal arrival at Vadgaon Sheri and the DOWN terminal arrival at Ma.Na.Pa
+retain the derived annotations in the source workbook; they are not independent
+observations.
+
+Regenerate and validate
+-----------------------
+python scripts/validate_route165_matrix.py
+python scripts/build_pmpml_165_schedule.py

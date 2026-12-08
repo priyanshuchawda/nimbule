@@ -1,0 +1,13 @@
+﻿departure_stop,time_candidate,ocr_source_page,finding,owner_action
+Yerwada,06:32,page-001.txt,"OCR shows this in the timetable, but the parsed CSV starts at 06:47.",Please confirm/add
+Yerwada,22:10,page-025.txt,OCR shows this timetable time; absent from all saved Yerwada CSVs.,Please confirm/add
+6 Vrundavan,16:53,page-017.txt,OCR shows this time; absent from saved scans for this stop.,Please confirm/add
+6 Vrundavan,17:58,page-019.txt,OCR shows this time; absent from saved scans for this stop.,Please confirm/add
+6 Gadital,07:57,page-001.txt,OCR shows this time; absent from parsed CSV.,Please confirm/add
+6 Gadital,17:22,page-008.txt,OCR shows this time; absent from parsed CSV.,Please confirm/add
+6 Gadital,20:32,page-024.txt,OCR shows this time; absent from parsed CSV.,Please confirm/add
+6 Gadital,21:27,page-027.txt,OCR shows this time; absent from parsed CSV.,Please confirm/add
+6 Gadital,00:02 or 02:27?,page-001.txt and page-026.txt,Conflicting OCR: one page text says 00:02; the parsed CSV says 02:27. First-time entry needs manual read.,Please provide exact time
+S Kumbharwada,12:54,page-009.txt through page-011.txt,Repeated in OCR text across three pages; absent from the saved CSV.,Please confirm/add
+S Kumbharwada,00:04?,page-001.txt,Present in CSV but implausible beside the 06:49 first regular time; may be OCR.,Please confirm/correct
+6 Vrundavan,02:25?,page-008.txt,Present in CSV but implausible beside the other full scan starting 06:18; may be OCR.,Please confirm/correct

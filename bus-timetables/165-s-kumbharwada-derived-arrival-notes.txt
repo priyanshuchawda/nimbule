@@ -1,0 +1,10 @@
+PMPML route 165 — S Kumbharwada to Ma.Na.Pa Bhavan
+Captured: 2026-12-06
+
+The source CSV contains timetable times shown at S Kumbharwada for buses toward Ma.Na.Pa Bhavan. Per the owner’s latest instruction, the companion derived CSV adds 1 minute to each source time as the arrival time at Ma.Na.Pa Bhavan. These are user-provided segment-offset calculations, not independently observed arrivals.
+
+Source capture: captures/transit-timetables/20261206-231057-165-down-current-page/departures.csv
+Derived data: bus-timetables/165-s-kumbharwada-to-manapa-derived-arrivals.csv
+The derived CSV has 58 rows, representing 57 distinct source times because 13:39 appears twice in the OCR capture. The source departure 20:54 and its derived arrival (now 20:55 under the one-minute offset) were removed at the owner’s instruction. The owner-confirmed source time 12:54 yields a derived arrival of 12:55. Raw capture files remain preserved.
+
+Review notes: the source contains an unusual 00:04 entry; it is retained and flagged for later manual review.

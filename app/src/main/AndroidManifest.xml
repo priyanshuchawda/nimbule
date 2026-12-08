@@ -59,6 +59,11 @@
             android:theme="@style/Theme.Nimbule" />
 
         <activity
+            android:name=".ui.PmpmlBusMapActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Nimbule" />
+
+        <activity
             android:name=".ui.PolaroidActivity"
             android:exported="false"
             android:theme="@style/Theme.Nimbule" />

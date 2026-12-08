@@ -213,6 +213,9 @@ private fun HomeScreen(
                 QuickAccessCard("Metro map", "Estimated train positions", "↗", Modifier.fillMaxWidth()) {
                     context.startActivity(android.content.Intent(context, MetroMapActivity::class.java))
                 }
+                QuickAccessCard("Bus map", "Offline estimates · live option", "↗", Modifier.fillMaxWidth()) {
+                    context.startActivity(android.content.Intent(context, PmpmlBusMapActivity::class.java))
+                }
             }
         }
         item {

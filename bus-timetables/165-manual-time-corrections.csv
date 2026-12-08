@@ -1,0 +1,79 @@
+﻿action,route,direction,stop,event_type,time,note
+REMOVE,165,toward Ma.Na.Pa Bhavan,Datta Mandir Vadgaon Sheri,DEPARTURE,15:27,Removed at owner's instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Sainik Wadi,DEPARTURE,10:52,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Sainik Wadi,DEPARTURE,15:32,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Sainik Wadi,DEPARTURE,15:52,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Sainik Wadi,DEPARTURE,22:52,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,02:25,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,08:55,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,11:55,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,12:25,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,15:35,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,15:55,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,16:18,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,16:53,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,16:55,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,17:58,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,18:45,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,18:55,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,21:56,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,22:35,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Vrundavan,DEPARTURE,22:55,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Vadgaon Sheri Phata,DEPARTURE,19:27,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Ramwadi Metro Station,DEPARTURE,10:07,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Ramwadi Metro Station,DEPARTURE,18:57,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Shastrinagar,DEPARTURE,14:49,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Shastrinagar,DEPARTURE,15:42,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Wadia Bungalow,DEPARTURE,14:44,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Gunjan Corner,DEPARTURE,14:25,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Yerwada,DEPARTURE,15:52,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Yerwada,DEPARTURE,22:10,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Alankar Talkies,DEPARTURE,14:54,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Income Tax Office,DEPARTURE,13:52,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,10:35,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,11:25,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,14:58,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,15:05,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,15:55,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,15:58,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,19:55,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,20:15,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Gadital,DEPARTURE,02:27,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Gadital,DEPARTURE,07:57,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Gadital,DEPARTURE,17:22,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,6 Gadital,DEPARTURE,20:52,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,S Kumbharwada,DEPARTURE,20:54,Removed at owner instruction
+REMOVE,165,toward Ma.Na.Pa Bhavan,Ma.Na.Pa Bhavan,DERIVED_ARRIVAL,20:55,Removed at owner instruction; corresponding S Kumbharwada 20:54 departure was removed
+ADD,165,toward Ma.Na.Pa Bhavan,Vadgaon Sheri Phata,DEPARTURE,14:11,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Vadgaon Sheri Phata,DEPARTURE,19:21,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Ramwadi Metro Station,DEPARTURE,07:12,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Ramwadi Metro Station,DEPARTURE,11:17,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Gunjan Corner,DEPARTURE,11:45,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Gunjan Corner,DEPARTURE,17:30,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Gunjan Corner,DEPARTURE,19:40,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Yerwada,DEPARTURE,06:32,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Yerwada,DEPARTURE,13:22,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Yerwada,DEPARTURE,22:12,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,S Wadia College (Dhole Patil,DEPARTURE,22:17,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Ruby Hall Clinic,DEPARTURE,16:54,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Alankar Talkies,DEPARTURE,17:21,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Alankar Talkies,DEPARTURE,22:21,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Income Tax Office,DEPARTURE,11:37,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Income Tax Office,DEPARTURE,13:57,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Income Tax Office,DEPARTURE,17:22,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,06:58,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,13:58,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,14:13,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,GPO,DEPARTURE,23:58,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Collector Kacheri,DEPARTURE,21:24,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Collector Kacheri,DEPARTURE,22:04,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Collector Kacheri,DEPARTURE,22:44,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,6 Gadital,DEPARTURE,00:02,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,6 Gadital,DEPARTURE,17:27,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,6 Gadital,DEPARTURE,20:32,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,6 Gadital,DEPARTURE,21:27,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,S Kumbharwada,DEPARTURE,12:54,Owner-confirmed time; added at owner instruction
+ADD,165,toward Ma.Na.Pa Bhavan,Ma.Na.Pa Bhavan,DERIVED_ARRIVAL,12:55,Owner-confirmed derived arrival from S Kumbharwada 12:54 + 1 minute
+REMOVE_STOP,165,toward Ma.Na.Pa Bhavan,S Vrundavan,DEPARTURE,,Remove partial OCR alias; canonical 6 Vrundavan is retained
+REMOVE_STOP,165,toward Ma.Na.Pa Bhavan,Vrundavan,DEPARTURE,,Remove partial OCR alias; canonical 6 Vrundavan is retained
+REMOVE,165,toward Ma.Na.Pa Bhavan,Match Well Company,DEPARTURE,07:14,Remove unmatched OCR candidate from cleaned timetable; raw capture remains preserved

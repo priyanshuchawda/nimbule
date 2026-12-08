@@ -32,6 +32,13 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        create("busPreview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".buspreview"
+            versionNameSuffix = "-buspreview"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = true
+        }
         create("m0Bench") {
             initWith(getByName("release"))
             applicationIdSuffix = ".m0bench"

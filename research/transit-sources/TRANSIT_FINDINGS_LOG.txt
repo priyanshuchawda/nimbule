@@ -413,3 +413,269 @@ saved. Reclaim's repository documents GTFS-Realtime position and trip-update
 feeds generally; its published feed table does not list Pune among the named
 live networks, so the specific Pune endpoint was verified directly in this
 spot check rather than inferred from that table.
+
+2026-12-06 — Chartr web feed vs Reclaim refresh comparison
+---------------------------------------------------------
+
+Question: Which live source currently refreshes faster for PMPML routes 165 and
+133A, and how often does Nimbule poll?
+
+Chartr API discovery:
+- The downloaded PMPML Chartr OpenAPI YAML documents GET
+  /transit_route_details?route=... for route shape/stop metadata, and POST
+  /buses-on-route with {"route_long_name":"256DOWN"} as a live endpoint.
+- POST /buses-on-route against prod-pmpml-routesapi.chartr.in returned HTTP
+  404 for all four target variants during this check, despite being present in
+  the community-copied YAML. Do not use this route endpoint unless Chartr
+  restores/documents it.
+- Inspected the current pmpml-live-web.chartr.in frontend JavaScript. It calls
+  same-origin GET /api/buses, GET /api/gps-positions (CSV), plus /api/routes,
+  /api/route-details?route=..., and /api/anomalies. The live page joins
+  /api/buses vehicle records to /api/gps-positions using vehicle_id for vendor
+  labels. These are web-app endpoints, not a published supported public API
+  contract; their availability/schema may change.
+- Direct checks: /api/routes returned HTTP 200 (~1.13s, 1.87 MB), /api/buses
+  returned 200 (~0.71s, 416 KB), /api/gps-positions returned 200 (~0.33s,
+  651 KB). Route details for the four route variants returned 200 (~16-92ms).
+  A direct GET to /buses-on-route is also 404; method was then corrected to
+  POST and still 404.
+- Chartr public product copy describes live GPS and stop-level arrivals in the
+  rider app, but does not publish the live-web feed's polling interval or
+  freshness SLA. No polling timer was evident in the examined frontend bundle.
+
+Three near-simultaneous samples, ~16-18 seconds apart, on 2026-12-06 around
+18:11-18:12 IST:
+- Chartr /api/buses: 8 records for route IDs 247, 248, 116, 117 in every
+  sample; newest target GPS ages 64, 61, 40 seconds; oldest target fix ages
+  375, 393, 411 seconds.
+- Reclaim /pmpml/rt/vehicle_positions.json: 7, 7, then 6 records for those
+  route IDs; newest target GPS ages 77, 95, 79 seconds; oldest target fix ages
+  375, 393, 411 seconds. Requests took about 0.29-1.04s in these samples.
+- Reclaim status reported its overall newest fleet fix 20, 40, then 21 seconds
+  old, and feed source input age 1-2 seconds. Those fleet-wide values do not
+  mean each 165/133A bus has a fresh fix; target-route points included fixes
+  almost 7 minutes old.
+- Chartr /api/buses requests took about 0.46-1.09s. Its route-specific fix
+  timestamps were a little newer in these three snapshots, but its oldest fix
+  was identical to Reclaim's. This is too few samples to claim either source
+  refreshes more quickly or is more accurate. Both appear to expose the same
+  underlying PMPML/Chartr GPS stream with different filtering/packaging.
+- Reclaim's public repository documentation says its GTFS-RT feed is rewritten
+  within about 15 seconds of source changes, recommends polling every 15-30
+  seconds (faster polling gains nothing), and uses 10-second public cache
+  headers. The feed's own position timestamp, not HTTP response time, is the
+  relevant freshness measure.
+
+Current Nimbule branch behavior:
+- Chartr route metadata: four GET requests once per map Activity session (one
+  each for 165 DOWN/UP and 133A DOWN/UP); these provide the route shapes and
+  stops. No live bus data comes from these requests.
+- Live mode: intended refresh is every 30 seconds while the map is foreground
+  and RESUMED. Each refresh makes two Reclaim GET requests: full
+  vehicle_positions.json and full trip_updates.json. The app requests gzip and
+  decompresses locally; the large positions feed is about 60 KB compressed in
+  the earlier measurement. Polling stops when live tracking is off or the
+  Activity is not resumed. No Chartr live-web feed is integrated yet.
+- In this turn the app's call site was aligned with loadLiveSnapshot(), which
+  returns both positions and the optional trip-update join. This is a source
+  change only; a final build/device test remains pending.
+
+Conclusion: the app does not poll every 5 seconds; it is configured for 30
+seconds. Reclaim is the current live source in the app. Chartr's web frontend
+has discoverable live endpoints and slightly newer target fixes in this tiny
+sample, but neither API has proven better overall. Compare multiple hours/days
+and per-vehicle fix ages before selecting one or offering a source toggle.
+
+2026-12-06 — Chartr live-web endpoint and browser-network inspection
+-------------------------------------------------------------------
+
+The earlier note that no browser polling timer was evident is superseded by a
+Playwright network capture of the running page. Browser capture held the page
+open for 40 seconds and recorded requests/responses with timestamps.
+
+Observed live page requests and roles:
+- GET /api/routes: initial load, full network metadata (1,132 route records,
+  1,872,263-byte JSON response). Records include route ID/name, direction,
+  endpoints, encoded polyline and trips_schedule. Not needed for each refresh.
+- GET /api/route-details?route=...: per-route detail includes encoded shape,
+  stops with IDs/names/lat/lon, interchanges, stop distances and trip starts.
+  HTTP 200 for all four selected variants in this check, ~68–102 ms each:
+    165DOWN / 247: 22 stops, 30 trip starts (example 06:10)
+    165UP / 248: 21 stops, 30 trip starts (example 05:15)
+    133ADOWN / 116: 31 stops, 22 trip starts (example 06:20)
+    133AUP / 117: 31 stops, 22 trip starts (example 05:15)
+- GET /api/buses: full fleet snapshot; response was about 416 KB JSON with
+  fields ac, agency, id (vehicle identifier), lat, lon, near_depot,
+  orientation, route, route_assigned_ts, route_desc, route_id and timestamp.
+  One sampled response had 1,654 rows and 10 selected buses: 165DOWN=3,
+  165UP=3, 133ADOWN=2, 133AUP=2. In the paired target sample, vehicle fix
+  ages were about 77–161 seconds. Counts and ages are time-varying.
+- The live page requested /api/buses initially, then repeatedly at roughly
+  5.2 seconds once active (six repeated calls captured over 40 seconds; one
+  gap was ~8.5 seconds). This is the site's browser polling cadence observed
+  today, not an upstream data freshness guarantee.
+- GET /api/gps-positions: CSV with lat, lon, vehicle_id, device_id, timestamp,
+  ac, depot, agency and vendor. In the paired sample it had 8,030 rows and
+  8,029 unique vehicle IDs. Joining selected bus IDs to GPS rows succeeded for
+  all 10. Four of those ten CSV timestamps were 20–90 seconds newer than the
+  timestamp on /api/buses; thus it may provide a newer raw GPS point for some
+  vehicles. It is not safe to draw this CSV wholesale: 6,303 rows were more
+  than an hour old, and the file included timestamps from 2006. Join by vehicle
+  ID to a current route assignment and enforce a strict age/future-time check.
+  The inspected page fetched this CSV once at startup, while polling /api/buses.
+- GET /api/anomalies: frontend code references anomaly/unassigned reasons, but
+  the endpoint returned HTTP 502 in a direct check. Do not rely on it without
+  later availability testing.
+- The frontend also exposes route and bus-number text filters, a bus-type
+  selector and CSV download. No live fare, passenger count, driver identity,
+  vehicle speed/heading quality, history timeline or stable ETA endpoint was
+  observed in the captured public page calls. `/api/buses` has orientation but
+  in the sampled PMPML records it was 0, so it is not a trustworthy heading.
+
+Comparison/use implications:
+- Chartr's web API now provides more frequent browser refreshes than the
+  current Nimbule branch's 30-second Reclaim polling loop. Reclaim recommends
+  15–30 second polling because its feed is rewritten about every 15 seconds.
+- Faster GETs do not mean GPS updates every five seconds: target `/api/buses`
+  fixes in the sample were already 77–161 seconds old. The page's 5-second
+  interval often retrieves the same underlying fix. Reclaim's own target-route
+  feeds also contain older points, while its overall feed status can look much
+  fresher than a given route's buses.
+- Suggested candidate: use Chartr `/api/buses` as the route-assigned live list;
+  optionally enrich each vehicle from `/api/gps-positions` only when a joined
+  GPS row is newer and sane. Continue using Reclaim TripUpdates for actual
+  stop-time estimates only when the trip/stop match exists. Do not call the
+  full `/api/routes` feed on each refresh. Start with a 15-second app refresh,
+  display each fix's age, and back off on errors; measure target-fix changes
+  before adopting the website's 5-second poll, which is costly for full-fleet
+  payloads and usually cannot make old GPS fixes newer.
+- These `/api/*` endpoints are observable in Chartr's own web client and
+  returned successfully in this inspection, but no public versioned API
+  contract or freshness SLA was found for them. Their schemas/routes can change.
+
+2026-12-06 — REA-assisted Chartr browser/API inspection
+-------------------------------------------------------
+Tool: REA MCP, provider rea-cdp-browser / Chromium 158.0.8127.108. Site:
+https://pmpml-live-web.chartr.in/. The passive page capture and a fresh controlled
+browser replay both completed. Captures kept network metadata and JSON shapes,
+not raw headers, credentials, response bodies, or WebSocket payloads.
+
+REA evidence IDs retained in this agent session:
+- Passive page capture: ev_740180f26056654facd7d3584f4979f7a9f2eafad0128a686ab5b6198f83397e
+- REA static bundle analysis: ev_54294a5313d43a08f91516ccfec9f311e2ce531c3cf246e752f885a220048c06
+- Fresh browser replay with network events: ev_90a199bceb3ae3a04e962ba94e49659f8b0ba04a71c8c607ba7e1b3dcd1afb56
+
+Fresh replay over ~21 seconds observed these same-origin Fetch calls, all HTTP 200:
+- GET /api/gps-positions once at startup.
+- GET /api/routes once at startup.
+- GET /api/buses at startup, then at 13:23:12.593Z, 13:23:18.285Z, and
+  13:23:24.176Z. Request-start gaps were 7.419s, 5.692s, and 5.891s. Thus this
+  observed site session polls about every 5.8–7.4 seconds after its first load;
+  this is the browser app's request cadence, not the GPS update interval.
+- JSON response shape for /api/buses contains a `data` array with 1,645–1,647
+  records in the three repeated samples. Each row has `id`, `lat`, `lon`,
+  `route_id`, `route`, `route_desc`, `timestamp`, `route_assigned_ts`,
+  `orientation`, `near_depot`, `agency` and `ac` (types recorded by REA).
+  The response payload was ~415 KB per sample in REA's encoded-length measure.
+- The site's /api/routes remains a large one-time static feed (~1.87 MB, prior
+  direct measurement; 1,132 route records). /api/gps-positions is a one-time
+  CSV snapshot, prior measured ~651 KB. Keep both out of the frequent poll loop.
+
+A second controlled replay filled the Route filter with `165`. The page exposed
+`165DOWN` and `165UP` suggestions in its accessibility tree while only the same
+four Fetch transactions occurred (initial /api/gps-positions, /api/routes,
+/api/buses, and the next /api/buses poll). No new route-specific request was
+observed from typing/filtering the route field; the displayed route suggestions
+are consistent with locally filtering previously loaded route metadata. This
+does not establish whether selecting a suggestion performs another call; that
+specific click was not completed.
+
+REA static bundle analysis corroborated a literal `/api/gps-positions` fetch
+and surfaced an unresolved dynamic fetch URL. It did not fully recover endpoint
+strings: analysis marked endpoint coverage partial and noted alias/AST limits.
+The static result therefore cannot establish the complete set of endpoints or
+prove runtime use. Runtime capture is stronger for the four observed calls.
+
+Scope and limits:
+- A fresh 21-second replay is a short sample, not a guarantee that no conditional
+  endpoint exists. It did not exercise Download CSV, bus-number search, bus-type
+  filter, anomaly handling, or selecting a route suggestion.
+- This capture recorded event metadata and response shapes, not exact response
+  values or live vehicle coordinates. Earlier direct API checks contain selected
+  route counts, coordinates/timestamp joins, freshness samples and route details.
+- No WebSocket connection was observed in the passive REA capture. The page
+  surfaced the known REST Fetch calls; a WebSocket could still be conditional or
+  created by an unobserved worker, although no worker was available in the REA
+  page snapshot.
+- The site also fetched 24 OpenStreetMap raster map tiles during the fresh replay.
+  Those are background cartography requests, not bus telemetry.
+- The endpoints are the website's observed, undocumented `/api/*` routes, not a
+  published stable public API contract. They can change independently of Nimbule.
+
+Practical choice for Nimbule remains: use route-assigned `/api/buses` for live
+vehicles, match only 165/133A route IDs, enforce per-vehicle fix-age checks, and
+refresh at a conservative interval (15 seconds to start) rather than copying the
+website's ~6-second full-fleet polling. Enrich with `/api/gps-positions` only if
+joining by vehicle ID and the GPS row is newer and passes freshness/sanity checks.
+Continue to treat Reclaim trip updates as a separate possible source for ETAs;
+this REA site inspection does not compare live position accuracy against Reclaim.
+
+2026-12-06 — Offline bus map mode implementation
+------------------------------------------------
+The bus map now defaults to offline schedule-estimate mode. Four route shapes and
+105 stop coordinates for 165/133A in both directions are bundled in
+app/src/main/assets/bus/pmpml-routes.json. They were retrieved from the Chartr
+route-details endpoint and packaged so map loading does not need Chartr or
+Reclaim network access. The route map asset is about 12 KB.
+
+Offline vehicle markers currently use the locally saved terminal departure lists
+for Ma.Na.Pa -> Vadgaon Sheri (165) and Ma.Na.Pa -> Columbia Hospital (133A).
+These are the existing timetable files captured from Moovit on 2026-09-05. The
+map estimates journey progress by interpolating distance along the bundled route
+shape, using 18 km/h as a simple city-speed assumption. The geometry implies
+about 38 minutes for 165 and 45 minutes for 133A. Those durations are assumptions,
+not published journey times or measured accuracy. No stop-by-stop running times
+are available in these local schedule files, so stop ETAs and marker positions
+are approximate. The offline map presently estimates only the two timetable
+directions above; it does not invent reverse-direction departures.
+
+When Live tracking is off, the screen loads its map from the bundled asset and
+recomputes schedule estimates locally once per minute while resumed. It makes no
+bus telemetry requests. Turning Live tracking on switches markers to Reclaim
+reported positions (the live polling path remains separate).
+
+Verification on 2026-12-06: strict-dependency Gradle unit tests, debug lint, and
+debug APK assembly passed. The APK contains the bundled bus map asset. Physical
+install/screenshot verification was not completed because Android rejected the
+update to the existing app.nimbule.debug installation due to a signing-key
+mismatch; the installed package was not uninstalled or replaced.
+
+2026-12-06 — Manual stop-timetable capture workflow
+---------------------------------------------------
+The owner confirmed the route-direction labels to use in research and files:
+- Chartr/GTFS 165DOWN: Vadgaon Sheri -> Ma.Na.Pa; 165UP: Ma.Na.Pa -> Vadgaon
+  Sheri.
+- Chartr/GTFS 133ADOWN: Columbia Hospital/Sainath Nagar -> Ma.Na.Pa;
+  133AUP: Ma.Na.Pa -> Columbia Hospital/Sainath Nagar.
+Use stop names alongside these labels because API up/down labels are not
+geographic north/south labels and other sources may reverse their naming.
+
+Added scripts/capture_bus_timetable.py. It uses ADB screenshots and Tesseract
+OCR to read the on-screen Departure station and each route/destination/time row,
+scroll in overlapping steps, deduplicate repeated rows, and stop when the same
+visible list remains after repeated swipes. It checks that the departure station
+does not change mid-capture. Raw screenshots and OCR text go to the ignored local
+captures/transit-timetables directory; the compact, reviewable CSV is kept under
+captured-timetables. It does not navigate to another route or stop; the owner
+selects each page before running it. Ctrl+C saves partial results.
+
+First full capture, 2026-12-06: Route 165, Departure station Vadgaon Sheri,
+destination Ma.Na.Pa Bhavan (165DOWN). The 16-page scroll had overlapping rows
+and ended on a repeated final viewport. Reprocessing the screenshots with full
+row OCR corrected low-confidence partial-row reads. Result: 57 distinct listed
+departures, 06:10–23:25. CSV:
+`captured-timetables/165-down-vadgaon-sheri.csv`. Raw screenshots and page OCR
+are local at `captures/transit-timetables/20261206-193331-165-down-vadgaon-sheri/`.
+The screen showed “Today”; this capture date is not a verified timetable
+effective date. These are transcribed screen entries and should be visually
+reviewed before runtime use.
