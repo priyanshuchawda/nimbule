@@ -13,9 +13,6 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import android.graphics.Bitmap
-import app.nimbule.widgets.MusicCardWidget
-import app.nimbule.widgets.MusicHeroWidget
-import app.nimbule.widgets.MusicPosterWidget
 import app.nimbule.widgets.MusicRichWidget
 import app.nimbule.widgets.MusicTicker
 import kotlinx.coroutines.CoroutineScope
@@ -48,12 +45,7 @@ object MusicPublisher {
     val artFallbackIdentityKey = stringPreferencesKey("music_art_fallback_identity")
     val revisionKey = intPreferencesKey("music_revision")
 
-    private val musicWidgets: List<GlanceAppWidget> = listOf(
-        MusicCardWidget(),
-        MusicHeroWidget(),
-        MusicPosterWidget(),
-        MusicRichWidget(),
-    )
+    private val musicWidgets: List<GlanceAppWidget> = listOf(MusicRichWidget())
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
@@ -284,9 +276,6 @@ object MusicPublisher {
 
     private suspend fun glanceIds(manager: GlanceAppWidgetManager, widget: GlanceAppWidget) =
         when (widget) {
-            is MusicCardWidget -> manager.getGlanceIds(MusicCardWidget::class.java)
-            is MusicHeroWidget -> manager.getGlanceIds(MusicHeroWidget::class.java)
-            is MusicPosterWidget -> manager.getGlanceIds(MusicPosterWidget::class.java)
             is MusicRichWidget -> manager.getGlanceIds(MusicRichWidget::class.java)
             else -> emptyList()
         }

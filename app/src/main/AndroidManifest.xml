@@ -74,42 +74,6 @@
             android:theme="@style/Theme.Nimbule" />
 
         <receiver
-            android:name=".widgets.MusicCardReceiver"
-            android:exported="true"
-            android:label="@string/widget_music_capsule_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/music_card_info" />
-        </receiver>
-
-        <receiver
-            android:name=".widgets.MusicHeroReceiver"
-            android:exported="true"
-            android:label="@string/widget_music_hero_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/music_hero_info" />
-        </receiver>
-
-        <receiver
-            android:name=".widgets.MusicPosterReceiver"
-            android:exported="true"
-            android:label="@string/widget_music_poster_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/music_poster_info" />
-        </receiver>
-
-        <receiver
             android:name=".widgets.MusicRichReceiver"
             android:exported="true"
             android:label="@string/widget_music_rich_name">

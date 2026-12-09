@@ -2,15 +2,9 @@
 <resources>
     <string name="app_name">Nimbule</string>
     <string name="notification_listener_label">Nimbule glance + music</string>
-    <string name="widget_music_capsule_name">Music Capsule</string>
-    <string name="widget_music_capsule_description">Controller pill — cover, title, output chip, prev/pause/next. Theme glass. Clock when idle.</string>
-    <string name="widget_music_hero_name">Music Vinyl</string>
-    <string name="widget_music_hero_description">Vinyl stage — still album photo, glowing disc, living waveform. 4×2, same height as Capsule.</string>
-    <string name="widget_music_poster_name">Music Poster</string>
-    <string name="widget_music_poster_description">Main song poster — tap left for previous, right for next, pause on top. Clock when idle.</string>
     <string name="widget_music_rich_name">Music Rich Banner</string>
     <string name="widget_music_rich_description">Full-bleed music banner with album art, output pill, waveform, and transport controls.</string>
-    <string name="music_widgets_pick_hint">Long-press home → Widgets → pick Capsule, Vinyl, Poster, or Rich Banner. One music widget + Now looks best.</string>
+    <string name="music_widgets_pick_hint">Add Music Rich from Home screen → Widgets. It includes playback controls; pair it with Now for your daily glance.</string>
     <string name="widget_clock_name">Nimbule Scallop Clock</string>
     <string name="widget_clock_description">Material You scallop clock face.</string>
     <string name="widget_now_name">Nimbule Now</string>

@@ -16,8 +16,8 @@ android {
         applicationId = "app.nimbule"
         minSdk = 36
         targetSdk = 36
-        versionCode = 54
-        versionName = "0.9.22"
+        versionCode = 55
+        versionName = "0.9.23"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -80,6 +80,9 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
 
     implementation(libs.androidx.core)
+    implementation(libs.androidx.annotation)
+    implementation(libs.androidx.collection)
+    implementation(libs.androidx.tracing)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.compose.ui)

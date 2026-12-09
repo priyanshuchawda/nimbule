@@ -81,9 +81,6 @@ object MusicTicker {
     private fun musicWidgetInstanceCounts(context: Context): IntArray {
         val manager = AppWidgetManager.getInstance(context)
         return intArrayOf(
-            manager.getAppWidgetIds(ComponentName(context, MusicCardReceiver::class.java)).size,
-            manager.getAppWidgetIds(ComponentName(context, MusicHeroReceiver::class.java)).size,
-            manager.getAppWidgetIds(ComponentName(context, MusicPosterReceiver::class.java)).size,
             manager.getAppWidgetIds(ComponentName(context, MusicRichReceiver::class.java)).size,
         )
     }

@@ -1,1 +1,2 @@
-# Add a narrow keep rule here only if R8 analysis or runtime testing identifies a need.
+# Glance instantiates ActionCallback implementations reflectively from RemoteViews.
+-keep class app.nimbule.widgets.Music*Action { *; }

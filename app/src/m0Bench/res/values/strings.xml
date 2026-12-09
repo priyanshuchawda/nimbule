@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="m0bench_app_name">Nimbule Test Bench</string>
-    <string name="m0bench_widget_music_card">M0 Music Card</string>
-    <string name="m0bench_widget_vinyl">M0 Vinyl</string>
-    <string name="m0bench_widget_poster">M0 Poster</string>
     <string name="m0bench_widget_rich">M0 Rich Banner</string>
     <string name="m0bench_widget_clock">M0 Clock</string>
     <string name="m0bench_widget_context">M0 Now</string>

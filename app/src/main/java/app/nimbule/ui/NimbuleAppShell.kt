@@ -56,9 +56,6 @@ import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.BusPlaces
 import app.nimbule.widgets.BusLineReceiver
-import app.nimbule.widgets.MusicCardReceiver
-import app.nimbule.widgets.MusicHeroReceiver
-import app.nimbule.widgets.MusicPosterReceiver
 import app.nimbule.widgets.MusicRichReceiver
 import app.nimbule.widgets.NowWidgetReceiver
 import app.nimbule.widgets.PolaroidReceiver
@@ -328,9 +325,6 @@ private val widgetCatalog = listOf(
     WidgetCatalogItem("Now", "Weather and upcoming context", "Context", "✦", NowWidgetReceiver::class.java),
     WidgetCatalogItem("Transit", "Bus and Metro departures", "Transit", "↗", BusLineReceiver::class.java),
     WidgetCatalogItem("Clock", "Scalloped analog clock", "Clock", "◷", ScallopClockReceiver::class.java),
-    WidgetCatalogItem("Music Card", "Compact playback controls", "Music", "♫", MusicCardReceiver::class.java),
-    WidgetCatalogItem("Music Vinyl", "Large artwork and controls", "Music", "◉", MusicHeroReceiver::class.java),
-    WidgetCatalogItem("Music Poster", "Artwork-led player", "Music", "▧", MusicPosterReceiver::class.java),
     WidgetCatalogItem("Music Rich", "Detailed player banner", "Music", "♫", MusicRichReceiver::class.java),
     WidgetCatalogItem("Polaroid", "A photo from your gallery", "Photos", "▧", PolaroidReceiver::class.java),
     WidgetCatalogItem("Weather", "A small local forecast", "Weather", "☼", WeatherBubbleReceiver::class.java),
