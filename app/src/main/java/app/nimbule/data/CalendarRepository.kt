@@ -16,7 +16,7 @@ class CalendarRepository(private val context: Context) {
     private val itemsKeyV2 = stringPreferencesKey("items_lines_v2")
     private val countKey = intPreferencesKey("today_count")
 
-    suspend fun save(items: List<CalendarItem>, todayCount: Int) {
+    suspend fun save(items: List<CalendarItem>, todayCount: Int): Boolean {
         val encoded = items.joinToString("\n") { item ->
             listOf(
                 item.beginEpochMs.toString(),
@@ -28,10 +28,15 @@ class CalendarRepository(private val context: Context) {
                 item.title.replace('\n', ' ').replace('|', '/'),
             ).joinToString("|")
         }
+        var changed = false
         context.calendarDataStore.edit { prefs ->
-            prefs[itemsKey] = encoded
-            prefs[countKey] = todayCount
+            changed = prefs[itemsKey] != encoded || prefs[countKey] != todayCount
+            if (changed) {
+                prefs[itemsKey] = encoded
+                prefs[countKey] = todayCount
+            }
         }
+        return changed
     }
 
     suspend fun latestItems(): List<CalendarItem> {

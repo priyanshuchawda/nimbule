@@ -40,12 +40,13 @@ class WeatherRefreshWorker(
             } else if (saved == null) {
                 repo.saveCoords(lat, lon) // Pune default once
             }
-            val snapshot = withContext(Dispatchers.IO) {
-                OpenMeteoClient().fetchCurrent(lat, lon, System.currentTimeMillis())
+            val contextSnapshot = withContext(Dispatchers.IO) {
+                OpenMeteoClient().fetchContext(lat, lon, System.currentTimeMillis())
             }
-            repo.save(snapshot)
-            app.nimbule.widgets.WeatherBubbleWidget().updateAll(applicationContext)
-            app.nimbule.widgets.NowWidget().updateAll(applicationContext)
+            val currentChanged = repo.save(contextSnapshot.current)
+            val forecastChanged = repo.saveForecast(contextSnapshot.hours)
+            if (currentChanged) app.nimbule.widgets.WeatherBubbleWidget().updateAll(applicationContext)
+            if (currentChanged || forecastChanged) app.nimbule.widgets.NowWidget().updateAll(applicationContext)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

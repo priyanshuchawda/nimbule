@@ -141,12 +141,19 @@ object WhatsAppPreviewParser {
 
     /** Newest valid incoming chat still in the shade — or null if all dismissed. */
     fun pickActivePreview(notifications: Array<StatusBarNotification>?): WhatsAppPreview? {
-        if (notifications == null) return null
-        val previews = notifications.mapNotNull { fromStatusBarNotification(it) }
-        return previews
+        return pickActivePreviews(notifications).firstOrNull()
+    }
+
+    /** A small bounded snapshot of active conversations; dismissals are reflected immediately. */
+    fun pickActivePreviews(notifications: Array<StatusBarNotification>?, limit: Int = 5): List<WhatsAppPreview> {
+        if (notifications == null) return emptyList()
+        return notifications.asSequence()
+            .mapNotNull { fromStatusBarNotification(it) }
+            .filterNot { looksLikeCountOnly(it.body) }
             .sortedByDescending { it.postedAtEpochMs }
-            .firstOrNull { !looksLikeCountOnly(it.body) }
-            ?: previews.maxByOrNull { it.postedAtEpochMs }
+            .distinctBy { it.sender.lowercase() }
+            .take(limit.coerceIn(1, 10))
+            .toList()
     }
 
     fun pickActivePreview(previews: List<WhatsAppPreview>): WhatsAppPreview? =
@@ -154,6 +161,12 @@ object WhatsAppPreviewParser {
             .sortedByDescending { it.postedAtEpochMs }
             .firstOrNull { !looksLikeCountOnly(it.body) }
             ?: previews.maxByOrNull { it.postedAtEpochMs }
+
+    fun pickActivePreviews(previews: List<WhatsAppPreview>, limit: Int = 5): List<WhatsAppPreview> =
+        previews.sortedByDescending { it.postedAtEpochMs }
+            .filterNot { looksLikeCountOnly(it.body) }
+            .distinctBy { it.sender.lowercase() }
+            .take(limit.coerceIn(1, 10))
 
     fun isStale(preview: WhatsAppPreview, nowEpochMs: Long, maxAgeMs: Long = 6 * 60 * 60 * 1000L): Boolean =
         nowEpochMs - preview.postedAtEpochMs > maxAgeMs

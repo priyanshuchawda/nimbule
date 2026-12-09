@@ -46,6 +46,7 @@ enum class WidgetRefreshReason(
         setOf(WidgetRefreshTarget.MUSIC, WidgetRefreshTarget.NOW),
         immediate = true,
     ),
+    SMART_GLANCE_SIGNAL_CHANGED(setOf(WidgetRefreshTarget.NOW), immediate = true),
     EXPLICIT_REFRESH_ALL(allRefreshTargets, immediate = true),
 }
 

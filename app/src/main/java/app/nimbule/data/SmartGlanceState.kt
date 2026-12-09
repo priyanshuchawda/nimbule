@@ -3,14 +3,25 @@ package app.nimbule.data
 import android.content.Context
 import java.util.Calendar
 
+enum class SmartGlancePalette(val label: String, val background: Int, val foreground: Int, val badge: Int) {
+    WARM_SAND("Warm sand", 0xFFF0E1CF.toInt(), 0xFF694B32.toInt(), 0xFF8B6948.toInt()),
+    SOFT_LAVENDER("Soft lavender", 0xFFE9E0F5.toInt(), 0xFF513B79.toInt(), 0xFF74559A.toInt()),
+    GLACIER_BLUE("Glacier blue", 0xFFDDE8F7.toInt(), 0xFF385879.toInt(), 0xFF4A6B91.toInt()),
+    SAGE_GREEN("Sage green", 0xFFE2E9D7.toInt(), 0xFF354B36.toInt(), 0xFF586D45.toInt()),
+    DARK_GRAPHITE("Dark graphite", 0xFF252D3F.toInt(), 0xFFF2F4F8.toInt(), 0xFF465674.toInt()),
+    DUSTY_PEACH("Dusty peach", 0xFFF3DDE7.toInt(), 0xFF783E59.toInt(), 0xFF985C77.toInt()),
+}
+
 /** Small local preference store for Smart Glance interactions and an optional commute window. */
 object SmartGlanceState {
     private const val PREFS = "smart_glance_state"
     private const val KEY_SELECTED = "selected_page_id"
+    private const val KEY_SELECTED_UNTIL = "selected_page_until"
     private const val KEY_PINNED = "pinned_page_id"
     private const val KEY_DISMISSED = "dismissed_page_ids"
     private const val KEY_CALENDAR = "show_calendar_cards"
     private const val KEY_WHATSAPP = "show_whatsapp_cards"
+    private const val KEY_MISSED_CALLS = "show_missed_call_cards"
     private const val KEY_COMMUTE = "commute_enabled"
     private const val KEY_COMMUTE_DAYS = "commute_days_mask"
     private const val KEY_COMMUTE_START = "commute_start_minutes"
@@ -18,9 +29,19 @@ object SmartGlanceState {
     private const val KEY_COMMUTE_BUS = "commute_bus_enabled"
     private const val KEY_COMMUTE_METRO = "commute_metro_enabled"
     private const val KEY_MANUAL_COMMUTE_UNTIL = "manual_commute_until"
+    private const val KEY_PALETTE = "glance_palette"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun palette(context: Context): SmartGlancePalette =
+        prefs(context).getString(KEY_PALETTE, null)?.let { stored ->
+            SmartGlancePalette.entries.firstOrNull { it.name == stored }
+        } ?: SmartGlancePalette.SOFT_LAVENDER
+
+    fun setPalette(context: Context, palette: SmartGlancePalette) {
+        prefs(context).edit().putString(KEY_PALETTE, palette.name).apply()
+    }
 
     fun visiblePages(context: Context, pages: List<GlancePage>, nowEpochMs: Long): List<GlancePage> {
         val p = prefs(context)
@@ -43,15 +64,25 @@ object SmartGlanceState {
         val visible = visiblePages(context, pages, nowEpochMs)
         if (visible.isEmpty()) return GlancePage(GlancePageKind.FALLBACK, "Nimbule", "Nothing needs your attention")
         val p = prefs(context)
+        val automatic = GlancePageRanker.pickPrimary(visible)
         val pinned = p.getString(KEY_PINNED, null)
         val selected = p.getString(KEY_SELECTED, null)
-        return visible.firstOrNull { it.id == pinned }
-            ?: visible.firstOrNull { it.id == selected }
-            ?: GlancePageRanker.pickPrimary(visible)
+        val pinnedPage = visible.firstOrNull { it.id == pinned }
+        if (pinnedPage != null && automatic.priority < 95) return pinnedPage
+        val selectedPage = visible.firstOrNull { it.id == selected }
+        val selectedUntil = p.getLong(KEY_SELECTED_UNTIL, 0L)
+        if (selectedPage != null && selectedUntil > nowEpochMs && automatic.priority < 95) return selectedPage
+        if (selectedPage != null || selectedUntil <= nowEpochMs) {
+            p.edit().remove(KEY_SELECTED).remove(KEY_SELECTED_UNTIL).apply()
+        }
+        return automatic
     }
 
     fun select(context: Context, pageId: String) {
-        prefs(context).edit().putString(KEY_SELECTED, pageId).apply()
+        prefs(context).edit()
+            .putString(KEY_SELECTED, pageId)
+            .putLong(KEY_SELECTED_UNTIL, System.currentTimeMillis() + MANUAL_SELECTION_MS)
+            .apply()
     }
 
     fun next(context: Context, pages: List<GlancePage>, nowEpochMs: Long): GlancePage? {
@@ -61,16 +92,20 @@ object SmartGlanceState {
         val current = currentPage(context, pages, nowEpochMs)
         val index = ordered.indexOfFirst { it.id == current.id }.let { if (it < 0) -1 else it }
         val next = ordered[(index + 1).mod(ordered.size)]
-        prefs(context).edit().remove(KEY_PINNED).putString(KEY_SELECTED, next.id).apply()
+        prefs(context).edit().remove(KEY_PINNED)
+            .putString(KEY_SELECTED, next.id)
+            .putLong(KEY_SELECTED_UNTIL, nowEpochMs + MANUAL_SELECTION_MS)
+            .apply()
         return next
     }
 
     fun togglePinned(context: Context, page: GlancePage) {
         val p = prefs(context)
         if (p.getString(KEY_PINNED, null) == page.id) {
-            p.edit().remove(KEY_PINNED).remove(KEY_SELECTED).apply()
+            p.edit().remove(KEY_PINNED).remove(KEY_SELECTED).remove(KEY_SELECTED_UNTIL).apply()
         } else {
-            p.edit().putString(KEY_PINNED, page.id).putString(KEY_SELECTED, page.id).apply()
+            p.edit().putString(KEY_PINNED, page.id).putString(KEY_SELECTED, page.id)
+                .putLong(KEY_SELECTED_UNTIL, Long.MAX_VALUE).apply()
         }
     }
 
@@ -85,6 +120,7 @@ object SmartGlanceState {
             .putStringSet(KEY_DISMISSED, dismissed)
             .remove(KEY_SELECTED)
             .remove(KEY_PINNED)
+            .remove(KEY_SELECTED_UNTIL)
             .apply()
     }
 
@@ -103,6 +139,11 @@ object SmartGlanceState {
     fun whatsappCardsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_WHATSAPP, true)
     fun setWhatsappCardsEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_WHATSAPP, enabled).apply()
+    }
+
+    fun missedCallCardsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_MISSED_CALLS, true)
+    fun setMissedCallCardsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MISSED_CALLS, enabled).apply()
     }
 
     fun commuteEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_COMMUTE, false)
@@ -160,6 +201,7 @@ object SmartGlanceState {
     }
 
     private const val MANUAL_COMMUTE_MS = 90L * 60_000L
+    private const val MANUAL_SELECTION_MS = 30L * 60_000L
     private val WEEKDAYS_MASK = (1 shl Calendar.MONDAY) or (1 shl Calendar.TUESDAY) or
         (1 shl Calendar.WEDNESDAY) or (1 shl Calendar.THURSDAY) or (1 shl Calendar.FRIDAY)
 }

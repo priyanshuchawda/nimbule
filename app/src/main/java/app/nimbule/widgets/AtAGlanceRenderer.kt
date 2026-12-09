@@ -21,8 +21,10 @@ import app.nimbule.data.BusPlaces
 import app.nimbule.data.MusicIdleCopy
 import app.nimbule.data.NimbuleTime
 import app.nimbule.data.SmartGlanceState
+import app.nimbule.data.SmartGlancePalette
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherRepository
+import app.nimbule.data.MissedCallRepository
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.ui.WallpaperTone
 
@@ -46,19 +48,25 @@ internal suspend fun loadAtAGlancePages(context: Context): List<AtAGlanceModel> 
     }
     val weather = WeatherRepository(context).latest()
     val whatsapp = if (SmartGlanceState.whatsappCardsEnabled(context)) {
-        WhatsAppRepository(context).latest()
+        WhatsAppRepository(context).latestAll()
     } else {
-        null
+        emptyList()
     }
+    val missedCall = if (SmartGlanceState.missedCallCardsEnabled(context)) MissedCallRepository(context).latest() else null
+    val forecast = WeatherRepository(context).latestForecast()
     val tones = WallpaperTone.resolve(context)
     val hour = NimbuleTime.hour24(now)
     val pages = GlancePageAssembler.assemble(
         displayName = "",
         hour24 = hour,
         weather = weather,
-        whatsapp = whatsapp,
+        whatsapp = whatsapp.firstOrNull(),
         nowEpochMs = now,
         calendarItems = calendar,
+        whatsappPreviews = whatsapp,
+        missedCall = missedCall,
+        forecast = forecast,
+        weatherFetchedAtEpochMs = weather?.fetchedAtEpochMs ?: 0L,
     ).toMutableList()
     if (SmartGlanceState.commuteActive(context, now)) {
         val place = BusPlaceStore.get(context)
@@ -85,17 +93,55 @@ internal suspend fun loadAtAGlancePages(context: Context): List<AtAGlanceModel> 
     }
     val visible = SmartGlanceState.visiblePages(context, pages, now)
     return GlancePageRanker.orderedForCarousel(visible).map { page ->
+        val baseGlance = tones.glance
         AtAGlanceModel(
             title = page.title,
             timeLine = page.subtitle,
             tempLabel = weather?.let { WeatherFormatter.tempCLabel(it.temperatureC) } ?: "—°C",
             weatherCode = weather?.weatherCode,
-            glance = tones.glance,
+            glance = glanceCardPalette(
+                page.kind,
+                page.title,
+                hour,
+                baseGlance,
+                SmartGlanceState.palette(context),
+            ),
             kind = page.kind,
             pageId = page.id,
             priority = page.priority,
         )
     }
+}
+
+/** The weather control stays on the right; semantic capsule colors distinguish card types. */
+private fun glanceCardPalette(
+    kind: GlancePageKind,
+    title: String,
+    hour24: Int,
+    base: WallpaperTone.GlanceTokens,
+    preferred: SmartGlancePalette,
+): WallpaperTone.GlanceTokens {
+    val night = hour24 >= 22 || hour24 < 5
+    val colors = when {
+        night -> SmartGlancePalette.DARK_GRAPHITE
+        kind == GlancePageKind.GREETING || kind == GlancePageKind.FALLBACK -> preferred
+        kind == GlancePageKind.COMMUTE && title.startsWith("Metro", ignoreCase = true) -> SmartGlancePalette.GLACIER_BLUE
+        kind == GlancePageKind.COMMUTE -> SmartGlancePalette.SAGE_GREEN
+        kind == GlancePageKind.REMINDER -> SmartGlancePalette.WARM_SAND
+        kind == GlancePageKind.BIRTHDAY -> SmartGlancePalette.DUSTY_PEACH
+        kind == GlancePageKind.WHATSAPP -> SmartGlancePalette.GLACIER_BLUE
+        kind == GlancePageKind.WEATHER -> SmartGlancePalette.GLACIER_BLUE
+        kind == GlancePageKind.MISSED_CALL -> SmartGlancePalette.DUSTY_PEACH
+        else -> preferred
+    }
+    return base.copy(
+        pill = colors.background,
+        pillBorder = if (colors == SmartGlancePalette.DARK_GRAPHITE) 0xFF46526A.toInt() else 0x22000000,
+        chip = colors.badge,
+        ink = colors.foreground,
+        inkMuted = colors.foreground,
+        onChip = 0xFFFFFFFF.toInt(),
+    )
 }
 
 internal suspend fun loadAtAGlance(context: Context): AtAGlanceModel {
@@ -226,15 +272,35 @@ object AtAGlanceRenderer {
 
         val markSize = h * 0.26f
         val markY = h * 0.58f
-        if (kind == GlancePageKind.WHATSAPP) {
-            drawWhatsAppIcon(context, canvas, textLeft, markY, markSize, glance.ink)
-        } else {
-            drawCalendarMark(canvas, textLeft, markY, markSize, glance.ink)
+        when (kind) {
+            GlancePageKind.WHATSAPP -> drawWhatsAppIcon(context, canvas, textLeft, markY, markSize, glance.ink)
+            GlancePageKind.MISSED_CALL -> drawMissedCallIcon(canvas, textLeft, markY, markSize, glance.ink)
+            GlancePageKind.WEATHER -> drawWeatherGlyph(canvas, RectF(textLeft, markY, textLeft + markSize, markY + markSize), weatherCode, glance.ink)
+            else -> drawCalendarMark(canvas, textLeft, markY, markSize, glance.ink)
         }
         canvas.drawBitmap(timeBmp, textLeft + markSize + h * 0.08f, markY + (markSize - timeBmp.height) / 2f, null)
 
         canvas.restore()
         return bmp
+    }
+
+    private fun drawMissedCallIcon(canvas: Canvas, x: Float, y: Float, size: Float, color: Int) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = size * 0.13f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val path = Path().apply {
+            moveTo(x + size * 0.30f, y + size * 0.10f)
+            cubicTo(x + size * 0.05f, y + size * 0.28f, x + size * 0.35f, y + size * 0.82f, x + size * 0.68f, y + size * 0.88f)
+            lineTo(x + size * 0.85f, y + size * 0.70f)
+            moveTo(x + size * 0.57f, y + size * 0.12f)
+            lineTo(x + size * 0.92f, y + size * 0.12f)
+            lineTo(x + size * 0.92f, y + size * 0.46f)
+        }
+        canvas.drawPath(path, paint)
     }
 
     private fun drawWhatsAppIcon(

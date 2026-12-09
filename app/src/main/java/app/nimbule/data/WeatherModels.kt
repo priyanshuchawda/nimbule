@@ -14,6 +14,7 @@ data class WeatherForecastHour(
     val temperatureC: Double,
     val weatherCode: Int,
     val precipitationProbability: Int?,
+    val timeEpochMs: Long = 0L,
 )
 
 object WeatherFormatter {
@@ -46,6 +47,49 @@ object WeatherFormatter {
 
     fun subtitle(snapshot: WeatherSnapshot): String =
         "${conditionLabel(snapshot.weatherCode)} · ${tempLabel(snapshot.temperatureC)}"
+}
+
+data class WeatherContext(
+    val current: WeatherSnapshot,
+    val hours: List<WeatherForecastHour>,
+)
+
+object WeatherIntelligence {
+    /** Select one useful near-term card; ordinary hourly changes stay out of the widget. */
+    fun important(hours: List<WeatherForecastHour>, nowEpochMs: Long): WeatherForecastHour? = hours
+        .asSequence()
+        .filter { it.timeEpochMs == 0L || it.timeEpochMs in nowEpochMs..(nowEpochMs + 6L * 60 * 60_000L) }
+        .take(12)
+        .filter { hour ->
+            hour.weatherCode in 95..99 ||
+                (hour.precipitationProbability ?: 0) >= 60 ||
+                hour.temperatureC >= 35.0 || hour.weatherCode in 45..48
+        }
+        .sortedWith(compareByDescending<WeatherForecastHour> { urgency(it) }.thenBy { it.timeEpochMs })
+        .firstOrNull()
+
+    private fun urgency(hour: WeatherForecastHour): Int = when {
+        hour.weatherCode in 95..99 -> 5
+        (hour.precipitationProbability ?: 0) >= 80 -> 4
+        (hour.precipitationProbability ?: 0) >= 60 -> 3
+        hour.temperatureC >= 38.0 -> 2
+        else -> 1
+    }
+
+    fun title(hour: WeatherForecastHour): String = when {
+        hour.weatherCode in 95..99 -> "Thunderstorms possible"
+        (hour.precipitationProbability ?: 0) >= 60 -> "Rain expected at ${hour.timeLabel}"
+        hour.weatherCode in 45..48 -> "Foggy conditions expected"
+        hour.temperatureC >= 35.0 -> "Hot afternoon ahead"
+        else -> WeatherFormatter.conditionLabel(hour.weatherCode)
+    }
+
+    fun subtitle(hour: WeatherForecastHour): String = when {
+        hour.weatherCode in 95..99 -> "Forecast around ${hour.timeLabel}"
+        (hour.precipitationProbability ?: 0) >= 60 -> "${hour.precipitationProbability ?: 0}% chance · ${WeatherFormatter.tempLabel(hour.temperatureC)}"
+        hour.weatherCode in 45..48 -> "Reduced visibility possible · ${hour.timeLabel}"
+        else -> "Expected ${WeatherFormatter.tempLabel(hour.temperatureC)} around ${hour.timeLabel}"
+    }
 }
 
 /**
@@ -88,7 +132,8 @@ object OpenMeteoParser {
                     if (!temperature.isFinite() || code < 0) continue
                     val probability = rain?.takeIf { index < it.length() && !it.isNull(index) }
                         ?.optInt(index)?.coerceIn(0, 100)
-                    add(WeatherForecastHour(time.format(formatter), temperature, code, probability))
+                    val epoch = time.atZone(zone).toInstant().toEpochMilli()
+                    add(WeatherForecastHour(time.format(formatter), temperature, code, probability, epoch))
                     if (size >= limit.coerceAtLeast(1)) break
                 }
             }

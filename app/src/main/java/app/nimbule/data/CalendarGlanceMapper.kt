@@ -22,7 +22,9 @@ object CalendarGlanceMapper {
 
     fun detectHoliday(title: String, calendarName: String): Boolean {
         val cal = calendarName.lowercase()
-        return "holiday" in cal || "holidays" in cal
+        val event = title.lowercase()
+        return "holiday" in cal || "holidays" in cal ||
+            listOf("diwali", "christmas", "eid", "ganesh chaturthi", "independence day", "republic day").any(event::contains)
     }
 
     /** All-day Android events are midnight UTC of that calendar day. */
@@ -56,7 +58,8 @@ object CalendarGlanceMapper {
         }
         val delta = item.beginEpochMs - nowEpochMs
         return when {
-            delta < 0 -> "Now"
+            delta < 0 && item.endEpochMs > nowEpochMs -> "Now"
+            delta < 0 -> "Ended"
             delta < 60 * 60 * 1000L -> "In ${delta / 60_000L} min"
             delta < 24 * 60 * 60 * 1000L -> "In ${delta / 3_600_000L} hr"
             delta < 48 * 60 * 60 * 1000L -> "Tomorrow"
@@ -68,19 +71,53 @@ object CalendarGlanceMapper {
     fun subtitle(item: CalendarItem, nowEpochMs: Long): String = ContextualCopy.nextSubtitle(item, nowEpochMs)
 
     fun priorityFor(item: CalendarItem, nowEpochMs: Long): Int {
-        if (item.isBirthday && whenLabel(item, nowEpochMs) == "Today") return 90
+        if (!item.allDay && item.endEpochMs > 0L && item.endEpochMs <= nowEpochMs) return -1
+        if (item.allDay) {
+            val eventDate = allDayCivilDate(item.beginEpochMs)
+            val today = localCivilDate(nowEpochMs)
+            if (eventDate.first < today.first ||
+                (eventDate.first == today.first && (eventDate.second < today.second ||
+                    (eventDate.second == today.second && eventDate.third < today.third)))
+            ) return -1
+        }
+        if (item.isBirthday && whenLabel(item, nowEpochMs) == "Today") return 55
         if (!item.allDay) {
             val delta = item.beginEpochMs - nowEpochMs
+            val category = classify(item.title)
+            val horizon = when (category) {
+                CalendarCategory.EXAM, CalendarCategory.INTERVIEW -> 3 * 60 * 60_000L
+                CalendarCategory.DEADLINE -> 24 * 60 * 60_000L
+                CalendarCategory.MEETING -> 60 * 60_000L
+                CalendarCategory.GENERAL -> 0L
+            }
             return when {
-                delta in -15 * 60_000L..30 * 60_000L -> 95
-                delta in 0..NowMomentPicker.EVENT_SOON_MS -> 88
-                delta in 0..24L * 60 * 60_000L -> 72
-                else -> 50
+                delta < 0 && item.endEpochMs > nowEpochMs -> if (category == CalendarCategory.EXAM || category == CalendarCategory.INTERVIEW) 96 else 78
+                delta in 0..horizon -> when (category) {
+                    CalendarCategory.EXAM, CalendarCategory.INTERVIEW -> 96
+                    CalendarCategory.DEADLINE -> 91
+                    CalendarCategory.MEETING -> 82
+                    CalendarCategory.GENERAL -> 72
+                }
+                delta in 0..24L * 60 * 60_000L -> 68
+                delta <= 24L * 60 * 60_000L -> 50
+                else -> 0
             }
         }
         return when (whenLabel(item, nowEpochMs)) {
-            "Today" -> if (item.isHoliday) 68 else 60
-            "Tomorrow" -> if (item.isHoliday) 52 else 40
+            "Today" -> when {
+                item.isHoliday -> 34
+                item.isBirthday -> 82
+                classify(item.title) == CalendarCategory.EXAM -> 92
+                classify(item.title) == CalendarCategory.INTERVIEW -> 88
+                classify(item.title) == CalendarCategory.DEADLINE -> 90
+                else -> 60
+            }
+            "Tomorrow" -> when {
+                item.isHoliday -> 28
+                classify(item.title) == CalendarCategory.EXAM -> 76
+                classify(item.title) == CalendarCategory.DEADLINE -> 72
+                else -> 40
+            }
             else -> 30
         }
     }
@@ -90,7 +127,9 @@ object CalendarGlanceMapper {
         nowEpochMs: Long,
         weatherTempLabel: String?,
     ): List<GlancePage> {
-        return items.map { item ->
+        return items.mapNotNull { item ->
+            val priority = priorityFor(item, nowEpochMs)
+            if (priority < 0) return@mapNotNull null
             GlancePage(
                 kind = if (item.isBirthday) GlancePageKind.BIRTHDAY else GlancePageKind.REMINDER,
                 title = if (item.isBirthday) {
@@ -99,9 +138,22 @@ object CalendarGlanceMapper {
                 } else item.title,
                 subtitle = ContextualCopy.nextSubtitle(item, nowEpochMs),
                 weatherTempLabel = weatherTempLabel,
-                priority = priorityFor(item, nowEpochMs),
+                priority = priority,
                 id = "calendar:${item.beginEpochMs}:${item.title.hashCode()}",
             )
         }
     }
+
+    fun classify(title: String): CalendarCategory {
+        val value = title.lowercase()
+        return when {
+            listOf("exam", "examination", "test", "viva", "practical").any(value::contains) -> CalendarCategory.EXAM
+            listOf("deadline", "assignment", "submission", "due", "submit").any(value::contains) -> CalendarCategory.DEADLINE
+            listOf("interview", "placement", "recruitment").any(value::contains) -> CalendarCategory.INTERVIEW
+            listOf("meeting", "appointment", "lecture", "class").any(value::contains) -> CalendarCategory.MEETING
+            else -> CalendarCategory.GENERAL
+        }
+    }
 }
+
+enum class CalendarCategory { EXAM, DEADLINE, INTERVIEW, MEETING, GENERAL }

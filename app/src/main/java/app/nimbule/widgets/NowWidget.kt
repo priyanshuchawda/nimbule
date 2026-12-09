@@ -115,7 +115,7 @@ internal fun AtAGlanceSurface(model: AtAGlanceModel, kind: GlancePageKind) {
             Spacer(GlanceModifier.width(4.dp))
             Column(
                 modifier = GlanceModifier.size(chipSize)
-                    .cornerRadius(14.dp)
+                    .cornerRadius(chipSize / 2)
                     .background(chip)
                     .clickable(actionStartActivity(Intent(LocalContext.current, WeatherDetailsActivity::class.java)))
                     .padding(3.dp),
@@ -124,7 +124,10 @@ internal fun AtAGlanceSurface(model: AtAGlanceModel, kind: GlancePageKind) {
             ) {
                 Text(
                     text = weatherGlyph(model.weatherCode),
-                    style = TextStyle(color = chipInk, fontSize = if (compact) 8.sp else 10.sp),
+                    style = TextStyle(
+                        color = ColorProvider(Color(0xFFFFD166), Color(0xFFFFD166)),
+                        fontSize = if (compact) 8.sp else 10.sp,
+                    ),
                 )
                 Text(
                     text = model.tempLabel,
@@ -144,6 +147,13 @@ private fun weatherGlyph(code: Int?): String = when {
 }
 
 internal fun glanceTapIntent(context: Context, kind: GlancePageKind, pageId: String = ""): Intent {
+    if (kind == GlancePageKind.WEATHER) {
+        return Intent(context, WeatherDetailsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (kind == GlancePageKind.MISSED_CALL) {
+        return Intent(Intent.ACTION_VIEW, android.provider.CallLog.Calls.CONTENT_URI)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
     if (kind == GlancePageKind.WHATSAPP) {
         val wa = context.packageManager.getLaunchIntentForPackage("com.whatsapp")
             ?: context.packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")

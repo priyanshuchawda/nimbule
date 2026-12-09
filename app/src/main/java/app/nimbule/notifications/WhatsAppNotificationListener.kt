@@ -8,15 +8,16 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import androidx.glance.appwidget.updateAll
 import app.nimbule.data.MediaNotificationTracker
 import app.nimbule.data.MusicArtLoader
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.data.SmartGlanceState
+import app.nimbule.data.MissedCallRepository
 import app.nimbule.widgets.MusicTicker
-import app.nimbule.widgets.NowWidget
+import app.nimbule.widgets.WidgetRefresh
+import app.nimbule.widgets.WidgetRefreshReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,7 +60,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         } catch (_: SecurityException) {
         }
         MusicPublisher.request(applicationContext, force = true, immediate = true)
-        scope.launch { syncWhatsAppFromShade() }
+        scope.launch { syncNotificationSignals() }
     }
 
     override fun onListenerDisconnected() {
@@ -104,8 +105,9 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 MusicPublisher.request(applicationContext)
             }
         }
-        if (!WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
-        scope.launch { syncWhatsAppFromShade() }
+        if (WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName) ||
+            sbn.notification.category == android.app.Notification.CATEGORY_MISSED_CALL
+        ) scope.launch { syncNotificationSignals() }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -114,26 +116,24 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             MediaNotificationTracker.remove(sbn.packageName)
             MusicPublisher.request(applicationContext, immediate = true)
         }
-        if (!WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName)) return
-        scope.launch { syncWhatsAppFromShade() }
+        if (WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName) ||
+            sbn.notification.category == android.app.Notification.CATEGORY_MISSED_CALL
+        ) scope.launch { syncNotificationSignals() }
     }
 
-    private suspend fun syncWhatsAppFromShade() {
+    private suspend fun syncNotificationSignals() {
         val repo = WhatsAppRepository(applicationContext)
         val active = try {
             activeNotifications
         } catch (_: SecurityException) {
             null
         }
-        val preview = WhatsAppPreviewParser.pickActivePreview(active)
-        if (preview == null) {
-            repo.clear()
-        } else {
-            repo.save(preview)
-        }
-        if (SmartGlanceState.whatsappCardsEnabled(applicationContext)) {
-            NowWidget().updateAll(applicationContext)
-        }
+        if (active == null) return
+        repo.saveAll(WhatsAppPreviewParser.pickActivePreviews(active))
+        MissedCallRepository(applicationContext).sync(active)
+        if (SmartGlanceState.whatsappCardsEnabled(applicationContext) ||
+            SmartGlanceState.missedCallCardsEnabled(applicationContext)
+        ) WidgetRefresh.request(applicationContext, WidgetRefreshReason.SMART_GLANCE_SIGNAL_CHANGED)
     }
 
     private fun registerMediaSessions() {

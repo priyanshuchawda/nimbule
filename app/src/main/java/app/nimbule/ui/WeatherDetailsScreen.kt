@@ -49,7 +49,7 @@ internal fun WeatherDetailsContent() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun refresh() {
+    fun refresh(forceNetwork: Boolean = true) {
         scope.launch {
             loading = true
             error = null
@@ -57,8 +57,15 @@ internal fun WeatherDetailsContent() {
                 withContext(Dispatchers.IO) {
                     val repo = WeatherRepository(context)
                     val saved = repo.latest()
-                    val (lat, lon) = repo.coordsOrNull() ?: (LocationResolver.FALLBACK_LAT to LocationResolver.FALLBACK_LON)
-                    Triple(saved, OpenMeteoClient().fetchHourlyForecast(lat, lon, System.currentTimeMillis()), System.currentTimeMillis())
+                    val cached = repo.latestForecast()
+                    val fresh = saved != null && System.currentTimeMillis() - saved.fetchedAtEpochMs < 6L * 60 * 60_000L
+                    if (!forceNetwork && fresh && cached.isNotEmpty()) Triple(saved, cached, false)
+                    else {
+                        val (lat, lon) = repo.coordsOrNull() ?: (LocationResolver.FALLBACK_LAT to LocationResolver.FALLBACK_LON)
+                        val hours = OpenMeteoClient().fetchHourlyForecast(lat, lon, System.currentTimeMillis())
+                        repo.saveForecast(hours)
+                        Triple(saved, hours, true)
+                    }
                 }
             }
             outcome.onSuccess { (snapshot, hours, _) ->
@@ -69,7 +76,7 @@ internal fun WeatherDetailsContent() {
             loading = false
         }
     }
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) { refresh(forceNetwork = false) }
 
     Scaffold { insets ->
         Column(
@@ -96,7 +103,7 @@ internal fun WeatherDetailsContent() {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com")))
                 }) { Text("Weather source") }
             }
-            Text("Forecast is fetched only when you open this screen. Current conditions continue using Nimbule’s shared cached weather refresh.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Forecast is cached from Nimbule’s shared weather refresh; refresh manually when you need newer data.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

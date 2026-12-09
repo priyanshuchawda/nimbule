@@ -32,8 +32,8 @@ class CalendarRefreshWorker(
                 val eventDay = Instant.ofEpochMilli(it.beginEpochMs).atZone(ZoneId.systemDefault()).toLocalDate()
                 eventDay >= today && eventDay < tomorrow
             }
-            CalendarRepository(applicationContext).save(items, todayCount)
-            NowWidget().updateAll(applicationContext)
+            val changed = CalendarRepository(applicationContext).save(items, todayCount)
+            if (changed) NowWidget().updateAll(applicationContext)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

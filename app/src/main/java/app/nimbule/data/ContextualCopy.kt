@@ -58,7 +58,8 @@ object ContextualCopy {
         val time = NimbuleTime.time12h(item.beginEpochMs)
         val delta = item.beginEpochMs - nowEpochMs
         val starts = when {
-            delta < 0 -> "Now"
+            delta < 0 && item.endEpochMs > nowEpochMs -> "In progress"
+            delta < 0 -> "Ended"
             delta < 60_000L -> "Starting"
             delta < 60 * 60_000L -> "Starts in ${delta / 60_000L} min"
             delta < 24 * 60 * 60_000L -> "Starts in ${delta / 3_600_000L} hr"

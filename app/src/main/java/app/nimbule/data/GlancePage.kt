@@ -6,9 +6,10 @@ package app.nimbule.data
 enum class GlancePageKind {
     FALLBACK,
     GREETING,
-    WEATHER,
     REMINDER,
     BIRTHDAY,
+    MISSED_CALL,
+    WEATHER,
     COMMUTE,
     WHATSAPP,
 }

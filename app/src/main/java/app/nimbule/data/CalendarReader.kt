@@ -17,6 +17,8 @@ class CalendarReader(private val context: Context) {
      */
     fun upcoming(nowEpochMs: Long, horizonMs: Long = 48L * 60 * 60 * 1000, limit: Int = 8): List<CalendarItem> {
         if (!hasPermission()) return emptyList()
+        // Include events already in progress so the widget can show them as "Now" until END.
+        val queryStart = nowEpochMs - 24L * 60 * 60 * 1000
         val end = nowEpochMs + horizonMs
         val projection = arrayOf(
             CalendarContract.Instances.TITLE,
@@ -26,7 +28,7 @@ class CalendarReader(private val context: Context) {
             CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
         )
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
-            .appendPath(nowEpochMs.toString())
+            .appendPath(queryStart.toString())
             .appendPath(end.toString())
             .build()
         val seen = linkedSetOf<String>()
@@ -43,12 +45,13 @@ class CalendarReader(private val context: Context) {
             val endIdx = cursor.getColumnIndex(CalendarContract.Instances.END)
             val allDayIdx = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
             val calIdx = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_DISPLAY_NAME)
-            while (cursor.moveToNext() && items.size < limit) {
+            while (cursor.moveToNext()) {
                 val title = cursor.getString(titleIdx)?.trim().orEmpty()
                 if (title.isEmpty()) continue
                 val begin = cursor.getLong(beginIdx)
                 val end = if (endIdx >= 0) cursor.getLong(endIdx) else 0L
                 val allDay = cursor.getInt(allDayIdx) == 1
+                if (!allDay && end > 0L && end <= nowEpochMs) continue
                 val calName = cursor.getString(calIdx).orEmpty()
                 val key = "${title.lowercase()}|$begin|$end|$allDay"
                 if (!seen.add(key)) continue
@@ -66,6 +69,18 @@ class CalendarReader(private val context: Context) {
                 )
             }
         }
-        return items
+        val today = CalendarGlanceMapper.localCivilDate(nowEpochMs)
+        return items.asSequence()
+            .filter { item ->
+                if (item.allDay) {
+                    val date = CalendarGlanceMapper.allDayCivilDate(item.beginEpochMs)
+                    date.first > today.first || (date.first == today.first &&
+                        (date.second > today.second || (date.second == today.second && date.third >= today.third)))
+                }
+                else item.endEpochMs <= 0L || item.endEpochMs > nowEpochMs
+            }
+            .sortedBy { if (it.beginEpochMs < nowEpochMs && it.endEpochMs > nowEpochMs) nowEpochMs else it.beginEpochMs }
+            .take(limit)
+            .toList()
     }
 }

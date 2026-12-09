@@ -12,6 +12,10 @@ object GlancePageAssembler {
         nowEpochMs: Long,
         eventCount: Int = 0,
         calendarItems: List<CalendarItem> = emptyList(),
+        whatsappPreviews: List<WhatsAppPreview> = listOfNotNull(whatsapp),
+        missedCall: MissedCallSummary? = null,
+        forecast: List<WeatherForecastHour> = emptyList(),
+        weatherFetchedAtEpochMs: Long = 0L,
     ): List<GlancePage> {
         val weatherTemp = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) }
         val pages = mutableListOf<GlancePage>()
@@ -41,24 +45,56 @@ object GlancePageAssembler {
 
         pages += CalendarGlanceMapper.toPages(calendarItems, nowEpochMs, weatherTemp)
 
-        if (whatsapp != null &&
-            !WhatsAppPreviewParser.isOwnMessage(whatsapp.sender, whatsapp.body) &&
-            !WhatsAppPreviewParser.isStale(whatsapp, nowEpochMs)
-        ) {
-            val age = nowEpochMs - whatsapp.postedAtEpochMs
+        whatsappPreviews.forEach { preview ->
+            if (WhatsAppPreviewParser.isOwnMessage(preview.sender, preview.body) ||
+                WhatsAppPreviewParser.isStale(preview, nowEpochMs)
+            ) return@forEach
+            val age = nowEpochMs - preview.postedAtEpochMs
             val prio = when {
-                age <= NowMomentPicker.MESSAGE_FRESH_MS -> 100
-                age <= 2L * 60 * 60_000L -> 45
+                age <= 30L * 60_000L -> 66
+                age <= 2L * 60 * 60_000L -> 48
                 else -> 25
             }
             pages += GlancePage(
                 kind = GlancePageKind.WHATSAPP,
-                title = whatsapp.sender,
-                subtitle = ContextualCopy.whatsappSubtitle(whatsapp, nowEpochMs),
+                title = preview.sender,
+                subtitle = ContextualCopy.whatsappSubtitle(preview, nowEpochMs),
                 weatherTempLabel = weatherTemp,
                 priority = prio,
-                id = "whatsapp:${whatsapp.postedAtEpochMs}",
+                id = "whatsapp:${preview.sender.hashCode()}:${preview.postedAtEpochMs}",
             )
+        }
+
+        missedCall?.takeIf { nowEpochMs - it.postedAtEpochMs in 0..12L * 60 * 60_000L }?.let { call ->
+            val age = nowEpochMs - call.postedAtEpochMs
+            pages += GlancePage(
+                kind = GlancePageKind.MISSED_CALL,
+                title = if (call.count == 1) "Missed call from ${call.title}" else "${call.count} missed calls",
+                subtitle = "Phone · ${if (age < 60_000L) "Just now" else "${age / 60_000L} min ago"}",
+                weatherTempLabel = weatherTemp,
+                priority = if (age <= 30L * 60_000L) 88 else 58,
+                id = "missed-call:${call.postedAtEpochMs}:${call.count}",
+            )
+        }
+
+        if (weatherFetchedAtEpochMs > 0L && nowEpochMs - weatherFetchedAtEpochMs in 0..6L * 60 * 60_000L) {
+            WeatherIntelligence.important(forecast, nowEpochMs)?.let { hour ->
+                val title = WeatherIntelligence.title(hour)
+                pages += GlancePage(
+                    kind = GlancePageKind.WEATHER,
+                    title = title,
+                    subtitle = WeatherIntelligence.subtitle(hour),
+                    weatherTempLabel = weatherTemp,
+                    priority = when {
+                        hour.weatherCode in 95..99 -> 90
+                        (hour.precipitationProbability ?: 0) >= 80 -> 86
+                        (hour.precipitationProbability ?: 0) >= 60 -> 80
+                        hour.temperatureC >= 38.0 -> 76
+                        else -> 56
+                    },
+                    id = "weather:${weatherFetchedAtEpochMs}:${hour.timeLabel}:${hour.weatherCode}",
+                )
+            }
         }
         return pages
     }

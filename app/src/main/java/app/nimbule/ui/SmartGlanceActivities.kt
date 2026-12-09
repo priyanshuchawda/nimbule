@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,7 @@ import app.nimbule.data.BusPlace
 import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.GlancePage
 import app.nimbule.data.SmartGlanceState
+import app.nimbule.data.SmartGlancePalette
 import app.nimbule.widgets.NowWidget
 import app.nimbule.widgets.loadAtAGlance
 import app.nimbule.widgets.loadAtAGlancePages
@@ -195,6 +198,7 @@ private fun SmartGlanceSettingsScreen() {
     val current = remember { Calendar.getInstance() }
     var calendarEnabled by rememberSaveable { mutableStateOf(SmartGlanceState.calendarCardsEnabled(context)) }
     var whatsappEnabled by rememberSaveable { mutableStateOf(SmartGlanceState.whatsappCardsEnabled(context)) }
+    var missedCallsEnabled by rememberSaveable { mutableStateOf(SmartGlanceState.missedCallCardsEnabled(context)) }
     var commuteEnabled by rememberSaveable { mutableStateOf(SmartGlanceState.commuteEnabled(context)) }
     var busEnabled by rememberSaveable { mutableStateOf(SmartGlanceState.busCommuteEnabled(context)) }
     var metroEnabled by rememberSaveable { mutableStateOf(SmartGlanceState.metroCommuteEnabled(context)) }
@@ -202,6 +206,7 @@ private fun SmartGlanceSettingsScreen() {
     var end by rememberSaveable { mutableStateOf(SmartGlanceState.commuteEnd(context)) }
     var daysMask by rememberSaveable { mutableIntStateOf(SmartGlanceState.commuteDays(context)) }
     var place by rememberSaveable { mutableStateOf(BusPlaceStore.get(context)) }
+    var palette by rememberSaveable { mutableStateOf(SmartGlanceState.palette(context)) }
     var saved by rememberSaveable { mutableStateOf(false) }
     val weekdayEntries = listOf(
         Calendar.MONDAY to "Mon", Calendar.TUESDAY to "Tue", Calendar.WEDNESDAY to "Wed",
@@ -211,6 +216,7 @@ private fun SmartGlanceSettingsScreen() {
     fun save() {
         SmartGlanceState.setCalendarCardsEnabled(context, calendarEnabled)
         SmartGlanceState.setWhatsappCardsEnabled(context, whatsappEnabled)
+        SmartGlanceState.setMissedCallCardsEnabled(context, missedCallsEnabled)
         SmartGlanceState.setCommuteEnabled(context, commuteEnabled)
         SmartGlanceState.setBusCommuteEnabled(context, busEnabled)
         SmartGlanceState.setMetroCommuteEnabled(context, metroEnabled)
@@ -227,8 +233,33 @@ private fun SmartGlanceSettingsScreen() {
         ) {
             Text("Customize Smart Glance", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text("The widget uses synced calendar data, notification events, cached weather, and local transit schedules.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Greeting color", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Context cards use gentle matching colors. At night, the capsule switches to dark graphite.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            SmartGlancePalette.entries.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { option ->
+                        FilterChip(
+                            modifier = Modifier.weight(1f),
+                            selected = palette == option,
+                            onClick = {
+                                palette = option
+                                SmartGlanceState.setPalette(context, option)
+                                scope.launch { NowWidget().updateAll(context) }
+                            },
+                            label = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("●", color = Color(option.background))
+                                    Text(option.label, maxLines = 1)
+                                }
+                            },
+                        )
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
             PreferenceRow("Calendar cards", calendarEnabled, { calendarEnabled = it })
             PreferenceRow("WhatsApp cards", whatsappEnabled, { whatsappEnabled = it }, "Only the preview already available from notification access is used.")
+            PreferenceRow("Missed call cards", missedCallsEnabled, { missedCallsEnabled = it }, "Uses visible missed-call notifications. No call-log access is needed.")
             Text("Commute profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             PreferenceRow("Show commute in its time window", commuteEnabled, { commuteEnabled = it })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
