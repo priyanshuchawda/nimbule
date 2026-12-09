@@ -16,6 +16,8 @@ object PmpmlOfflineBusEstimator {
     private var cachedSchedules: List<PmpmlDirectionSchedule>? = null
     private val trackCache = ConcurrentHashMap<String, PmpmlBusTrack>()
 
+    fun schedulesForDetails(context: Context): List<PmpmlDirectionSchedule> = loadSchedules(context.applicationContext)
+
     fun estimate(
         context: Context,
         routes: List<PmpmlMapRoute>,

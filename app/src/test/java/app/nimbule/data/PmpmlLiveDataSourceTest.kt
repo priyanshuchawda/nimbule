@@ -21,4 +21,19 @@ class PmpmlLiveDataSourceTest {
     fun malformedPolylineReturnsNoGeometry() {
         assertThat(PmpmlLiveDataSource.decodePolyline("~")).isEmpty()
     }
+
+    @Test
+    fun routeSearchSupportsAlphanumericNumbersAndReturnsAllRouteVariants() {
+        val catalog = listOf(
+            PmpmlRouteCatalogEntry("178", "149", "149DOWN", "Down", "Nigdi", "Hadapsar", "", 34),
+            PmpmlRouteCatalogEntry("179", "149", "149UP", "Up", "Hadapsar", "Nigdi", "", 52),
+            PmpmlRouteCatalogEntry("116", "133A", "133ADOWN", "Down", "Columbia Hospital", "Ma Na Pa", "", 22),
+        )
+
+        assertThat(PmpmlRouteCatalog.matchingRouteNumbers(catalog, "133 a"))
+            .containsExactly("133A")
+        assertThat(PmpmlRouteCatalog.routeNumbersById(catalog, "149"))
+            .containsExactlyEntriesIn(mapOf("178" to "149", "179" to "149"))
+        assertThat(PmpmlRouteCatalog.routeNumbersById(catalog, "404")).isEmpty()
+    }
 }
