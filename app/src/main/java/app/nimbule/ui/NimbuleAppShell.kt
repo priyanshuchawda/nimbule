@@ -56,7 +56,6 @@ import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.BusPlaceStore
 import app.nimbule.data.BusPlaces
 import app.nimbule.widgets.BusLineReceiver
-import app.nimbule.widgets.GlanceCapsuleReceiver
 import app.nimbule.widgets.MusicCardReceiver
 import app.nimbule.widgets.MusicHeroReceiver
 import app.nimbule.widgets.MusicPosterReceiver
@@ -326,7 +325,6 @@ private data class WidgetCatalogItem(
 )
 
 private val widgetCatalog = listOf(
-    WidgetCatalogItem("Context", "A compact glance at the day", "Context", "◉", GlanceCapsuleReceiver::class.java),
     WidgetCatalogItem("Now", "Weather and upcoming context", "Context", "✦", NowWidgetReceiver::class.java),
     WidgetCatalogItem("Transit", "Bus and Metro departures", "Transit", "↗", BusLineReceiver::class.java),
     WidgetCatalogItem("Clock", "Scalloped analog clock", "Clock", "◷", ScallopClockReceiver::class.java),

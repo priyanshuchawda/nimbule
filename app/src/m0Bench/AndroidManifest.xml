@@ -6,8 +6,6 @@
         android:icon="@mipmap/ic_launcher_m0bench"
         tools:replace="android:label,android:icon">
         <profileable android:shell="true" />
-        <receiver android:name="app.nimbule.widgets.GlanceCapsuleReceiver"
-            android:label="@string/m0bench_widget_glance" tools:replace="android:label" />
         <receiver android:name="app.nimbule.widgets.MusicCardReceiver"
             android:label="@string/m0bench_widget_music_card" tools:replace="android:label" />
         <receiver android:name="app.nimbule.widgets.MusicHeroReceiver"

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nimbule</string>
-    <string name="widget_capsule_name">Nimbule Glance</string>
-    <string name="widget_capsule_description">At a Glance — next calendar event and weather, wallpaper colors.</string>
     <string name="notification_listener_label">Nimbule glance + music</string>
     <string name="widget_music_capsule_name">Music Capsule</string>
     <string name="widget_music_capsule_description">Controller pill — cover, title, output chip, prev/pause/next. Theme glass. Clock when idle.</string>
@@ -12,10 +10,10 @@
     <string name="widget_music_poster_description">Main song poster — tap left for previous, right for next, pause on top. Clock when idle.</string>
     <string name="widget_music_rich_name">Music Rich Banner</string>
     <string name="widget_music_rich_description">Full-bleed music banner with album art, output pill, waveform, and transport controls.</string>
-    <string name="music_widgets_pick_hint">Long-press home → Widgets → pick Capsule, Vinyl, Poster, or Rich Banner. One music widget + Context looks best.</string>
+    <string name="music_widgets_pick_hint">Long-press home → Widgets → pick Capsule, Vinyl, Poster, or Rich Banner. One music widget + Now looks best.</string>
     <string name="widget_clock_name">Nimbule Scallop Clock</string>
     <string name="widget_clock_description">Material You scallop clock face.</string>
-    <string name="widget_now_name">Nimbule Context</string>
+    <string name="widget_now_name">Nimbule Now</string>
     <string name="widget_now_description">At a Glance — next calendar event and weather, wallpaper colors.</string>
     <string name="widget_weather_bubble_name">Nimbule Weather</string>
     <string name="widget_weather_bubble_description">Tiny floating weather bubble.</string>

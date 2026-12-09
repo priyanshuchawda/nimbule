@@ -87,7 +87,6 @@ object WidgetRefresh {
                 BusLineFastPush.show(app)
             }
             WidgetRefreshTarget.POLAROID -> publishPolaroidAndWait(app)
-            WidgetRefreshTarget.CAPSULE -> GlanceCapsuleWidget().updateAll(app)
             WidgetRefreshTarget.MUSIC -> MusicPublisher.pushNow(app, force = true)
             WidgetRefreshTarget.NOW -> NowWidget().updateAll(app)
             WidgetRefreshTarget.WEATHER -> WeatherBubbleWidget().updateAll(app)

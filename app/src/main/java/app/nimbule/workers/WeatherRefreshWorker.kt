@@ -14,7 +14,6 @@ import androidx.work.WorkerParameters
 import app.nimbule.data.LocationResolver
 import app.nimbule.data.OpenMeteoClient
 import app.nimbule.data.WeatherRepository
-import app.nimbule.widgets.GlanceCapsuleWidget
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +44,6 @@ class WeatherRefreshWorker(
                 OpenMeteoClient().fetchCurrent(lat, lon, System.currentTimeMillis())
             }
             repo.save(snapshot)
-            GlanceCapsuleWidget().updateAll(applicationContext)
             app.nimbule.widgets.WeatherBubbleWidget().updateAll(applicationContext)
             app.nimbule.widgets.NowWidget().updateAll(applicationContext)
             Result.success()

@@ -30,7 +30,6 @@ import app.nimbule.widgets.BusLineCycleReceiver
 import app.nimbule.widgets.BusLineFastPush
 import app.nimbule.widgets.BusLineReceiver
 import app.nimbule.widgets.BusLineRenderer
-import app.nimbule.widgets.GlanceCapsuleWidget
 import app.nimbule.widgets.MusicCardWidget
 import app.nimbule.widgets.MusicHeroWidget
 import app.nimbule.widgets.MusicPosterWidget
@@ -664,7 +663,6 @@ class M0BenchDiagnosticsActivity : Activity() {
 
     private suspend fun updateGlanceProvider(provider: String) {
         when (provider) {
-            "capsule" -> M1Trace.asyncSpan("Glance.update.Capsule") { GlanceCapsuleWidget().updateAll(this) }
             "music-card" -> M1Trace.asyncSpan("Glance.update.MusicCard") { MusicCardWidget().updateAll(this) }
             "music-hero" -> M1Trace.asyncSpan("Glance.update.MusicHero") { MusicHeroWidget().updateAll(this) }
             "music-poster" -> M1Trace.asyncSpan("Glance.update.MusicPoster") { MusicPosterWidget().updateAll(this) }
@@ -924,14 +922,13 @@ class M0BenchDiagnosticsActivity : Activity() {
                     .put("scenario", "all-present-widget-provider-updates-direct")
                     .put("iterations", iterations)
                     .put("samples", samples)
-                    .put("includes", JSONArray(listOf("clock", "bus", "polaroid", "capsule", "music-card", "music-hero", "music-poster", "music-rich", "now", "weather")))
+                    .put("includes", JSONArray(listOf("clock", "bus", "polaroid", "music-card", "music-hero", "music-poster", "music-rich", "now", "weather")))
                     .put("note", "Direct provider path, not a launcher interaction; Music Rich has two installed instances."))
             }
         }
     }
 
     private suspend fun updateGlanceProviders() {
-        M1Trace.asyncSpan("Glance.update.Capsule") { GlanceCapsuleWidget().updateAll(this) }
         M1Trace.asyncSpan("Glance.update.MusicCard") { MusicCardWidget().updateAll(this) }
         M1Trace.asyncSpan("Glance.update.MusicHero") { MusicHeroWidget().updateAll(this) }
         M1Trace.asyncSpan("Glance.update.MusicPoster") { MusicPosterWidget().updateAll(this) }
@@ -991,7 +988,7 @@ class M0BenchDiagnosticsActivity : Activity() {
         const val EXTRA_PROVIDER = "m1.provider"
         const val EXTRA_FIXTURE = "m1.fixture"
         const val EXTRA_RUN_ID = "m1.runId"
-        val PROVIDERS = setOf("clock", "bus", "polaroid", "capsule", "music-card", "music-hero", "music-poster", "music-rich", "now", "weather")
+        val PROVIDERS = setOf("clock", "bus", "polaroid", "music-card", "music-hero", "music-poster", "music-rich", "now", "weather")
         val MEMORY_PROVIDERS = setOf("bus", "polaroid", "music-rich")
         val PUBLISHED_POLAROID_OUTCOMES = setOf(
             PolaroidFastPush.Outcome.PUBLISHED_SUCCESSFULLY,

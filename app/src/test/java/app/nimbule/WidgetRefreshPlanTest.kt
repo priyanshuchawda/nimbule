@@ -47,7 +47,6 @@ class WidgetRefreshPlanTest {
 
         val bluetooth = WidgetRefreshBatch.forReason(WidgetRefreshReason.BLUETOOTH_PERMISSION_CHANGED)
         assertThat(bluetooth.targets).containsExactly(
-            WidgetRefreshTarget.CAPSULE,
             WidgetRefreshTarget.MUSIC,
             WidgetRefreshTarget.NOW,
         )
@@ -353,7 +352,6 @@ class WidgetRefreshPlanTest {
         assertThat(nextBatch?.batch?.reasons)
             .containsExactly(WidgetRefreshReason.BLUETOOTH_PERMISSION_CHANGED)
         assertThat(nextBatch?.batch?.targets).containsExactly(
-            WidgetRefreshTarget.CAPSULE,
             WidgetRefreshTarget.MUSIC,
             WidgetRefreshTarget.NOW,
         )

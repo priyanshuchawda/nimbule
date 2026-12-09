@@ -11,7 +11,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.nimbule.data.CalendarReader
 import app.nimbule.data.CalendarRepository
-import app.nimbule.widgets.GlanceCapsuleWidget
 import app.nimbule.widgets.NowWidget
 import java.util.concurrent.TimeUnit
 import java.time.Instant
@@ -34,7 +33,6 @@ class CalendarRefreshWorker(
                 eventDay >= today && eventDay < tomorrow
             }
             CalendarRepository(applicationContext).save(items, todayCount)
-            GlanceCapsuleWidget().updateAll(applicationContext)
             NowWidget().updateAll(applicationContext)
             Result.success()
         } catch (cancelled: CancellationException) {

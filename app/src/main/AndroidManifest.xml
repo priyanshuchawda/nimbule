@@ -74,18 +74,6 @@
             android:theme="@style/Theme.Nimbule" />
 
         <receiver
-            android:name=".widgets.GlanceCapsuleReceiver"
-            android:exported="true"
-            android:label="@string/widget_capsule_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/glance_capsule_info" />
-        </receiver>
-
-        <receiver
             android:name=".widgets.MusicCardReceiver"
             android:exported="true"
             android:label="@string/widget_music_capsule_name">

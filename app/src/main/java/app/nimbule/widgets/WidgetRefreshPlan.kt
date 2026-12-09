@@ -14,7 +14,6 @@ private val allRefreshTargets = setOf(
     WidgetRefreshTarget.CLOCK,
     WidgetRefreshTarget.BUS,
     WidgetRefreshTarget.POLAROID,
-    WidgetRefreshTarget.CAPSULE,
     WidgetRefreshTarget.MUSIC,
     WidgetRefreshTarget.NOW,
     WidgetRefreshTarget.WEATHER,
@@ -23,7 +22,6 @@ private val allRefreshTargets = setOf(
 enum class WidgetRefreshTarget {
     CLOCK,
     BUS,
-    CAPSULE,
     MUSIC,
     NOW,
     WEATHER,
@@ -41,11 +39,11 @@ enum class WidgetRefreshReason(
     MUSIC_PROCESS_INITIALIZATION(setOf(WidgetRefreshTarget.MUSIC), immediate = false),
     PHOTO_PERMISSION_CHANGED(setOf(WidgetRefreshTarget.POLAROID), immediate = true),
     BLUETOOTH_PERMISSION_CHANGED(
-        setOf(WidgetRefreshTarget.CAPSULE, WidgetRefreshTarget.MUSIC, WidgetRefreshTarget.NOW),
+        setOf(WidgetRefreshTarget.MUSIC, WidgetRefreshTarget.NOW),
         immediate = true,
     ),
     EARBUD_STATUS_REFRESH(
-        setOf(WidgetRefreshTarget.CAPSULE, WidgetRefreshTarget.MUSIC, WidgetRefreshTarget.NOW),
+        setOf(WidgetRefreshTarget.MUSIC, WidgetRefreshTarget.NOW),
         immediate = true,
     ),
     EXPLICIT_REFRESH_ALL(allRefreshTargets, immediate = true),
