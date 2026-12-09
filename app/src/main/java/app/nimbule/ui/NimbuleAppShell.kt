@@ -160,7 +160,21 @@ private fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Eyebrow("YOUR PERSONAL SPACE")
-                Text("Nimbule", fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Nimbule", Modifier.weight(1f), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Surface(
+                        Modifier.clickable {
+                            context.startActivity(android.content.Intent(context, PuneMetroNetworkActivity::class.java))
+                        },
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .68f),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Row(Modifier.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("⌖", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 16.sp)
+                            Text("Full map", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                }
                 Text("Make your home yours.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -210,8 +224,13 @@ private fun HomeScreen(
                     }
                     QuickAccessCard("Settings", "Access and privacy", "⚙", Modifier.weight(1f), openSettings)
                 }
-                QuickAccessCard("Metro map", "Estimated train positions", "↗", Modifier.fillMaxWidth()) {
-                    context.startActivity(android.content.Intent(context, MetroMapActivity::class.java))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAccessCard("Metro map", "Train estimates", "↗", Modifier.weight(1f)) {
+                        context.startActivity(android.content.Intent(context, MetroMapActivity::class.java))
+                    }
+                    QuickAccessCard("Full Metro map", "Pune network", "⌖", Modifier.weight(1f)) {
+                        context.startActivity(android.content.Intent(context, PuneMetroNetworkActivity::class.java))
+                    }
                 }
                 QuickAccessCard("Bus map", "Offline estimates · live option", "↗", Modifier.fillMaxWidth()) {
                     context.startActivity(android.content.Intent(context, PmpmlBusMapActivity::class.java))
