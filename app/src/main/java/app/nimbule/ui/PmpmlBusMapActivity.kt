@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.nimbule.data.PmpmlLiveBus
+import app.nimbule.data.PmpmlBusScheduleResolver
 import app.nimbule.data.PmpmlLiveScheduleMatch
 import app.nimbule.data.PmpmlLiveScheduleMatcher
 import app.nimbule.data.PmpmlMatchConfidence
@@ -94,9 +96,15 @@ import app.nimbule.data.PmpmlMapRoute
 import app.nimbule.data.PmpmlMapStop
 import app.nimbule.data.PmpmlRouteCatalogEntry
 import app.nimbule.data.PmpmlRouteCatalog
+import app.nimbule.data.TransitRefreshPolicy
+import app.nimbule.data.TransitRequestGate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.atan2
@@ -125,7 +133,6 @@ private val busMapText = Color(0xFFF1F5F9)
 private val busMapMuted = Color(0xFF9AA8B4)
 private val bus165Color = Color(0xFF53D4AC)
 private val bus133aColor = Color(0xFFFFBD61)
-private val BUS_REFRESH_INTERVAL_MS = 30_000L
 private val BUS_STALE_AFTER_SECONDS = 120L
 
 private enum class BusSheetState(val visibleFraction: Float) {
@@ -148,6 +155,9 @@ private fun busLineColor(routeNumber: String) = if (routeNumber == "165") bus165
 private fun PmpmlBusMapScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val batterySaver = rememberTransitBatterySaver()
+    val liveRequestGate = remember { TransitRequestGate() }
+    val routeDetailsRequestGate = remember { TransitRequestGate() }
     var liveEnabled by rememberSaveable { mutableStateOf(false) }
     var routes by remember { mutableStateOf<List<PmpmlMapRoute>>(emptyList()) }
     var localSchedules by remember { mutableStateOf<List<PmpmlDirectionSchedule>>(emptyList()) }
@@ -177,6 +187,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
             routes = loaded
             localSchedules = withContext(Dispatchers.IO) { PmpmlOfflineBusEstimator.schedulesForDetails(context) }
         } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
             error = failure.message?.take(120) ?: "Offline bus map could not be loaded"
         } finally {
             loading = false
@@ -191,6 +202,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
             try {
                 routeCatalog = withContext(Dispatchers.IO) { PmpmlLiveDataSource.loadRouteCatalog(context) }
             } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
                 catalogError = failure.message?.take(120) ?: "Route catalogue could not be loaded"
             } finally {
                 catalogLoading = false
@@ -199,6 +211,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(lifecycleOwner, liveEnabled, selectedRoute, selectedOtherRouteNumber, routeCatalog) {
+        val requestGeneration = routeDetailsRequestGate.begin()
         val routeNumber = selectedOtherRouteNumber
         if (!liveEnabled || selectedRoute != "other" || routeNumber == null || routeCatalog.isEmpty()) {
             dynamicRoutes = emptyList()
@@ -216,10 +229,16 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
             catalogError = null
             try {
                 val details = withContext(Dispatchers.IO) {
-                    variants.map(PmpmlLiveDataSource::loadRouteDetails)
+                    variants.map { variant ->
+                        currentCoroutineContext().ensureActive()
+                        val detail = PmpmlLiveDataSource.loadRouteDetails(variant)
+                        currentCoroutineContext().ensureActive()
+                        detail
+                    }
                 }
-                dynamicRoutes = details
+                if (routeDetailsRequestGate.isCurrent(requestGeneration)) dynamicRoutes = details
             } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
                 catalogError = failure.message?.take(120) ?: "Route details could not be loaded"
             } finally {
                 selectedRouteLoading = false
@@ -257,7 +276,9 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(lifecycleOwner, liveEnabled, offlineVisibleRoutes, liveRouteNumbersById) {
+    val offlineRouteIds = remember(offlineVisibleRoutes) { offlineVisibleRoutes.map(PmpmlMapRoute::routeId).toSet() }
+    LaunchedEffect(lifecycleOwner, liveEnabled, offlineVisibleRoutes, offlineRouteIds, liveRouteNumbersById, localSchedules, batterySaver) {
+        val requestGeneration = liveRequestGate.begin()
         if (routes.isEmpty()) return@LaunchedEffect
         if (liveEnabled && liveRouteNumbersById.isEmpty()) {
             buses = emptyList()
@@ -266,26 +287,57 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
             return@LaunchedEffect
         }
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var consecutiveFailures = 0
+            val preparedOffline = if (!liveEnabled) {
+                withContext(Dispatchers.Default) {
+                    PmpmlOfflineBusEstimator.prepare(offlineVisibleRoutes, localSchedules)
+                }
+            } else null
             while (true) {
+                var nextDelayMs: Long
                 if (liveEnabled) {
-                    error = null
                     try {
                         val snapshot = withContext(Dispatchers.IO) {
                             PmpmlLiveDataSource.loadLiveSnapshot(liveRouteNumbersById)
                         }
+                        currentCoroutineContext().ensureActive()
+                        if (!liveRequestGate.isCurrent(requestGeneration)) break
                         buses = snapshot.buses
                         updatedAt = System.currentTimeMillis() / 1_000L
+                        consecutiveFailures = 0
+                        error = null
+                        nextDelayMs = TransitRefreshPolicy.liveIntervalMs(batterySaver)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (failure: Exception) {
+                        TransitRefreshPolicy.propagateCancellation(failure)
                         error = failure.message?.take(120) ?: "Live data could not be refreshed"
+                        consecutiveFailures++
+                        nextDelayMs = TransitRefreshPolicy.liveRetryDelayMs(
+                            consecutiveFailures,
+                            batterySaver,
+                            Random.nextDouble(0.8, 1.2),
+                        )
                     }
                 } else {
                     buses = withContext(Dispatchers.Default) {
-                        PmpmlOfflineBusEstimator.estimate(context, offlineVisibleRoutes)
+                        PmpmlOfflineBusEstimator.estimate(
+                            checkNotNull(preparedOffline),
+                            System.currentTimeMillis(),
+                        )
                     }
                     updatedAt = System.currentTimeMillis() / 1_000L
                     error = null
+                    nextDelayMs = if (buses.isEmpty()) {
+                        TransitRefreshPolicy.idleDelayMs(
+                            PmpmlBusScheduleResolver.millisUntilNextDeparture(
+                                System.currentTimeMillis(), localSchedules, offlineRouteIds,
+                            ),
+                            batterySaver,
+                        )
+                    } else TransitRefreshPolicy.offlineIntervalMs(batterySaver)
                 }
-                delay(if (liveEnabled) BUS_REFRESH_INTERVAL_MS else 1_000L)
+                delay(nextDelayMs)
             }
         }
     }
@@ -617,7 +669,7 @@ private fun BusMapCanvas(
                 .pointerInput(projection) {
                     detectTransformGestures { centroid, delta, factor, _ -> currentTransform(factor, centroid, delta) }
                 }
-                .pointerInput(projection, buses, zoom, pan) {
+                .pointerInput(projection) {
                     detectTapGestures(onDoubleTap = { currentZoom(2f) }, onTap = currentTap)
                 }
                 .semantics {
@@ -762,7 +814,16 @@ private fun BusLiveDetails(
     dragModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    val now = System.currentTimeMillis() / 1_000L
+    var now by remember(selectedBus?.entityKey, selectedBus?.fixEpochSeconds, updatedAt) {
+        mutableLongStateOf(System.currentTimeMillis() / 1_000L)
+    }
+    LaunchedEffect(selectedBus?.entityKey, selectedBus?.fixEpochSeconds, updatedAt) {
+        val fixTime = selectedBus?.fixEpochSeconds ?: return@LaunchedEffect
+        while (true) {
+            now = System.currentTimeMillis() / 1_000L
+            delay(TransitRefreshPolicy.detailTextDelayMs(now, fixTime, BUS_STALE_AFTER_SECONDS))
+        }
+    }
     val age = updatedAt?.let { (now - it).coerceAtLeast(0) }
     val counts = buses.groupingBy(PmpmlLiveBus::routeNumber).eachCount()
     val heading = selectedBus?.let { "Route ${it.routeNumber}" } ?: "Your bus routes"

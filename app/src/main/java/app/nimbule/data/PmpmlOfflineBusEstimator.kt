@@ -14,7 +14,13 @@ object PmpmlOfflineBusEstimator {
 
     @Volatile
     private var cachedSchedules: List<PmpmlDirectionSchedule>? = null
-    private val trackCache = ConcurrentHashMap<String, PmpmlBusTrack>()
+    private data class CachedTrack(val sourcePath: List<PmpmlMapPoint>, val track: PmpmlBusTrack)
+    private val trackCache = ConcurrentHashMap<String, CachedTrack>()
+
+    internal data class PreparedRoutes(
+        val tripIndex: PmpmlBusTripIndex,
+        val routeNumberById: Map<String, String>,
+    )
 
     fun schedulesForDetails(context: Context): List<PmpmlDirectionSchedule> = loadSchedules(context.applicationContext)
 
@@ -23,22 +29,43 @@ object PmpmlOfflineBusEstimator {
         routes: List<PmpmlMapRoute>,
         nowEpochMs: Long = System.currentTimeMillis(),
     ): List<PmpmlLiveBus> {
-        val schedules = loadSchedules(context.applicationContext)
-        val routesById = routes.associateBy(PmpmlMapRoute::routeId)
-        val tracks = schedules.mapNotNull { schedule ->
-            val route = routesById[schedule.routeId] ?: return@mapNotNull null
-            val track = trackCache.computeIfAbsent(schedule.routeId) {
-                PmpmlBusTrack.create(route.path) ?: throw IllegalStateException("Route ${route.routeId} has no usable path")
-            }
-            schedule.routeId to track
-        }.toMap()
+        return estimate(prepare(routes, loadSchedules(context.applicationContext)), nowEpochMs)
+    }
 
-        val routeNumberById = schedules.associate { it.routeId to it.routeNumber }
-        return PmpmlBusScheduleResolver.resolve(nowEpochMs, schedules, tracks).map { position ->
+    internal fun prepare(routes: List<PmpmlMapRoute>, schedules: List<PmpmlDirectionSchedule>): PreparedRoutes {
+        val routesById = routes.associateBy(PmpmlMapRoute::routeId)
+        val trips = ArrayList<PmpmlPreparedBusTrip>()
+        val routeNumbers = LinkedHashMap<String, String>()
+        for (schedule in schedules) {
+            val route = routesById[schedule.routeId] ?: continue
+            val cached = trackCache[schedule.routeId]
+            val track = if (cached?.sourcePath === route.path) cached.track else {
+                val built = PmpmlBusTrack.create(route.path)
+                    ?: throw IllegalStateException("Route ${route.routeId} has no usable path")
+                trackCache[schedule.routeId] = CachedTrack(route.path, built)
+                built
+            }
+            routeNumbers[schedule.routeId] = schedule.routeNumber
+            for (journey in schedule.journeys) {
+                val times = journey.timesSeconds
+                if (schedule.stops.size < 2 || times.size != schedule.stops.size) continue
+                var monotonic = true
+                for (index in 1 until times.size) {
+                    if (times[index] < times[index - 1]) { monotonic = false; break }
+                }
+                if (!monotonic) continue
+                trips += PmpmlPreparedBusTrip(schedule.routeId, journey.tripId, schedule.direction, schedule.stops, journey, track)
+            }
+        }
+        return PreparedRoutes(PmpmlBusTripIndex(trips), routeNumbers.toMap())
+    }
+
+    internal fun estimate(prepared: PreparedRoutes, nowEpochMs: Long): List<PmpmlLiveBus> {
+        return PmpmlBusScheduleResolver.resolvePrepared(nowEpochMs, prepared.tripIndex).map { position ->
             PmpmlLiveBus(
                 entityKey = "offline-${position.routeId}-${position.tripId}-${position.serviceDate}",
                 routeId = position.routeId,
-                routeNumber = routeNumberById[position.routeId] ?: "",
+                routeNumber = prepared.routeNumberById[position.routeId] ?: "",
                 latitude = position.latitude,
                 longitude = position.longitude,
                 bearingDegrees = position.bearingDegrees,

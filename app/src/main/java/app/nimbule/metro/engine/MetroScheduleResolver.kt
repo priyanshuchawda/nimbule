@@ -3,6 +3,7 @@ package app.nimbule.metro.engine
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 data class MetroCalendar(
     val serviceId: String,
@@ -47,7 +48,129 @@ data class MetroJourneyPosition(
     val approximate: Boolean = false,
 )
 
+/** Immutable calendar and trip indexes reused for each visible-map refresh. */
+private data class ScheduledMetroTrip(val journey: MetroJourney, val startSeconds: Int, val endSeconds: Int)
+
+private class ScheduledMetroTripIndex(journeys: List<MetroJourney>) {
+    private val trips = journeys.mapNotNull { journey ->
+        val stops = journey.stops
+        if (journey.frequencies.isNotEmpty() || stops.size < 2) return@mapNotNull null
+        var valid = true
+        for (i in 0 until stops.lastIndex) {
+            val a = stops[i]
+            val b = stops[i + 1]
+            if (a.arrivalSeconds > a.departureSeconds || a.departureSeconds > b.arrivalSeconds ||
+                b.arrivalSeconds > b.departureSeconds) {
+                valid = false
+                break
+            }
+        }
+        if (!valid) null else ScheduledMetroTrip(journey, stops.first().departureSeconds, stops.last().departureSeconds)
+    }.sortedBy(ScheduledMetroTrip::startSeconds)
+    private val prefixMaxEnd = IntArray(trips.size).also { ends ->
+        var maximum = Int.MIN_VALUE
+        trips.forEachIndexed { index, trip ->
+            maximum = maxOf(maximum, trip.endSeconds)
+            ends[index] = maximum
+        }
+    }
+
+    fun activeAt(elapsedSeconds: Int): List<MetroJourney> {
+        var low = 0
+        var high = trips.size
+        while (low < high) {
+            val middle = (low + high) ushr 1
+            if (trips[middle].startSeconds <= elapsedSeconds) low = middle + 1 else high = middle
+        }
+        var index = low - 1
+        var active: ArrayList<MetroJourney>? = null
+        while (index >= 0 && prefixMaxEnd[index] >= elapsedSeconds) {
+            val trip = trips[index]
+            if (trip.endSeconds >= elapsedSeconds) {
+                if (active == null) active = ArrayList()
+                active.add(trip.journey)
+            }
+            index--
+        }
+        return active ?: emptyList()
+    }
+}
+
+internal class MetroScheduleIndex internal constructor(
+    val calendarsById: Map<String, MetroCalendar>,
+    val exceptionsByServiceDate: Map<Pair<String, LocalDate>, List<MetroException>>,
+    val journeysByServiceId: Map<String, List<MetroJourney>>,
+) {
+    private val scheduledByServiceId = journeysByServiceId.mapValues { (_, journeys) -> ScheduledMetroTripIndex(journeys) }
+    private val frequenciesByServiceId = journeysByServiceId.mapValues { (_, journeys) -> journeys.filter { it.frequencies.isNotEmpty() } }
+
+    fun activeScheduled(serviceId: String, elapsedSeconds: Int) = scheduledByServiceId[serviceId]?.activeAt(elapsedSeconds).orEmpty()
+    fun frequencyJourneys(serviceId: String) = frequenciesByServiceId[serviceId].orEmpty()
+}
+
 object MetroScheduleResolver {
+    private val zone = ZoneId.of("Asia/Kolkata")
+
+    internal fun prepare(
+        calendars: List<MetroCalendar>,
+        exceptions: List<MetroException>,
+        journeys: List<MetroJourney>,
+    ): MetroScheduleIndex = MetroScheduleIndex(
+        calendarsById = calendars.associateBy(MetroCalendar::serviceId),
+        exceptionsByServiceDate = exceptions.groupBy { it.serviceId to it.date },
+        journeysByServiceId = journeys.groupBy(MetroJourney::serviceId),
+    )
+
+    /** Finds the next scheduled or frequency-block departure while no trains are active. */
+    fun millisUntilNextDeparture(
+        now: LocalDateTime,
+        calendars: List<MetroCalendar>,
+        exceptions: List<MetroException>,
+        journeys: List<MetroJourney>,
+    ): Long? {
+        return millisUntilNextDeparture(now, prepare(calendars, exceptions, journeys))
+    }
+
+    internal fun millisUntilNextDeparture(now: LocalDateTime, index: MetroScheduleIndex): Long? {
+        val nowEpochMillis = now.atZone(zone).toInstant().toEpochMilli()
+        val nowEpochSeconds = now.atZone(zone).toEpochSecond()
+        var nextEpochMillis = Long.MAX_VALUE
+
+        // Previous-day service can contain after-midnight GTFS times. A two-week lookahead
+        // covers the weekly service pattern; a periodic safety wake handles longer closures.
+        for (dayOffset in -1L..14L) {
+            val serviceDate = now.toLocalDate().plusDays(dayOffset)
+            for ((serviceId, serviceJourneys) in index.journeysByServiceId) {
+                val calendar = index.calendarsById[serviceId] ?: continue
+                if (!isActive(calendar, serviceDate, index.exceptionsByServiceDate[serviceId to serviceDate].orEmpty())) continue
+                val serviceStart = serviceDate.atStartOfDay(zone).toEpochSecond()
+                for (journey in serviceJourneys) {
+                    if (journey.frequencies.isEmpty()) {
+                        val departureSeconds = journey.stops.firstOrNull()?.departureSeconds ?: continue
+                        val candidate = (serviceStart + departureSeconds) * 1_000L
+                        if (candidate > nowEpochMillis && candidate < nextEpochMillis) nextEpochMillis = candidate
+                    } else {
+                        for (frequency in journey.frequencies) {
+                            if (frequency.headwaySeconds <= 0 || frequency.endSeconds <= frequency.startSeconds) continue
+                            val firstDeparture = serviceStart + frequency.startSeconds
+                            val nextDeparture = if (firstDeparture > nowEpochSeconds) firstDeparture else {
+                                val elapsed = nowEpochSeconds - firstDeparture
+                                firstDeparture + (elapsed / frequency.headwaySeconds + 1L) * frequency.headwaySeconds
+                            }
+                            val endExclusive = serviceStart + frequency.endSeconds
+                            val candidate = nextDeparture * 1_000L
+                            if (nextDeparture < endExclusive && candidate > nowEpochMillis && candidate < nextEpochMillis) {
+                                nextEpochMillis = candidate
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return nextEpochMillis.takeIf { it != Long.MAX_VALUE }
+            ?.let { (it - nowEpochMillis).coerceAtLeast(1L) }
+    }
+
     /** Resolves only scheduled templates; frequency-based services are represented separately as approximate. */
     fun resolve(
         now: LocalDateTime,
@@ -55,17 +178,22 @@ object MetroScheduleResolver {
         exceptions: List<MetroException>,
         journeys: List<MetroJourney>,
     ): List<MetroJourneyPosition> {
-        val calendarById = calendars.associateBy(MetroCalendar::serviceId)
-        val exceptionsByServiceDate = exceptions.groupBy { it.serviceId to it.date }
+        return resolve(now, prepare(calendars, exceptions, journeys))
+    }
+
+    internal fun resolve(now: LocalDateTime, index: MetroScheduleIndex): List<MetroJourneyPosition> {
         val serviceDates = listOf(now.toLocalDate(), now.toLocalDate().minusDays(1))
         return buildList {
             for (serviceDate in serviceDates) {
-                for (journey in journeys) {
-                    val calendar = calendarById[journey.serviceId] ?: continue
-                    if (!isActive(calendar, serviceDate, exceptionsByServiceDate[journey.serviceId to serviceDate].orEmpty())) continue
-                    if (journey.frequencies.isEmpty()) {
+                for (serviceId in index.journeysByServiceId.keys) {
+                    val calendar = index.calendarsById[serviceId] ?: continue
+                    if (!isActive(calendar, serviceDate, index.exceptionsByServiceDate[serviceId to serviceDate].orEmpty())) continue
+                    val elapsed = java.time.Duration.between(serviceDate.atStartOfDay(), now).seconds
+                        .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+                    for (journey in index.activeScheduled(serviceId, elapsed)) {
                         positionAt(journey, serviceDate, now)?.let(::add)
-                    } else {
+                    }
+                    index.frequencyJourneys(serviceId).forEach { journey ->
                         addAll(frequencyPositions(journey, serviceDate, now))
                     }
                 }
@@ -78,27 +206,36 @@ object MetroScheduleResolver {
         val templateLast = journey.stops.lastOrNull()?.arrivalSeconds ?: return emptyList()
         val nowSeconds = java.time.Duration.between(serviceDate.atStartOfDay(), now).seconds.toInt()
         val maxDuration = (templateLast - templateFirst).coerceAtLeast(0)
-        return buildList {
-            journey.frequencies.forEach { frequency ->
-                if (frequency.headwaySeconds <= 0 || frequency.endSeconds <= frequency.startSeconds) return@forEach
-                var start = frequency.startSeconds
-                while (start < frequency.endSeconds) {
-                    if (start <= nowSeconds && start + maxDuration >= nowSeconds) {
-                        val shift = start - templateFirst
-                        val shifted = journey.copy(
-                            tripId = "${journey.tripId}@$start",
-                            frequencies = emptyList(),
-                            stops = journey.stops.map { it.copy(
-                                arrivalSeconds = it.arrivalSeconds + shift,
-                                departureSeconds = it.departureSeconds + shift,
-                            ) },
-                        )
-                        positionAt(shifted, serviceDate, now)?.let { add(it.copy(approximate = !frequency.exactTimes)) }
-                    }
-                    start += frequency.headwaySeconds
+        val output = ArrayList<MetroJourneyPosition>()
+        journey.frequencies.forEach { frequency ->
+            if (frequency.headwaySeconds <= 0 || frequency.endSeconds <= frequency.startSeconds) return@forEach
+            val start = frequency.startSeconds.toLong()
+            val end = frequency.endSeconds.toLong()
+            val headway = frequency.headwaySeconds.toLong()
+            val duration = maxDuration.toLong()
+            val current = nowSeconds.toLong()
+            val minK = if (current - duration <= start) 0L else (current - duration - start + headway - 1L) / headway
+            val maxK = minOf(
+                (end - 1L - start) / headway,
+                if (current < start) -1L else (current - start) / headway,
+            )
+            var k = minK
+            while (k <= maxK) {
+                val departure = start + k * headway
+                val shift = departure.toInt() - templateFirst
+                val shiftedStops = journey.stops.map { stop ->
+                    stop.copy(arrivalSeconds = stop.arrivalSeconds + shift, departureSeconds = stop.departureSeconds + shift)
                 }
+                val shifted = journey.copy(
+                    tripId = "${journey.tripId}@$departure",
+                    frequencies = emptyList(),
+                    stops = shiftedStops,
+                )
+                positionAt(shifted, serviceDate, now)?.let { output += it.copy(approximate = !frequency.exactTimes) }
+                k++
             }
         }
+        return output
     }
 
     private fun isActive(calendar: MetroCalendar, date: LocalDate, exceptions: List<MetroException>): Boolean {

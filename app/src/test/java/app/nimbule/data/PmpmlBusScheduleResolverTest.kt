@@ -69,6 +69,89 @@ class PmpmlBusScheduleResolverTest {
     }
 
     @Test
+    fun preparedResolverMatchesReferenceAcrossTripAndStopBoundaries() {
+        val prepared = PmpmlOfflineBusEstimator.prepare(
+            listOf(PmpmlMapRoute("247", "165", "Down", "Route 165", trackPath(), emptyList())),
+            listOf(schedule),
+        )
+        val nowTimes = listOf(9 * 3_600 + 59 * 60, 10 * 3_600, 10 * 3_600 + 1,
+            10 * 3_600 + 120, 10 * 3_600 + 121, 10 * 3_600 + 240, 10 * 3_600 + 241)
+
+        nowTimes.forEach { seconds ->
+            val now = localEpochMillis(2026, 12, 8, 0, 0) + seconds * 1_000L
+            val reference = PmpmlBusScheduleResolver.resolve(now, listOf(schedule), mapOf("247" to track))
+            val optimized = PmpmlBusScheduleResolver.resolvePrepared(now, prepared.tripIndex)
+            assertThat(optimized).isEqualTo(reference)
+        }
+    }
+
+    @Test
+    fun preparedTripIndexHandlesOverlappingAndOvernightTrips() {
+        val trips = listOf(
+            schedule.copy(journeys = listOf(PmpmlScheduledJourney("late", listOf(10 * 3_600 + 30, 10 * 3_600 + 150, 10 * 3_600 + 270)))),
+            schedule.copy(journeys = listOf(PmpmlScheduledJourney("early", listOf(10 * 3_600, 10 * 3_600 + 120, 10 * 3_600 + 240)))),
+            schedule.copy(journeys = listOf(PmpmlScheduledJourney("overnight", listOf(23 * 3_600 + 58 * 60, 24 * 3_600 + 2 * 60, 24 * 3_600 + 4 * 60)))),
+        )
+        val prepared = PmpmlOfflineBusEstimator.prepare(
+            listOf(PmpmlMapRoute("247", "165", "Down", "Route 165", trackPath(), emptyList())), trips,
+        )
+        val testTimes = listOf(
+            localEpochMillis(2026, 12, 8, 10, 1),
+            localEpochMillis(2026, 12, 8, 10, 1),
+            localEpochMillis(2026, 12, 9, 0, 0),
+        )
+        testTimes.forEach { now ->
+            val reference = PmpmlBusScheduleResolver.resolve(now, trips, mapOf("247" to track))
+            val optimized = PmpmlBusScheduleResolver.resolvePrepared(now, prepared.tripIndex)
+            assertThat(optimized).isEqualTo(reference)
+        }
+    }
+
+    @Test
+    fun preparedTrackCacheRebuildsWhenRoutePathChanges() {
+        val firstPath = trackPath()
+        val secondPath = listOf(PmpmlMapPoint(18.01, 73.0), PmpmlMapPoint(18.01, 73.01))
+        val firstPrepared = PmpmlOfflineBusEstimator.prepare(
+            listOf(PmpmlMapRoute("cache-test", "165", "Down", "Route 165", firstPath, emptyList())),
+            listOf(schedule.copy(routeId = "cache-test")),
+        )
+        val secondPrepared = PmpmlOfflineBusEstimator.prepare(
+            listOf(PmpmlMapRoute("cache-test", "165", "Down", "Route 165", secondPath, emptyList())),
+            listOf(schedule.copy(routeId = "cache-test")),
+        )
+        val now = localEpochMillis(2026, 12, 8, 10, 1)
+
+        assertThat(PmpmlBusScheduleResolver.resolvePrepared(now, firstPrepared.tripIndex).single().latitude)
+            .isWithin(0.00001).of(18.0)
+        assertThat(PmpmlBusScheduleResolver.resolvePrepared(now, secondPrepared.tripIndex).single().latitude)
+            .isWithin(0.00001).of(18.01)
+    }
+
+    private fun trackPath() = listOf(PmpmlMapPoint(18.0, 73.0), PmpmlMapPoint(18.0, 73.01))
+
+    @Test
+    fun nextDepartureDelayHandlesDailyAndAfterMidnightTrips() {
+        val early = schedule.copy(journeys = listOf(PmpmlScheduledJourney("early", listOf(4 * 60, 5 * 60, 6 * 60))))
+        val beforeMidnight = localEpochMillis(2026, 12, 8, 23, 59)
+        assertThat(PmpmlBusScheduleResolver.millisUntilNextDeparture(beforeMidnight, listOf(early), setOf("247")))
+            .isEqualTo(5 * 60_000L)
+
+        val afterMidnightTrip = schedule.copy(
+            journeys = listOf(PmpmlScheduledJourney("overnight-start", listOf(24 * 3_600 + 5 * 60, 24 * 3_600 + 6 * 60, 24 * 3_600 + 7 * 60))),
+        )
+        val justBeforeDeparture = localEpochMillis(2026, 12, 9, 0, 4)
+        assertThat(PmpmlBusScheduleResolver.millisUntilNextDeparture(justBeforeDeparture, listOf(afterMidnightTrip), setOf("247")))
+            .isEqualTo(60_000L)
+    }
+
+    @Test
+    fun nextDepartureIgnoresRoutesOutsideCurrentFilter() {
+        assertThat(PmpmlBusScheduleResolver.millisUntilNextDeparture(
+            localEpochMillis(2026, 12, 8, 9, 0), listOf(schedule), setOf("116"),
+        )).isNull()
+    }
+
+    @Test
     fun matchesLiveFixToLocalJourneyAndSeparatesGpsTimeFromScheduleDelay() {
         val bus = PmpmlLiveBus(
             entityKey = "vehicle-1", routeId = "247", routeNumber = "165",

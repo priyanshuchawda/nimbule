@@ -10,6 +10,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 data class PmpmlMapPoint(val latitude: Double, val longitude: Double)
 
@@ -97,7 +102,36 @@ object PmpmlLiveDataSource {
         RouteSpec("133A", "116", "133ADOWN"),
         RouteSpec("133A", "117", "133AUP"),
     )
-    private val routeDetailsCache = ConcurrentHashMap<String, PmpmlMapRoute>()
+    internal class RouteDetailsLruCache(
+        private val maxEntries: Int,
+        private val maxGeometryUnits: Int = Int.MAX_VALUE,
+    ) {
+        init {
+            require(maxEntries > 0 && maxGeometryUnits > 0)
+        }
+
+        private data class Entry(val route: PmpmlMapRoute, val weight: Int)
+        private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
+        private var totalWeight = 0
+
+        @Synchronized fun get(routeId: String): PmpmlMapRoute? = entries[routeId]?.route
+
+        @Synchronized fun put(routeId: String, route: PmpmlMapRoute) {
+            entries.remove(routeId)?.let { totalWeight -= it.weight }
+            val weight = route.path.size + route.stops.size
+            if (weight > maxGeometryUnits) return
+            while (entries.isNotEmpty() && (entries.size >= maxEntries || totalWeight + weight > maxGeometryUnits)) {
+                val eldest = entries.entries.iterator().next()
+                totalWeight -= eldest.value.weight
+                entries.remove(eldest.key)
+            }
+            entries[routeId] = Entry(route, weight)
+            totalWeight += weight
+        }
+    }
+
+    private val routeDetailsCache = RouteDetailsLruCache(maxEntries = 32, maxGeometryUnits = 50_000)
+    private val routeDetailLoads = ConcurrentHashMap<String, FutureTask<PmpmlMapRoute>>()
     private const val ROUTE_CATALOG_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1_000L
 
     private data class LiveBusTripJoin(val bus: PmpmlLiveBus, val tripId: String, val stopId: String?)
@@ -178,15 +212,36 @@ object PmpmlLiveDataSource {
             }
             parsed
         } catch (failure: Exception) {
+            TransitRefreshPolicy.propagateCancellation(failure)
             cached ?: throw IOException("Could not load the PMPML route catalogue", failure)
         }
     }
 
     /** Loads stops and geometry only for the selected public route's direction variants. */
-    fun loadRouteDetails(entry: PmpmlRouteCatalogEntry): PmpmlMapRoute =
-        routeDetailsCache[entry.routeId] ?: synchronized(routeDetailsCache) {
-            routeDetailsCache[entry.routeId] ?: run {
-                val detail = runCatching {
+    fun loadRouteDetails(entry: PmpmlRouteCatalogEntry): PmpmlMapRoute {
+        routeDetailsCache.get(entry.routeId)?.let { return it }
+        val candidate = FutureTask { loadRouteDetailsUncached(entry) }
+        val existing = routeDetailLoads.putIfAbsent(entry.routeId, candidate)
+        val task = existing ?: candidate.also { it.run() }
+        if (existing == null) routeDetailLoads.remove(entry.routeId, candidate)
+        return try {
+            task.get()
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw CancellationException("Cancelled while loading route ${entry.routeNumber}").apply {
+                initCause(interrupted)
+            }
+        } catch (failed: ExecutionException) {
+            val cause = failed.cause ?: failed
+            if (cause is CancellationException) throw cause
+            throw cause as? IOException ?: IOException("Could not load route ${entry.routeNumber}", cause)
+        }
+    }
+
+    private fun loadRouteDetailsUncached(entry: PmpmlRouteCatalogEntry): PmpmlMapRoute {
+        routeDetailsCache.get(entry.routeId)?.let { return it }
+        return run {
+                val detail = try {
                     val routeName = entry.longName.substringBefore(" towards ")
                     val encodedName = URLEncoder.encode(routeName, Charsets.UTF_8.name())
                     val response = getJson("$CHARTR_BASE/transit_route_details?route=$encodedName", chartr = true)
@@ -207,15 +262,18 @@ object PmpmlLiveDataSource {
                         PmpmlMapStop(stop.optString("stop_id"), stop.optString("name"), PmpmlMapPoint(latitude, longitude))
                     }
                     PmpmlMapRoute(entry.routeId, entry.routeNumber, entry.direction, entry.longName, path, stops)
-                }.getOrElse { failure ->
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    TransitRefreshPolicy.propagateCancellation(failure)
                     val fallbackPath = decodePolyline(entry.encodedPolyline)
                     if (fallbackPath.size < 2) throw IOException("Route geometry is unavailable for ${entry.longName}", failure)
                     PmpmlMapRoute(entry.routeId, entry.routeNumber, entry.direction, entry.longName, fallbackPath, emptyList())
                 }
-                routeDetailsCache[entry.routeId] = detail
+                routeDetailsCache.put(entry.routeId, detail)
                 detail
-            }
         }
+    }
 
     internal fun parseRouteCatalog(root: JSONObject): List<PmpmlRouteCatalogEntry> {
         val routeArray = root.optJSONArray("routes") ?: return emptyList()
@@ -258,9 +316,11 @@ object PmpmlLiveDataSource {
     }.getOrNull()
 
     /** Returns GPS fixes from GTFS-Realtime, including timestamps so the UI can mark stale buses. */
-    fun loadLiveSnapshot(routeNumbersById: Map<String, String> = routeSpecs.associate { it.routeId to it.number }): PmpmlLiveSnapshot {
+    suspend fun loadLiveSnapshot(routeNumbersById: Map<String, String> = routeSpecs.associate { it.routeId to it.number }): PmpmlLiveSnapshot {
+        currentCoroutineContext().ensureActive()
         if (routeNumbersById.isEmpty()) return PmpmlLiveSnapshot(emptyList(), false)
         val response = getJson("$RECLAIM_BASE/vehicle_positions.json", chartr = false)
+        currentCoroutineContext().ensureActive()
         val entities = response.optJSONArray("entity") ?: return PmpmlLiveSnapshot(emptyList(), false)
         val candidates = buildList {
             for (index in 0 until entities.length()) {
@@ -304,9 +364,15 @@ object PmpmlLiveDataSource {
             }
         }
         val tripIds = candidates.asSequence().map(LiveBusTripJoin::tripId).filter(String::isNotBlank).toSet()
-        val tripUpdates = if (tripIds.isEmpty()) null else runCatching {
+        currentCoroutineContext().ensureActive()
+        val tripUpdates = if (tripIds.isEmpty()) null else try {
             getJson("$RECLAIM_BASE/trip_updates.json", chartr = false)
-        }.getOrNull()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        currentCoroutineContext().ensureActive()
         val arrivalByTripAndStop = HashMap<String, HashMap<String, Long>>()
         tripUpdates?.optJSONArray("entity")?.let { tripEntities ->
             for (index in 0 until tripEntities.length()) {

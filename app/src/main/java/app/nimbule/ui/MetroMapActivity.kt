@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import app.nimbule.data.TransitRefreshPolicy
 import app.nimbule.metro.data.MetroDataset
 import app.nimbule.metro.data.MetroMapLine
 import app.nimbule.metro.data.MetroPoint
@@ -75,6 +76,7 @@ import app.nimbule.metro.data.MetroAssetReader
 import app.nimbule.metro.engine.MetroJourneyPosition
 import app.nimbule.metro.engine.MetroScheduleResolver
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
@@ -130,6 +132,7 @@ private fun stationMapLabel(name: String): String = when (name.trim().lowercase(
 private fun MetroMapScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val batterySaver = rememberTransitBatterySaver()
     var dataset by remember { mutableStateOf<MetroDataset?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var selectedLine by remember { mutableStateOf("all") }
@@ -144,16 +147,39 @@ private fun MetroMapScreen(onBack: () -> Unit) {
     var initialCameraPositioned by remember { mutableStateOf(false) }
 
     LaunchedEffect(context) {
-        runCatching { withContext(Dispatchers.IO) { MetroAssetReader.read(context.applicationContext) } }
-            .onSuccess { dataset = it }
-            .onFailure { loadError = it.message ?: "Metro map data could not be opened" }
+        try {
+            dataset = withContext(Dispatchers.IO) { MetroAssetReader.read(context.applicationContext) }
+            loadError = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            loadError = failure.message ?: "Metro map data could not be opened"
+        }
     }
-    LaunchedEffect(lifecycleOwner, dataset) {
+    LaunchedEffect(lifecycleOwner, dataset, batterySaver) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val currentDataset = dataset ?: return@repeatOnLifecycle
+            val scheduleIndex = withContext(Dispatchers.Default) {
+                MetroScheduleResolver.prepare(
+                    currentDataset.calendars, currentDataset.exceptions, currentDataset.journeys,
+                )
+            }
             while (true) {
-                now = LocalDateTime.now(ZoneId.of("Asia/Kolkata"))
-                dataset?.let { positions = MetroScheduleResolver.resolve(now, it.calendars, it.exceptions, it.journeys) }
-                delay(1_000)
+                val currentTime = LocalDateTime.now(ZoneId.of("Asia/Kolkata"))
+                now = currentTime
+                val currentPositions = withContext(Dispatchers.Default) {
+                    MetroScheduleResolver.resolve(currentTime, scheduleIndex)
+                }
+                positions = currentPositions
+                val nextDelay = if (currentPositions.isEmpty()) {
+                    TransitRefreshPolicy.idleDelayMs(
+                        withContext(Dispatchers.Default) {
+                            MetroScheduleResolver.millisUntilNextDeparture(currentTime, scheduleIndex)
+                        },
+                        batterySaver,
+                    )
+                } else TransitRefreshPolicy.offlineIntervalMs(batterySaver)
+                delay(nextDelay)
             }
         }
     }
@@ -415,7 +441,7 @@ private fun MetroNetworkCanvas(
             .pointerInput(projection) {
                 detectTransformGestures { centroid, delta, zoomChange, _ -> currentOnTransform(zoomChange, centroid, delta) }
             }
-            .pointerInput(projection, positions, lines, zoom, pan) {
+            .pointerInput(projection) {
                 detectTapGestures(
                     onDoubleTap = { currentOnZoomBy(2f) },
                     onTap = { currentOnTap(it, projection) },

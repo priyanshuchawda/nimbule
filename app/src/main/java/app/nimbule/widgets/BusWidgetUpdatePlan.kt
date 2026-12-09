@@ -75,3 +75,19 @@ internal object BusWidgetUpdatePlan {
 
     fun isSystemRefreshAction(action: String?): Boolean = action in systemRefreshActions
 }
+
+/** Tracks last successfully published content per widget instance. Caller serializes access. */
+internal class BusWidgetPublicationCache {
+    private val fingerprintsByWidget = HashMap<Int, String>()
+
+    fun changedWidgetIds(widgetIds: List<Int>, fingerprint: String): List<Int> =
+        widgetIds.filter { fingerprintsByWidget[it] != fingerprint }
+
+    fun record(widgetIds: List<Int>, fingerprint: String) {
+        widgetIds.forEach { fingerprintsByWidget[it] = fingerprint }
+    }
+
+    fun retain(widgetIds: Set<Int>) {
+        fingerprintsByWidget.keys.retainAll(widgetIds)
+    }
+}

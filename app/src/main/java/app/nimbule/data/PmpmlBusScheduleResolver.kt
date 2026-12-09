@@ -33,6 +33,56 @@ data class PmpmlBusTrackPosition(
     val serviceDate: LocalDate,
 )
 
+internal data class PmpmlPreparedBusTrip(
+    val routeId: String,
+    val tripId: String,
+    val direction: String,
+    val stops: List<PmpmlScheduledStop>,
+    val journey: PmpmlScheduledJourney,
+    val track: PmpmlBusTrack,
+) {
+    val startSeconds: Int get() = journey.timesSeconds.first()
+    val endSeconds: Int get() = journey.timesSeconds.last()
+}
+
+/** Finds active daily trips without scanning every timetable row on each refresh. */
+internal class PmpmlBusTripIndex(journeys: List<PmpmlPreparedBusTrip>) {
+    private val byStart = journeys.sortedWith(
+        compareBy<PmpmlPreparedBusTrip> { it.startSeconds }
+            .thenBy { it.routeId }
+            .thenBy { it.direction }
+            .thenBy { it.tripId },
+    )
+    private val prefixMaxEnd = IntArray(byStart.size).also { maxima ->
+        var maximum = Int.MIN_VALUE
+        byStart.forEachIndexed { index, trip ->
+            maximum = maxOf(maximum, trip.endSeconds)
+            maxima[index] = maximum
+        }
+    }
+
+    fun activeAt(elapsedSeconds: Int): List<PmpmlPreparedBusTrip> {
+        var low = 0
+        var high = byStart.size
+        while (low < high) {
+            val middle = (low + high) ushr 1
+            if (byStart[middle].startSeconds <= elapsedSeconds) low = middle + 1 else high = middle
+        }
+
+        var index = low - 1
+        var matches: ArrayList<PmpmlPreparedBusTrip>? = null
+        while (index >= 0 && prefixMaxEnd[index] >= elapsedSeconds) {
+            val trip = byStart[index]
+            if (trip.endSeconds >= elapsedSeconds) {
+                if (matches == null) matches = ArrayList()
+                matches.add(trip)
+            }
+            index--
+        }
+        return matches ?: emptyList()
+    }
+}
+
 data class PmpmlLiveScheduleMatch(
     val direction: String,
     val tripId: String,
@@ -83,8 +133,9 @@ object PmpmlLiveScheduleMatcher {
         if (routeSchedules.isEmpty()) return none(route.direction)
 
         val localDate = Instant.ofEpochSecond(bus.fixEpochSeconds).atZone(zone).toLocalDate()
-        val candidates = buildList {
-            for (serviceDate in listOf(localDate, localDate.minusDays(1))) {
+        var best: Candidate? = null
+        var secondBest: Candidate? = null
+        for (serviceDate in listOf(localDate, localDate.minusDays(1))) {
                 val serviceStart = serviceDate.atStartOfDay(zone).toEpochSecond()
                 for (schedule in routeSchedules) {
                     if (schedule.stops.size < 2) continue
@@ -100,28 +151,35 @@ object PmpmlLiveScheduleMatcher {
                         if (kotlin.math.abs(delta) > 90 * 60L) continue
                         val continuityPenalty = if (preferredTripId != null && journey.tripId != preferredTripId) 5 * 60L else 0L
                         val score = kotlin.math.abs(delta) + (projection.crossTrackMeters * 2.0).toLong() + continuityPenalty
-                        add(Candidate(schedule, journey, serviceStart, distance, projection.crossTrackMeters, expectedEpoch, score))
+                        val candidate = Candidate(schedule, journey, serviceStart, distance, projection.crossTrackMeters, expectedEpoch, score)
+                        val currentBest = best
+                        if (currentBest == null || score < currentBest.score) {
+                            secondBest = currentBest
+                            best = candidate
+                        } else {
+                            val currentSecond = secondBest
+                            if (currentSecond == null || score < currentSecond.score) secondBest = candidate
+                        }
                     }
                 }
-            }
-        }.sortedBy(Candidate::score)
-        val best = candidates.firstOrNull() ?: return none(route.direction)
-        val gap = candidates.getOrNull(1)?.let { it.score - best.score } ?: Long.MAX_VALUE
+        }
+        val selected = best ?: return none(route.direction)
+        val gap = secondBest?.let { it.score - selected.score } ?: Long.MAX_VALUE
         val confidence = when {
-            best.crossTrackMeters <= 120.0 && kotlin.math.abs(bus.fixEpochSeconds - best.expectedEpoch) <= 20 * 60L && gap >= 120L -> PmpmlMatchConfidence.HIGH
-            best.crossTrackMeters <= 350.0 && kotlin.math.abs(bus.fixEpochSeconds - best.expectedEpoch) <= 45 * 60L && gap >= 60L -> PmpmlMatchConfidence.LOW
+            selected.crossTrackMeters <= 120.0 && kotlin.math.abs(bus.fixEpochSeconds - selected.expectedEpoch) <= 20 * 60L && gap >= 120L -> PmpmlMatchConfidence.HIGH
+            selected.crossTrackMeters <= 350.0 && kotlin.math.abs(bus.fixEpochSeconds - selected.expectedEpoch) <= 45 * 60L && gap >= 60L -> PmpmlMatchConfidence.LOW
             else -> PmpmlMatchConfidence.NONE
         }
-        if (confidence == PmpmlMatchConfidence.NONE) return none(best.schedule.direction)
+        if (confidence == PmpmlMatchConfidence.NONE) return none(selected.schedule.direction)
 
-        val stops = best.schedule.stops
-        val times = best.journey.timesSeconds
-        val stopIndex = stops.indexOfFirst { it.distanceMeters > best.distanceMeters + 15.0 }
+        val stops = selected.schedule.stops
+        val times = selected.journey.timesSeconds
+        val stopIndex = stops.indexOfFirst { it.distanceMeters > selected.distanceMeters + 15.0 }
             .takeIf { it >= 0 } ?: stops.lastIndex
-        val nextIndex = stopIndex.takeIf { it > 0 && stops[it].distanceMeters >= best.distanceMeters }
+        val nextIndex = stopIndex.takeIf { it > 0 && stops[it].distanceMeters >= selected.distanceMeters }
         val previousIndex = nextIndex?.minus(1)
-        val scheduleDelay = bus.fixEpochSeconds - best.expectedEpoch
-        fun epochAt(index: Int): Long = best.serviceStart + times[index]
+        val scheduleDelay = bus.fixEpochSeconds - selected.expectedEpoch
+        fun epochAt(index: Int): Long = selected.serviceStart + times[index]
         val upcoming = (nextIndex ?: stops.size).let { start ->
             (start until minOf(stops.size, start + upcomingLimit.coerceAtLeast(0))).map { index ->
                 val scheduled = epochAt(index)
@@ -130,8 +188,8 @@ object PmpmlLiveScheduleMatcher {
         }
         val nextArrival = nextIndex?.let(::epochAt)
         return PmpmlLiveScheduleMatch(
-            direction = best.schedule.direction,
-            tripId = best.journey.tripId,
+            direction = selected.schedule.direction,
+            tripId = selected.journey.tripId,
             previousStop = previousIndex?.let { stops[it].name },
             nextStop = nextIndex?.let { stops[it].name },
             scheduledArrivalEpochSeconds = nextArrival,
@@ -139,7 +197,7 @@ object PmpmlLiveScheduleMatcher {
             tripDepartureEpochSeconds = best.serviceStart + times.first(),
             scheduledDepartureEpochSeconds = previousIndex?.let(::epochAt),
             delaySeconds = scheduleDelay,
-            distanceToNextStopMeters = nextIndex?.let { (stops[it].distanceMeters - best.distanceMeters).toInt().coerceAtLeast(0) },
+            distanceToNextStopMeters = nextIndex?.let { (stops[it].distanceMeters - selected.distanceMeters).toInt().coerceAtLeast(0) },
             upcomingStops = upcoming,
             confidence = confidence,
         )
@@ -204,8 +262,13 @@ class PmpmlBusTrack private constructor(
 
     fun pointAt(distanceMeters: Double): Pair<PmpmlMapPoint, Float> {
         val target = distanceMeters.coerceIn(0.0, lengthMeters)
-        var segment = 0
-        while (segment < cumulativeMeters.lastIndex - 1 && cumulativeMeters[segment + 1] < target) segment++
+        var low = 1
+        var high = cumulativeMeters.lastIndex
+        while (low < high) {
+            val middle = (low + high) ushr 1
+            if (cumulativeMeters[middle] < target) low = middle + 1 else high = middle
+        }
+        val segment = low - 1
         val segmentLength = (cumulativeMeters[segment + 1] - cumulativeMeters[segment]).coerceAtLeast(0.001)
         val fraction = ((target - cumulativeMeters[segment]) / segmentLength).coerceIn(0.0, 1.0)
         val from = path[segment]
@@ -249,6 +312,32 @@ class PmpmlBusTrack private constructor(
 
 object PmpmlBusScheduleResolver {
     private val zone = ZoneId.of("Asia/Kolkata")
+
+    /** Returns the next daily-matrix trip start, including GTFS-style after-midnight times. */
+    fun millisUntilNextDeparture(
+        nowEpochMillis: Long,
+        schedules: List<PmpmlDirectionSchedule>,
+        routeIds: Set<String>,
+    ): Long? {
+        if (schedules.isEmpty() || routeIds.isEmpty()) return null
+        val now = Instant.ofEpochMilli(nowEpochMillis)
+        val today = now.atZone(zone).toLocalDate()
+        val nowSeconds = now.epochSecond
+        var nextSeconds = Long.MAX_VALUE
+        for (dayOffset in -1L..2L) {
+            val serviceDate = today.plusDays(dayOffset)
+            val serviceStart = serviceDate.atStartOfDay(zone).toEpochSecond()
+            for (schedule in schedules) {
+                if (schedule.routeId !in routeIds) continue
+                for (journey in schedule.journeys) {
+                    val departure = journey.timesSeconds.firstOrNull() ?: continue
+                    val candidate = serviceStart + departure
+                    if (candidate > nowSeconds && candidate < nextSeconds) nextSeconds = candidate
+                }
+            }
+        }
+        return nextSeconds.takeIf { it != Long.MAX_VALUE }?.let { (it * 1_000L - nowEpochMillis).coerceAtLeast(1L) }
+    }
 
     /** Treats the supplied matrix as the repeating daily service pattern; no live data is read. */
     fun resolve(
@@ -300,5 +389,65 @@ object PmpmlBusScheduleResolver {
             }
         }
         return output.sortedWith(compareBy(PmpmlBusTrackPosition::routeId, PmpmlBusTrackPosition::direction, PmpmlBusTrackPosition::tripId))
+    }
+
+    /** Fast path for a prepared timetable: active interval lookup and binary stop-time lookup. */
+    internal fun resolvePrepared(nowEpochMillis: Long, index: PmpmlBusTripIndex): List<PmpmlBusTrackPosition> {
+        val now = Instant.ofEpochMilli(nowEpochMillis)
+        val localDate = now.atZone(zone).toLocalDate()
+        val serviceDates = arrayOf(localDate, localDate.minusDays(1))
+        val output = ArrayList<PmpmlBusTrackPosition>()
+
+        for (serviceDate in serviceDates) {
+            val elapsed = (now.epochSecond - serviceDate.atStartOfDay(zone).toEpochSecond()).toInt()
+            for (trip in index.activeAt(elapsed)) {
+                preparedPositionAt(trip, serviceDate, elapsed)?.let(output::add)
+            }
+        }
+        if (output.size > 1) {
+            output.sortWith(compareBy(PmpmlBusTrackPosition::routeId, PmpmlBusTrackPosition::direction, PmpmlBusTrackPosition::tripId))
+        }
+        return output
+    }
+
+    private fun preparedPositionAt(
+        trip: PmpmlPreparedBusTrip,
+        serviceDate: LocalDate,
+        elapsed: Int,
+    ): PmpmlBusTrackPosition? {
+        val times = trip.journey.timesSeconds
+        val lastIndex = times.lastIndex
+        if (lastIndex < 1 || elapsed < times.first() || elapsed > times[lastIndex]) return null
+        val finalStop = elapsed == times[lastIndex]
+        val segment = if (finalStop) lastIndex - 1 else {
+            var low = 1
+            var high = lastIndex
+            while (low < high) {
+                val middle = (low + high) ushr 1
+                if (times[middle] <= elapsed) low = middle + 1 else high = middle
+            }
+            low - 1
+        }
+        if (segment !in 0 until lastIndex) return null
+        val startTime = times[segment]
+        val endTime = times[segment + 1]
+        if (elapsed < startTime || elapsed >= endTime && !finalStop) return null
+        val duration = (endTime - startTime).coerceAtLeast(1)
+        val progress = if (finalStop) 1.0 else ((elapsed - startTime).toDouble() / duration).coerceIn(0.0, 1.0)
+        val fromMeters = trip.stops[segment].distanceMeters
+        val toMeters = trip.stops[segment + 1].distanceMeters
+        val (point, bearing) = trip.track.pointAt(fromMeters + (toMeters - fromMeters) * progress)
+        val nextStopIndex = if (finalStop) null else segment + 1
+        return PmpmlBusTrackPosition(
+            routeId = trip.routeId,
+            tripId = trip.tripId,
+            direction = trip.direction,
+            latitude = point.latitude,
+            longitude = point.longitude,
+            bearingDegrees = bearing,
+            nextStopName = nextStopIndex?.let { trip.stops[it].name },
+            etaSeconds = nextStopIndex?.let { (times[it] - elapsed).coerceAtLeast(0).toLong() },
+            serviceDate = serviceDate,
+        )
     }
 }

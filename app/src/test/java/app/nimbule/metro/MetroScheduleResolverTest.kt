@@ -60,11 +60,68 @@ class MetroScheduleResolverTest {
         assertEquals("B", result.first().currentStopId)
     }
 
+    @Test fun preparedIndexPreservesScheduledPositionsAndServiceExceptions() {
+        val exceptions = listOf(MetroException("weekday", monday.plusDays(1), 2))
+        val index = MetroScheduleResolver.prepare(listOf(calendar), exceptions, listOf(journey))
+        val activeTime = LocalDateTime.of(monday, java.time.LocalTime.of(6, 3))
+        val removedTime = LocalDateTime.of(monday.plusDays(1), java.time.LocalTime.of(6, 3))
+
+        assertEquals(MetroScheduleResolver.resolve(activeTime, listOf(calendar), exceptions, listOf(journey)),
+            MetroScheduleResolver.resolve(activeTime, index))
+        assertEquals(0, MetroScheduleResolver.resolve(removedTime, index).size)
+    }
+
+    @Test fun frequencyArithmeticOnlyReturnsTripsWhoseJourneyIntervalIsActive() {
+        val longFrequency = journey.copy(
+            tripId = "long-frequency",
+            frequencies = listOf(MetroFrequency(6 * 3_600, 18 * 3_600, 60, exactTimes = true)),
+        )
+        val now = LocalDateTime.of(monday, java.time.LocalTime.of(12, 0))
+        val result = MetroScheduleResolver.resolve(now, listOf(calendar), emptyList(), listOf(longFrequency))
+
+        // The template runs six minutes from its first departure with one-minute headways: at most seven
+        // departures can be active at once, regardless of the twelve-hour frequency window.
+        assertEquals(7, result.size)
+        assertEquals(true, result.none { it.approximate })
+    }
+
     @Test fun terminalArrivalKeepsMarkerAtLastStation() {
         val now = LocalDateTime.of(monday, java.time.LocalTime.of(6, 7))
         val result = MetroScheduleResolver.resolve(now, listOf(calendar), emptyList(), listOf(journey))
         assertEquals("C", result.single().currentStopId)
         assertNull(result.single().nextStopId)
         assertEquals(18.2, result.single().latitude, 0.00001)
+    }
+
+    @Test fun nextDepartureFindsNextServiceAndPreviousDayOvernightStart() {
+        val tuesdayCalendar = calendar.copy(weekdays = setOf(DayOfWeek.TUESDAY))
+        val beforeStart = LocalDateTime.of(monday.plusDays(1), java.time.LocalTime.of(5, 59))
+        assertEquals(120_000L, MetroScheduleResolver.millisUntilNextDeparture(beforeStart, listOf(tuesdayCalendar), emptyList(), listOf(journey)))
+
+        val overnight = journey.copy(stops = journey.stops.map {
+            it.copy(arrivalSeconds = it.arrivalSeconds + 18 * 3_600 + 5 * 60, departureSeconds = it.departureSeconds + 18 * 3_600 + 5 * 60)
+        })
+        val justBefore = LocalDateTime.of(monday.plusDays(1), java.time.LocalTime.of(0, 4))
+        assertEquals(120_000L, MetroScheduleResolver.millisUntilNextDeparture(justBefore, listOf(calendar), emptyList(), listOf(overnight)))
+    }
+
+    @Test fun nextDepartureHonorsServiceRemovalExceptions() {
+        val now = LocalDateTime.of(monday, java.time.LocalTime.of(5, 59))
+        val removed = listOf(MetroException("weekday", monday, 2))
+        assertEquals(
+            7 * 24 * 60 * 60 * 1_000L + 120_000L,
+            MetroScheduleResolver.millisUntilNextDeparture(now, listOf(calendar), removed, listOf(journey)),
+        )
+    }
+
+    @Test fun nextFrequencyDepartureUsesHeadwayAndExclusiveEnd() {
+        val frequencyJourney = journey.copy(
+            frequencies = listOf(MetroFrequency(6 * 3_600, 6 * 3_600 + 5 * 60, 120, exactTimes = false)),
+        )
+        val betweenDepartures = LocalDateTime.of(monday, java.time.LocalTime.of(6, 2, 30))
+        assertEquals(90_000L, MetroScheduleResolver.millisUntilNextDeparture(betweenDepartures, listOf(calendar), emptyList(), listOf(frequencyJourney)))
+
+        val atLastDeparture = LocalDateTime.of(monday, java.time.LocalTime.of(6, 4))
+        assertNull(MetroScheduleResolver.millisUntilNextDeparture(atLastDeparture, listOf(calendar.copy(endDate = monday)), emptyList(), listOf(frequencyJourney)))
     }
 }

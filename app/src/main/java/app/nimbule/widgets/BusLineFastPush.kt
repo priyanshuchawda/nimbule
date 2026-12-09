@@ -18,11 +18,13 @@ import app.nimbule.ui.Bus165Activity
 
 object BusLineFastPush {
     private val publicationLock = Any()
+    private val publicationCache = BusWidgetPublicationCache()
 
     fun show(
         context: Context,
         targetWidgetIds: IntArray? = null,
         diagnosticOperationId: String? = null,
+        forcePublish: Boolean = targetWidgetIds != null,
     ) {
         val app = context.applicationContext
         fun event(name: String, detail: String) {
@@ -42,6 +44,7 @@ object BusLineFastPush {
                         ?: manager.getAppWidgetIds(ComponentName(app, BusLineReceiver::class.java)))
                         .distinct()
                         .filter { it > 0 }
+                    if (targetWidgetIds == null) publicationCache.retain(ids.toSet())
                     if (ids.isEmpty()) {
                         event("bus_publish_end", "outcome=no_widget_instances")
                         return@synchronized
@@ -62,24 +65,41 @@ object BusLineFastPush {
                         )
                     }
                     val groups = BusWidgetUpdatePlan.groups(instances, density)
+                    val model = M1Trace.section("BusLineFastPush.prepareNativeContent") {
+                        BusPlaces.glance(place, nowMinutes)
+                    }
+                    val nextLine = model.lines
+                        .filterNot { it.doneToday }
+                        .minByOrNull { it.nextMinutes }
+                    val primary = nextLine ?: model.lines.firstOrNull()
+                    val secondary = model.lines
+                        .filter { it != primary && !it.doneToday }
+                        .minByOrNull { it.nextMinutes }
                     for ((size, groupIds) in groups) {
-                        val model = M1Trace.section("BusLineFastPush.prepareNativeContent") {
-                            BusPlaces.glance(place, nowMinutes)
-                        }
-                        val nextLine = model.lines
-                            .filterNot { it.doneToday }
-                            .minByOrNull { it.nextMinutes }
-                        val primary = nextLine ?: model.lines.firstOrNull()
-                        val secondary = model.lines
-                            .filter { it != primary && !it.doneToday }
-                            .minByOrNull { it.nextMinutes }
                         val compact = BusWidgetUpdatePlan.isCompact(
                             widthDp = size.widthPx / density,
                             heightDp = size.heightPx / density,
                         )
+                        val fingerprint = listOf(
+                            place.title,
+                            place.next().title,
+                            size.widthPx,
+                            size.heightPx,
+                            compact,
+                            model.nextInMinutes,
+                            model.nextCountdownLabel,
+                            primary?.line?.let(BusPlaces::displayLine),
+                            primary?.shortTo,
+                            primary?.takeUnless { it.doneToday }?.let { Bus165Schedule.formatHm(it.nextMinutes) },
+                            secondary?.line?.let(BusPlaces::displayLine),
+                            secondary?.shortTo,
+                            secondary?.let { Bus165Schedule.formatHm(it.nextMinutes) },
+                        ).joinToString("\u001f")
+                        val changedIds = if (forcePublish) groupIds else publicationCache.changedWidgetIds(groupIds, fingerprint)
+                        if (changedIds.isEmpty()) continue
                         event(
                             "bus_remoteviews_build",
-                            "widgetIds=${groupIds.joinToString()} widthDp=${size.widthPx / density} heightDp=${size.heightPx / density} compact=$compact",
+                            "widgetIds=${changedIds.joinToString()} widthDp=${size.widthPx / density} heightDp=${size.heightPx / density} compact=$compact",
                         )
                         val views = RemoteViews(app.packageName, R.layout.bus_line_fast).apply {
                             setTextViewText(
@@ -169,13 +189,14 @@ object BusLineFastPush {
                             )
                         }
                         val publishStartNs = SystemClock.elapsedRealtimeNanos()
-                        event("bus_publish_update_start", "widgetIds=${groupIds.joinToString()}")
+                        event("bus_publish_update_start", "widgetIds=${changedIds.joinToString()}")
                         M1Trace.section("BusLineFastPush.publish") {
-                            manager.updateAppWidget(groupIds.toIntArray(), views)
+                            manager.updateAppWidget(changedIds.toIntArray(), views)
                         }
+                        publicationCache.record(changedIds, fingerprint)
                         event(
                             "bus_publish_update_returned",
-                            "widgetIds=${groupIds.joinToString()} elapsedNs=${SystemClock.elapsedRealtimeNanos() - publishStartNs} route=$place native=true",
+                            "widgetIds=${changedIds.joinToString()} elapsedNs=${SystemClock.elapsedRealtimeNanos() - publishStartNs} route=$place native=true",
                         )
                     }
                     event(
