@@ -6,6 +6,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViews.RemoteCollectionItems
 import app.nimbule.R
@@ -21,13 +25,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Pre-renders ranked cards into a host-advanced RemoteViews collection. Rotation does no app work. */
+/** Supplies ranked native RemoteViews cards to a host-advanced collection. Rotation does no app work. */
 class NowWidget {
-    suspend fun updateAll(context: Context) = withContext(Dispatchers.Default) {
+    suspend fun updateAll(context: Context, onlyWidgetIds: IntArray? = null) = withContext(Dispatchers.Default) {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
         val component = ComponentName(app, NowWidgetReceiver::class.java)
-        val ids = manager.getAppWidgetIds(component)
+        val installedIds = manager.getAppWidgetIds(component)
+        val ids = onlyWidgetIds?.filter { it in installedIds }?.toIntArray() ?: installedIds
         if (ids.isEmpty()) return@withContext
 
         val all = loadAtAGlancePages(app)
@@ -48,50 +53,6 @@ class NowWidget {
         val urgent = pages.firstOrNull { it.priority >= HOLD_PRIORITY }
         val visiblePages = if (urgent != null) listOf(urgent) else pages.take(MAX_CARDS)
         val selectedIndex = visiblePages.indexOfFirst { it.pageId == selected.id }.let { if (it >= 0) it else 0 }
-        val density = app.resources.displayMetrics.density
-        val widthPx = (app.resources.displayMetrics.widthPixels - 32 * density).toInt().coerceAtLeast(240)
-        val bitmapScale = 0.65f
-        val itemViews = visiblePages.mapIndexed { index, model ->
-            val bmp = AtAGlanceRenderer.render(
-                context = app,
-                width = (widthPx * bitmapScale).toInt().coerceAtLeast(200),
-                height = (CARD_HEIGHT_DP * density * bitmapScale).toInt().coerceAtLeast(56),
-                title = model.title,
-                timeLine = model.timeLine,
-                tempLabel = model.tempLabel,
-                weatherCode = model.weatherCode,
-                glance = model.glance,
-                kind = model.kind,
-            )
-            RemoteViews(app.packageName, R.layout.widget_now_card).apply {
-                setImageViewBitmap(R.id.now_card_image, bmp)
-                setViewVisibility(R.id.now_pager, if (visiblePages.size > 1) android.view.View.VISIBLE else android.view.View.GONE)
-                setViewVisibility(R.id.now_previous, if (visiblePages.size > 1) android.view.View.VISIBLE else android.view.View.GONE)
-                setViewVisibility(R.id.now_next, if (visiblePages.size > 1) android.view.View.VISIBLE else android.view.View.GONE)
-                setTextViewText(R.id.now_previous, "‹")
-                setTextViewText(R.id.now_next, "›")
-                for (dotIndex in 0 until MAX_CARDS) {
-                    val dotId = DOT_IDS[dotIndex]
-                    val exists = dotIndex < visiblePages.size
-                    setViewVisibility(dotId, if (exists) android.view.View.VISIBLE else android.view.View.GONE)
-                    if (exists) {
-                        setTextViewText(dotId, if (dotIndex == index) "━" else "•")
-                        setTextColor(dotId, if (dotIndex == index) 0xFFE8DDF8.toInt() else 0xFF81849B.toInt())
-                        setOnClickFillInIntent(dotId, navigationIntent(visiblePages[dotIndex], dotIndex))
-                    }
-                }
-                setOnClickFillInIntent(R.id.now_card_image, openIntent(model))
-                setOnClickFillInIntent(R.id.now_previous, navigationIntent(visiblePages[(index - 1 + visiblePages.size) % visiblePages.size], (index - 1 + visiblePages.size) % visiblePages.size))
-                setOnClickFillInIntent(R.id.now_next, navigationIntent(visiblePages[(index + 1) % visiblePages.size], (index + 1) % visiblePages.size))
-                setOnClickFillInIntent(R.id.now_menu, actionIntent(ACTION_MENU))
-                setOnClickFillInIntent(R.id.now_weather, actionIntent(ACTION_WEATHER))
-            }
-        }
-        val collection = RemoteCollectionItems.Builder().apply {
-            setHasStableIds(true)
-            setViewTypeCount(1)
-            itemViews.forEachIndexed { index, views -> addItem(index.toLong(), views) }
-        }.build()
         val templateIntent = Intent(app, NowWidgetReceiver::class.java).setAction(ACTION_CLICK)
         val template = PendingIntent.getBroadcast(
             app,
@@ -99,12 +60,69 @@ class NowWidget {
             templateIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
-        val root = RemoteViews(app.packageName, R.layout.widget_now_carousel).apply {
-            setRemoteAdapter(R.id.now_carousel, collection)
-            setPendingIntentTemplate(R.id.now_carousel, template)
-            setDisplayedChild(R.id.now_carousel, selectedIndex)
+        ids.forEach { id ->
+            val options = manager.getAppWidgetOptions(id)
+            val widthDp = widgetWidthDp(options)
+            val heightDp = widgetHeightDp(options)
+            // HyperOS reports the grid row as roughly 70–75dp even for a compact 4×1 widget.
+            // Keep the pill visibly compact in that row; use more height only when the user
+            // deliberately resizes it to multiple rows.
+            val cardHeightDp = if (heightDp <= SINGLE_ROW_MAX_HEIGHT_DP) {
+                CARD_COMPACT_HEIGHT_DP
+            } else {
+                (heightDp - EXPANDED_HOST_INSET_DP).coerceIn(CARD_EXPANDED_MIN_HEIGHT_DP, CARD_MAX_HEIGHT_DP)
+            }
+            val itemViews = visiblePages.mapIndexed { index, model ->
+                RemoteViews(app.packageName, R.layout.widget_now_card).apply {
+                    setTextViewText(R.id.now_title, model.title)
+                    setTextViewText(R.id.now_subtitle, model.timeLine)
+                    setTextViewText(R.id.now_weather_icon, weatherGlyph(model.weatherCode))
+                    setTextViewText(R.id.now_temperature, model.tempLabel)
+                    setTextColor(R.id.now_title, model.glance.ink)
+                    setTextColor(R.id.now_subtitle, model.glance.inkMuted)
+                    setTextColor(R.id.now_weather_icon, model.glance.onChip)
+                    setTextColor(R.id.now_temperature, model.glance.onChip)
+                    setColorStateList(R.id.now_capsule, "setBackgroundTintList", ColorStateList.valueOf(model.glance.pill))
+                    setColorStateList(R.id.now_weather, "setBackgroundTintList", ColorStateList.valueOf(model.glance.chip))
+                    setTextViewTextSize(R.id.now_title, TypedValue.COMPLEX_UNIT_SP, if (widthDp in 1..220) 14f else 16f)
+                    setTextViewTextSize(R.id.now_subtitle, TypedValue.COMPLEX_UNIT_SP, if (widthDp in 1..220) 11f else 12f)
+                    // Size the collection item itself. Root RemoteViews actions cannot resize
+                    // children supplied by a RemoteCollectionItems adapter.
+                    setViewLayoutHeight(R.id.now_capsule, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewVisibility(R.id.now_pager, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.now_previous, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.now_next, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
+                    setTextViewText(R.id.now_previous, "‹")
+                    setTextViewText(R.id.now_next, "›")
+                    for (dotIndex in 0 until MAX_CARDS) {
+                        val dotId = DOT_IDS[dotIndex]
+                        val exists = dotIndex < visiblePages.size
+                        setViewVisibility(dotId, if (exists) View.VISIBLE else View.GONE)
+                        if (exists) {
+                            setTextViewText(dotId, if (dotIndex == index) "━" else "•")
+                            setTextColor(dotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
+                            setOnClickFillInIntent(dotId, navigationIntent(visiblePages[dotIndex], dotIndex))
+                        }
+                    }
+                    setOnClickFillInIntent(R.id.now_content, openIntent(model))
+                    setOnClickFillInIntent(R.id.now_previous, navigationIntent(visiblePages[(index - 1 + visiblePages.size) % visiblePages.size], (index - 1 + visiblePages.size) % visiblePages.size))
+                    setOnClickFillInIntent(R.id.now_next, navigationIntent(visiblePages[(index + 1) % visiblePages.size], (index + 1) % visiblePages.size))
+                    setOnClickFillInIntent(R.id.now_menu, actionIntent(ACTION_MENU))
+                    setOnClickFillInIntent(R.id.now_weather, actionIntent(ACTION_WEATHER))
+                }
+            }
+            val collection = RemoteCollectionItems.Builder().apply {
+                setHasStableIds(true)
+                setViewTypeCount(1)
+                itemViews.forEachIndexed { index, views -> addItem(index.toLong(), views) }
+            }.build()
+            val root = RemoteViews(app.packageName, R.layout.widget_now_carousel).apply {
+                setRemoteAdapter(R.id.now_carousel, collection)
+                setPendingIntentTemplate(R.id.now_carousel, template)
+                setDisplayedChild(R.id.now_carousel, selectedIndex)
+            }
+            manager.updateAppWidget(id, root)
         }
-        ids.forEach { id -> manager.updateAppWidget(id, root) }
     }
 
     private fun AtAGlanceModel.asGlancePage() = GlancePage(
@@ -129,6 +147,29 @@ class NowWidget {
 
     private fun actionIntent(action: String) = Intent().putExtra(EXTRA_ACTION, action)
 
+    private fun widgetWidthDp(options: Bundle): Int {
+        val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+        val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
+        return maxOf(minWidth, maxWidth)
+    }
+
+    private fun widgetHeightDp(options: Bundle): Int {
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+        val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        return maxOf(minHeight, maxHeight)
+    }
+
+    private fun weatherGlyph(code: Int?): String = when (code) {
+        null -> "☼"
+        0, 1 -> "☀"
+        2, 3 -> "☁"
+        45, 48 -> "≋"
+        in 51..67, in 80..82 -> "☂"
+        in 71..77, 85, 86 -> "❄"
+        in 95..99 -> "ϟ"
+        else -> "☼"
+    }
+
     companion object {
         const val ACTION_CLICK = "app.nimbule.action.NOW_WIDGET_CLICK"
         const val EXTRA_ACTION = "action"
@@ -137,7 +178,11 @@ class NowWidget {
         const val EXTRA_KIND = "kind"
         const val HOLD_PRIORITY = 85
         const val MAX_CARDS = 5
-        const val CARD_HEIGHT_DP = 44
+        const val CARD_COMPACT_HEIGHT_DP = 56
+        const val CARD_EXPANDED_MIN_HEIGHT_DP = 68
+        const val CARD_MAX_HEIGHT_DP = 84
+        const val SINGLE_ROW_MAX_HEIGHT_DP = 90
+        const val EXPANDED_HOST_INSET_DP = 24
         const val ACTION_NAVIGATE = "navigate"
         const val ACTION_OPEN = "open"
         const val ACTION_MENU = "menu"
@@ -151,6 +196,23 @@ class NowWidgetReceiver : AppWidgetProvider() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try { NowWidget().updateAll(context) } finally { pending.finish() }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            try {
+                NowWidget().updateAll(context, intArrayOf(appWidgetId))
+            } finally {
+                pending.finish()
+            }
         }
     }
 
