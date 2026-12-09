@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp">
+
+    <AdapterViewFlipper
+        android:id="@+id/now_carousel"
+        android:layout_width="match_parent"
+        android:layout_height="68dp"
+        android:autoStart="false"
+        android:flipInterval="20000"
+        android:animateFirstView="false"
+        android:visibility="visible" />
+</LinearLayout>

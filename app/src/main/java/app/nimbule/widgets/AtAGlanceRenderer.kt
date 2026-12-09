@@ -10,7 +10,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.core.graphics.drawable.toBitmap
-import kotlin.random.Random
 import app.nimbule.data.CalendarRepository
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageKind
@@ -218,12 +217,6 @@ object AtAGlanceRenderer {
                 Shader.TileMode.CLAMP,
             )
         })
-        val noise = Paint().apply { isAntiAlias = false }
-        val rng = Random(w * 31L + h)
-        repeat((w * h * 0.008f).toInt().coerceIn(40, 2_000)) {
-            noise.color = if (rng.nextBoolean()) 0x14FFFFFF else 0x10000000
-            canvas.drawPoint(rng.nextInt(w).toFloat(), rng.nextInt(h).toFloat(), noise)
-        }
         canvas.drawRoundRect(stadium, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = glance.pillBorder
             style = Paint.Style.STROKE
@@ -255,7 +248,8 @@ object AtAGlanceRenderer {
             null,
         )
 
-        val textRight = chipRect.left - h * 0.08f
+        // Reserve the same compact overflow-menu lane used by the Glance layout.
+        val textRight = chipRect.left - h * 0.44f
         val textLeft = h * 0.22f
         val maxText = (textRight - textLeft).toInt().coerceAtLeast(40)
         val titleSize = h * 0.28f
