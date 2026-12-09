@@ -679,3 +679,56 @@ are local at `captures/transit-timetables/20261206-193331-165-down-vadgaon-sheri
 The screen showed “Today”; this capture date is not a verified timetable
 effective date. These are transcribed screen entries and should be visually
 reviewed before runtime use.
+
+2026-12-09 — Dynamic route discovery and selected-route feed check
+------------------------------------------------------------------
+Read-only requests from the development machine confirmed that the Apli PMPML
+Chartr route API supports a full route catalogue and selected route detail:
+- GET https://prod-pmpml-routesapi.chartr.in/routes with x-api-key: test
+  returned HTTP 200, 1,872,263 bytes and 1,132 route records in this check.
+  Records include agency, city, public route number (`route`), internal route
+  ID, direction, start/end, encoded polyline and trip count/schedule metadata.
+- GET /transit_route_details?route=149DOWN and the matching 149UP request both
+  returned HTTP 200. Their detail objects include stop IDs, names, coordinates,
+  route geometry and schedule metadata. The sampled 149 variants had IDs 178 and
+  179 and 86/87 stop records respectively.
+- The Chartr live-web GET /api/buses returned HTTP 200 with 1,667 fleet records
+  in this sample. Filtering its route_id locally yielded 21 route-149 records:
+  10 assigned to ID 178 and 11 to ID 179. This is one snapshot, not a service
+  guarantee or evidence that all records were fresh.
+- A single Reclaim GTFS-Realtime vehicle_positions.json request returned HTTP
+  200 with 1,314 entities; route IDs 178 and 179 were present. This verifies
+  that the Chartr catalogue IDs can select Route 149 from the same Reclaim feed
+  already used by Nimbule.
+
+Implementation decision: keep Nimbule's existing Reclaim position feed and
+30-second foreground polling cadence. When Others is selected, fetch/cache the
+Chartr route catalogue on demand and search it locally; request route details
+only after the owner selects a public route number. Pass only that number's
+direction route IDs into the Reclaim parser and draw only those route variants.
+All routes remains hard-limited to 165 and 133A. Do not fetch the full Chartr
+/api/buses feed or poll while live tracking is off, the Other route is not yet
+selected, or the map Activity is not resumed. `/api/*` web-client routes are
+not a published versioned API contract; the selected-route implementation
+uses the existing routes API plus Reclaim GTFS-Realtime instead.
+
+2026-12-09 — Live vehicle detail and timetable comparison
+- A fresh sample of Reclaim vehicle_positions.json for Route ID 247 contained
+  trip.tripId, trip.startDate, routeId, position latitude/longitude/bearing,
+  currentStopSequence, currentStatus, fix timestamp, stopId and a nested
+  vehicle descriptor with id, label and licensePlate (sample vehicle ID was
+  MH12RN6150). This confirms those fields exist in at least one live response;
+  their presence is still handled as optional.
+- The local Route 165 matrix uses reconstructed trip keys such as DOWN-01,
+  whereas the feed sample uses trip_247_12. They are not treated as the same
+  identifier. Live-to-schedule matching uses the selected variant's route
+  geometry, fix timestamp and nearest plausible local passage time instead.
+- Added an expanded selected-bus detail panel for live 165/133A: available
+  vehicle descriptor, GPS-fix age, direction/endpoints, next stop and distance,
+  local scheduled/estimated arrival, delay status and upcoming stop times.
+  Timetable deviation is shown only when a unique-enough route/time match is
+  available; GPS freshness remains a separate value. Other routes do not get
+  local timetable deviation claims.
+- Schedule delay and future ETAs are estimates based on the most recent GPS
+  fix and the owner's captured matrices. They are not a live arrival prediction
+  from PMPML, and road conditions after the fix are unknown.

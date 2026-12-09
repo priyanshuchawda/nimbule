@@ -68,6 +68,48 @@ class PmpmlBusScheduleResolverTest {
         assertThat(PmpmlBusScheduleResolver.resolve(now, listOf(schedule), mapOf("247" to track))).isEmpty()
     }
 
+    @Test
+    fun matchesLiveFixToLocalJourneyAndSeparatesGpsTimeFromScheduleDelay() {
+        val bus = PmpmlLiveBus(
+            entityKey = "vehicle-1", routeId = "247", routeNumber = "165",
+            latitude = 18.0, longitude = 73.0025, bearingDegrees = 90f,
+            fixEpochSeconds = localEpochMillis(2026, 12, 8, 10, 1) / 1_000,
+            nextStopId = null, nextStopArrivalEpochSeconds = null, currentStatus = "IN_TRANSIT",
+            vehicleId = "fleet-1", tripId = "feed-trip-unknown",
+        )
+        val route = PmpmlMapRoute("247", "165", "Down", "Route 165", listOf(PmpmlMapPoint(18.0, 73.0), PmpmlMapPoint(18.0, 73.01)), emptyList())
+
+        val match = PmpmlLiveScheduleMatcher.match(bus, route, listOf(schedule), bus.fixEpochSeconds)
+
+        assertThat(match.confidence).isEqualTo(PmpmlMatchConfidence.HIGH)
+        assertThat(match.tripId).isEqualTo("trip-01")
+        assertThat(match.nextStop).isEqualTo("Middle")
+        assertThat(match.scheduledArrivalEpochSeconds).isEqualTo(bus.fixEpochSeconds + 60)
+        assertThat(match.estimatedArrivalEpochSeconds).isEqualTo(match.scheduledArrivalEpochSeconds)
+        assertThat(match.delaySeconds).isEqualTo(0)
+        assertThat(match.distanceToNextStopMeters).isGreaterThan(0)
+    }
+
+    @Test
+    fun hidesScheduleEstimateWhenMultipleJourneysAreEquallyPlausible() {
+        val overlapping = schedule.copy(journeys = listOf(
+            schedule.journeys.single(),
+            PmpmlScheduledJourney("trip-02", listOf(10 * 3_600, 10 * 3_600 + 120, 10 * 3_600 + 240)),
+        ))
+        val bus = PmpmlLiveBus(
+            entityKey = "vehicle-1", routeId = "247", routeNumber = "165",
+            latitude = 18.0, longitude = 73.0025, bearingDegrees = 90f,
+            fixEpochSeconds = localEpochMillis(2026, 12, 8, 10, 1) / 1_000,
+            nextStopId = null, nextStopArrivalEpochSeconds = null, currentStatus = null,
+        )
+        val route = PmpmlMapRoute("247", "165", "Down", "Route 165", listOf(PmpmlMapPoint(18.0, 73.0), PmpmlMapPoint(18.0, 73.01)), emptyList())
+
+        val match = PmpmlLiveScheduleMatcher.match(bus, route, listOf(overlapping), bus.fixEpochSeconds)
+
+        assertThat(match.confidence).isEqualTo(PmpmlMatchConfidence.NONE)
+        assertThat(match.estimatedArrivalEpochSeconds).isNull()
+    }
+
     private fun localEpochMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
         LocalDateTime.of(year, month, day, hour, minute).atZone(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
 }

@@ -3,10 +3,13 @@ package app.nimbule.data
 import android.content.Context
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.util.zip.GZIPInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 data class PmpmlMapPoint(val latitude: Double, val longitude: Double)
 
@@ -25,6 +28,37 @@ data class PmpmlMapRoute(
     val stops: List<PmpmlMapStop>,
 )
 
+data class PmpmlRouteCatalogEntry(
+    val routeId: String,
+    val routeNumber: String,
+    val longName: String,
+    val direction: String,
+    val origin: String,
+    val destination: String,
+    val encodedPolyline: String,
+    val tripsCount: Int,
+)
+
+object PmpmlRouteCatalog {
+    fun matchingRouteNumbers(entries: List<PmpmlRouteCatalogEntry>, query: String, limit: Int = 30): List<String> {
+        val normalizedQuery = normalize(query)
+        if (normalizedQuery.isEmpty()) return emptyList()
+        return entries.asSequence().map(PmpmlRouteCatalogEntry::routeNumber).distinct()
+            .filter { normalize(it).contains(normalizedQuery) }
+            .sortedWith(compareBy<String> { it.toLongOrNull() ?: Long.MAX_VALUE }.thenBy(String::uppercase))
+            .take(limit.coerceAtLeast(0)).toList()
+    }
+
+    fun routeNumbersById(entries: List<PmpmlRouteCatalogEntry>, routeNumber: String): Map<String, String> {
+        val normalizedRouteNumber = normalize(routeNumber)
+        if (normalizedRouteNumber.isEmpty()) return emptyMap()
+        return entries.filter { normalize(it.routeNumber) == normalizedRouteNumber }
+            .associate { it.routeId to it.routeNumber }
+    }
+
+    private fun normalize(value: String): String = value.trim().filterNot(Char::isWhitespace).uppercase()
+}
+
 data class PmpmlLiveBus(
     val entityKey: String,
     val routeId: String,
@@ -38,6 +72,10 @@ data class PmpmlLiveBus(
     val currentStatus: String?,
     val isEstimated: Boolean = false,
     val nextStopName: String? = null,
+    val vehicleId: String? = null,
+    val tripId: String? = null,
+    val reportedLicensePlate: String? = null,
+    val vehicleLabel: String? = null,
 )
 
 data class PmpmlLiveSnapshot(
@@ -59,6 +97,10 @@ object PmpmlLiveDataSource {
         RouteSpec("133A", "116", "133ADOWN"),
         RouteSpec("133A", "117", "133AUP"),
     )
+    private val routeDetailsCache = ConcurrentHashMap<String, PmpmlMapRoute>()
+    private const val ROUTE_CATALOG_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1_000L
+
+    private data class LiveBusTripJoin(val bus: PmpmlLiveBus, val tripId: String, val stopId: String?)
 
     /** Route geometry and stop coordinates bundled for a network-free map. */
     fun loadBundledRoutes(context: Context): List<PmpmlMapRoute> {
@@ -117,17 +159,160 @@ object PmpmlLiveDataSource {
         )
     }
 
+    /** Loads the route-number catalogue on demand and retains it locally for one day. */
+    fun loadRouteCatalog(context: Context): List<PmpmlRouteCatalogEntry> {
+        val cacheFile = File(context.cacheDir, "pmpml-route-catalog-v1.json")
+        val cached = readRouteCatalog(cacheFile)
+        if (cached != null && System.currentTimeMillis() - cacheFile.lastModified() < ROUTE_CATALOG_CACHE_MAX_AGE_MS) {
+            return cached
+        }
+        return try {
+            val response = getJson("$CHARTR_BASE/routes", chartr = true)
+            val parsed = parseRouteCatalog(response)
+            if (parsed.isEmpty()) throw IOException("Chartr returned an empty PMPML route catalogue")
+            val temporary = File(context.cacheDir, "pmpml-route-catalog-v1.tmp")
+            temporary.writeText(response.toString(), Charsets.UTF_8)
+            if (!temporary.renameTo(cacheFile)) {
+                cacheFile.delete()
+                if (!temporary.renameTo(cacheFile)) temporary.delete()
+            }
+            parsed
+        } catch (failure: Exception) {
+            cached ?: throw IOException("Could not load the PMPML route catalogue", failure)
+        }
+    }
+
+    /** Loads stops and geometry only for the selected public route's direction variants. */
+    fun loadRouteDetails(entry: PmpmlRouteCatalogEntry): PmpmlMapRoute =
+        routeDetailsCache[entry.routeId] ?: synchronized(routeDetailsCache) {
+            routeDetailsCache[entry.routeId] ?: run {
+                val detail = runCatching {
+                    val routeName = entry.longName.substringBefore(" towards ")
+                    val encodedName = URLEncoder.encode(routeName, Charsets.UTF_8.name())
+                    val response = getJson("$CHARTR_BASE/transit_route_details?route=$encodedName", chartr = true)
+                    val routeArray = response.optJSONArray("transit_route")
+                        ?: throw IOException("Chartr returned no details for ${entry.longName}")
+                    val route = (0 until routeArray.length()).asSequence()
+                        .mapNotNull(routeArray::optJSONObject)
+                        .firstOrNull { it.optString("id") == entry.routeId }
+                        ?: throw IOException("Chartr returned no matching variant for ${entry.longName}")
+                    val path = decodePolyline(route.optString("polyline")).ifEmpty { decodePolyline(entry.encodedPolyline) }
+                    if (path.size < 2) throw IOException("Route geometry is unavailable for ${entry.longName}")
+                    val stopsJson = route.optJSONArray("stops")
+                    val stops = if (stopsJson == null) emptyList() else (0 until stopsJson.length()).mapNotNull { index ->
+                        val stop = stopsJson.optJSONObject(index) ?: return@mapNotNull null
+                        val latitude = stop.optDouble("lat", Double.NaN)
+                        val longitude = stop.optDouble("lon", Double.NaN)
+                        if (!latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return@mapNotNull null
+                        PmpmlMapStop(stop.optString("stop_id"), stop.optString("name"), PmpmlMapPoint(latitude, longitude))
+                    }
+                    PmpmlMapRoute(entry.routeId, entry.routeNumber, entry.direction, entry.longName, path, stops)
+                }.getOrElse { failure ->
+                    val fallbackPath = decodePolyline(entry.encodedPolyline)
+                    if (fallbackPath.size < 2) throw IOException("Route geometry is unavailable for ${entry.longName}", failure)
+                    PmpmlMapRoute(entry.routeId, entry.routeNumber, entry.direction, entry.longName, fallbackPath, emptyList())
+                }
+                routeDetailsCache[entry.routeId] = detail
+                detail
+            }
+        }
+
+    internal fun parseRouteCatalog(root: JSONObject): List<PmpmlRouteCatalogEntry> {
+        val routeArray = root.optJSONArray("routes") ?: return emptyList()
+        return buildList {
+            for (index in 0 until routeArray.length()) {
+                val route = routeArray.optJSONObject(index) ?: continue
+                if (!route.optString("agency").equals("PMPML", ignoreCase = true)) continue
+                val city = route.optString("city")
+                if (city.isNotBlank() && !city.equals("pun", ignoreCase = true) && !city.equals("pune", ignoreCase = true)) continue
+                val routeId = route.optString("id").takeIf(String::isNotBlank) ?: continue
+                val routeNumber = route.optString("route").trim().uppercase()
+                    .takeIf { it.isNotBlank() && it != "NAN" } ?: continue
+                val longName = route.optString("long_name").ifBlank { route.optString("description") }
+                    .takeIf(String::isNotBlank) ?: continue
+                val directionText = "$longName ${route.optString("description")}".uppercase()
+                val direction = when {
+                    directionText.contains("DOWN") -> "Down"
+                    directionText.contains("UP") -> "Up"
+                    else -> "Direction ${route.optInt("direction", -1).takeIf { it >= 0 }?.plus(1) ?: "?"}"
+                }
+                add(
+                    PmpmlRouteCatalogEntry(
+                        routeId = routeId,
+                        routeNumber = routeNumber,
+                        longName = longName,
+                        direction = direction,
+                        origin = route.optString("start"),
+                        destination = route.optString("end"),
+                        encodedPolyline = route.optString("polyline"),
+                        tripsCount = route.optInt("trips_count"),
+                    ),
+                )
+            }
+        }.distinctBy(PmpmlRouteCatalogEntry::routeId)
+    }
+
+    private fun readRouteCatalog(file: File): List<PmpmlRouteCatalogEntry>? = runCatching {
+        if (!file.isFile || file.length() <= 0L || file.length() > MAX_RESPONSE_BYTES) return null
+        parseRouteCatalog(JSONObject(file.readText(Charsets.UTF_8))).takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
     /** Returns GPS fixes from GTFS-Realtime, including timestamps so the UI can mark stale buses. */
-    fun loadLiveSnapshot(): PmpmlLiveSnapshot {
+    fun loadLiveSnapshot(routeNumbersById: Map<String, String> = routeSpecs.associate { it.routeId to it.number }): PmpmlLiveSnapshot {
+        if (routeNumbersById.isEmpty()) return PmpmlLiveSnapshot(emptyList(), false)
         val response = getJson("$RECLAIM_BASE/vehicle_positions.json", chartr = false)
         val entities = response.optJSONArray("entity") ?: return PmpmlLiveSnapshot(emptyList(), false)
-        val tripUpdates = runCatching { getJson("$RECLAIM_BASE/trip_updates.json", chartr = false) }.getOrNull()
+        val candidates = buildList {
+            for (index in 0 until entities.length()) {
+                val entity = entities.optJSONObject(index) ?: continue
+                val vehicle = entity.optJSONObject("vehicle") ?: continue
+                val trip = vehicle.optJSONObject("trip") ?: continue
+                val routeId = trip.optString("routeId")
+                val routeNumber = routeNumbersById[routeId] ?: continue
+                val position = vehicle.optJSONObject("position") ?: continue
+                val latitude = position.optDouble("latitude", Double.NaN)
+                val longitude = position.optDouble("longitude", Double.NaN)
+                if (!latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) continue
+                val timestamp = vehicle.optString("timestamp").toLongOrNull() ?: continue
+                val bearing = position.optDouble("bearing", Double.NaN).takeIf(Double::isFinite)?.toFloat()
+                val tripId = trip.optString("tripId")
+                val stopId = vehicle.optString("stopId").takeIf(String::isNotBlank)
+                add(
+                    LiveBusTripJoin(
+                        bus = PmpmlLiveBus(
+                        entityKey = entity.optString("id", "$routeId-$timestamp-$index"),
+                        routeId = routeId,
+                        routeNumber = routeNumber,
+                        latitude = latitude,
+                        longitude = longitude,
+                        bearingDegrees = bearing,
+                        fixEpochSeconds = timestamp,
+                        nextStopId = stopId,
+                        nextStopArrivalEpochSeconds = null,
+                        currentStatus = vehicle.optString("currentStatus").takeIf(String::isNotBlank),
+                        vehicleId = vehicle.optJSONObject("vehicle")?.optString("id")?.takeIf(String::isNotBlank)
+                            ?: vehicle.optString("vehicleId").takeIf(String::isNotBlank),
+                        tripId = tripId.takeIf(String::isNotBlank),
+                        reportedLicensePlate = vehicle.optJSONObject("vehicle")?.optString("licensePlate")
+                            ?.takeIf(String::isNotBlank),
+                        vehicleLabel = vehicle.optJSONObject("vehicle")?.optString("label")?.takeIf(String::isNotBlank),
+                        ),
+                        tripId = tripId,
+                        stopId = stopId,
+                    ),
+                )
+            }
+        }
+        val tripIds = candidates.asSequence().map(LiveBusTripJoin::tripId).filter(String::isNotBlank).toSet()
+        val tripUpdates = if (tripIds.isEmpty()) null else runCatching {
+            getJson("$RECLAIM_BASE/trip_updates.json", chartr = false)
+        }.getOrNull()
         val arrivalByTripAndStop = HashMap<String, HashMap<String, Long>>()
         tripUpdates?.optJSONArray("entity")?.let { tripEntities ->
             for (index in 0 until tripEntities.length()) {
                 val tripUpdate = tripEntities.optJSONObject(index)?.optJSONObject("tripUpdate") ?: continue
                 val tripId = tripUpdate.optJSONObject("trip")?.optString("tripId").orEmpty()
-                if (tripId.isBlank()) continue
+                if (tripId !in tripIds) continue
                 val stopUpdates = tripUpdate.optJSONArray("stopTimeUpdate") ?: continue
                 for (stopIndex in 0 until stopUpdates.length()) {
                     val stopUpdate = stopUpdates.optJSONObject(stopIndex) ?: continue
@@ -140,37 +325,12 @@ object PmpmlLiveDataSource {
                 }
             }
         }
-        val byRouteId = routeSpecs.associateBy(RouteSpec::routeId)
-        val buses = buildList {
-            for (index in 0 until entities.length()) {
-                val entity = entities.optJSONObject(index) ?: continue
-                val vehicle = entity.optJSONObject("vehicle") ?: continue
-                val trip = vehicle.optJSONObject("trip") ?: continue
-                val routeId = trip.optString("routeId")
-                val spec = byRouteId[routeId] ?: continue
-                val position = vehicle.optJSONObject("position") ?: continue
-                val latitude = position.optDouble("latitude", Double.NaN)
-                val longitude = position.optDouble("longitude", Double.NaN)
-                if (!latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) continue
-                val timestamp = vehicle.optString("timestamp").toLongOrNull() ?: continue
-                val bearing = position.optDouble("bearing", Double.NaN).takeIf(Double::isFinite)?.toFloat()
-                val tripId = trip.optString("tripId")
-                val stopId = vehicle.optString("stopId").takeIf(String::isNotBlank)
-                add(
-                    PmpmlLiveBus(
-                        entityKey = entity.optString("id", "$routeId-$timestamp-$index"),
-                        routeId = routeId,
-                        routeNumber = spec.number,
-                        latitude = latitude,
-                        longitude = longitude,
-                        bearingDegrees = bearing,
-                        fixEpochSeconds = timestamp,
-                        nextStopId = stopId,
-                        nextStopArrivalEpochSeconds = if (tripId.isNotBlank() && stopId != null) arrivalByTripAndStop[tripId]?.get(stopId) else null,
-                        currentStatus = vehicle.optString("currentStatus").takeIf(String::isNotBlank),
-                    ),
-                )
-            }
+        val buses = candidates.map { candidate ->
+            candidate.bus.copy(
+                nextStopArrivalEpochSeconds = if (candidate.tripId.isNotBlank() && candidate.stopId != null) {
+                    arrivalByTripAndStop[candidate.tripId]?.get(candidate.stopId)
+                } else null,
+            )
         }
         return PmpmlLiveSnapshot(buses, tripUpdates != null)
     }
