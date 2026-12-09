@@ -1,0 +1,209 @@
+stop_order,stop,action,time,correction_source
+2,Kumbharwada,ADD,13:37,Owner correction image received 2026-12-09
+2,Kumbharwada,ADD,13:57,Owner correction image received 2026-12-09
+2,Kumbharwada,ADD,16:32,Owner correction image received 2026-12-09
+2,Kumbharwada,ADD,18:32,Owner correction image received 2026-12-09
+2,Kumbharwada,REMOVE,18:47,Owner correction image received 2026-12-09
+3,Gadital,ADD,10:34,Owner correction image received 2026-12-09
+3,Gadital,ADD,13:39,Owner correction image received 2026-12-09
+3,Gadital,ADD,13:59,Owner correction image received 2026-12-09
+3,Gadital,ADD,16:34,Owner correction image received 2026-12-09
+3,Gadital,ADD,18:34,Owner correction image received 2026-12-09
+3,Gadital,REMOVE,10:54,Owner correction image received 2026-12-09
+4,Pune Station Sassoon Hospital,ADD,09:36,Owner correction image received 2026-12-09
+5,Pune Station Nagar Road,ADD,16:37,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,ADD,06:30,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,ADD,07:30,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,ADD,08:30,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,ADD,09:30,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,ADD,13:45,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,REMOVE,06:50,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,REMOVE,08:50,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,REMOVE,09:50,Owner correction image received 2026-12-09
+6,Ruby Hall Clinic,REMOVE,15:45,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,ADD,10:21,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,ADD,12:11,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,ADD,12:31,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,ADD,13:46,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,ADD,14:31,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,ADD,15:31,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,ADD,16:41,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,ADD,18:21,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,REMOVE,10:27,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,REMOVE,15:46,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,REMOVE,15:51,Owner correction image received 2026-12-09
+7,Gurupasad Bungalow,REMOVE,18:27,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,05:53,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,06:33,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,07:23,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,07:33,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,08:33,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,09:33,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,14:33,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,14:53,Owner correction image received 2026-12-09
+8,Bund Garden,ADD,16:43,Owner correction image received 2026-12-09
+8,Bund Garden,REMOVE,06:55,Owner correction image received 2026-12-09
+8,Bund Garden,REMOVE,07:25,Owner correction image received 2026-12-09
+8,Bund Garden,REMOVE,08:53,Owner correction image received 2026-12-09
+8,Bund Garden,REMOVE,09:35,Owner correction image received 2026-12-09
+8,Bund Garden,REMOVE,14:55,Owner correction image received 2026-12-09
+8,Bund Garden,REMOVE,16:45,Owner correction image received 2026-12-09
+9,Yerwada,ADD,05:30,Owner correction image received 2026-12-09
+9,Yerwada,ADD,06:35,Owner correction image received 2026-12-09
+9,Yerwada,ADD,07:35,Owner correction image received 2026-12-09
+9,Yerwada,ADD,08:35,Owner correction image received 2026-12-09
+9,Yerwada,ADD,09:35,Owner correction image received 2026-12-09
+9,Yerwada,ADD,14:35,Owner correction image received 2026-12-09
+9,Yerwada,REMOVE,05:50,Owner correction image received 2026-12-09
+9,Yerwada,REMOVE,06:55,Owner correction image received 2026-12-09
+9,Yerwada,REMOVE,08:55,Owner correction image received 2026-12-09
+9,Yerwada,REMOVE,09:55,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,06:36,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,07:36,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,08:36,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,09:36,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,13:51,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,14:36,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,16:11,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,16:31,Owner correction image received 2026-12-09
+10,Gunjan Corner,ADD,22:31,Owner correction image received 2026-12-09
+10,Gunjan Corner,REMOVE,06:56,Owner correction image received 2026-12-09
+10,Gunjan Corner,REMOVE,08:56,Owner correction image received 2026-12-09
+10,Gunjan Corner,REMOVE,09:56,Owner correction image received 2026-12-09
+10,Gunjan Corner,REMOVE,15:51,Owner correction image received 2026-12-09
+10,Gunjan Corner,REMOVE,16:51,Owner correction image received 2026-12-09
+10,Gunjan Corner,REMOVE,22:51,Owner correction image received 2026-12-09
+11,Wadia Bungalow,ADD,13:52,Owner correction image received 2026-12-09
+11,Wadia Bungalow,ADD,15:37,Owner correction image received 2026-12-09
+11,Wadia Bungalow,REMOVE,15:52,Owner correction image received 2026-12-09
+11,Wadia Bungalow,REMOVE,15:57,Owner correction image received 2026-12-09
+12,Shastrinagar,ADD,05:33,Owner correction image received 2026-12-09
+12,Shastrinagar,ADD,08:38,Owner correction image received 2026-12-09
+12,Shastrinagar,ADD,16:13,Owner correction image received 2026-12-09
+12,Shastrinagar,REMOVE,08:58,Owner correction image received 2026-12-09
+12,Shastrinagar,REMOVE,16:15,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,ADD,05:36,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,ADD,08:41,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,ADD,09:11,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,ADD,11:21,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,ADD,13:01,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,ADD,17:31,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,REMOVE,03:41,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,REMOVE,05:56,Owner correction image received 2026-12-09
+13,Ramwadi Jakat Naka,REMOVE,11:27,Owner correction image received 2026-12-09
+14,Ramwadi Metro Station,ADD,13:02,Owner correction image received 2026-12-09
+14,Ramwadi Metro Station,ADD,13:57,Owner correction image received 2026-12-09
+14,Ramwadi Metro Station,ADD,16:37,Owner correction image received 2026-12-09
+14,Ramwadi Metro Station,ADD,18:32,Owner correction image received 2026-12-09
+14,Ramwadi Metro Station,REMOVE,07:52,Owner correction image received 2026-12-09
+14,Ramwadi Metro Station,REMOVE,15:57,Owner correction image received 2026-12-09
+14,Ramwadi Metro Station,REMOVE,16:57,Owner correction image received 2026-12-09
+15,Vadgaon Sheri Phata,ADD,07:33,Owner correction image received 2026-12-09
+15,Vadgaon Sheri Phata,ADD,08:43,Owner correction image received 2026-12-09
+15,Vadgaon Sheri Phata,ADD,15:43,Owner correction image received 2026-12-09
+15,Vadgaon Sheri Phata,REMOVE,03:45,Owner correction image received 2026-12-09
+15,Vadgaon Sheri Phata,REMOVE,15:45,Owner correction image received 2026-12-09
+16,Viman Nagar Corner,ADD,07:35,Owner correction image received 2026-12-09
+16,Viman Nagar Corner,REMOVE,07:55,Owner correction image received 2026-12-09
+17,5 Wa Mile,ADD,07:36,Owner correction image received 2026-12-09
+17,5 Wa Mile,ADD,08:46,Owner correction image received 2026-12-09
+17,5 Wa Mile,ADD,14:21,Owner correction image received 2026-12-09
+17,5 Wa Mile,ADD,16:41,Owner correction image received 2026-12-09
+17,5 Wa Mile,ADD,22:41,Owner correction image received 2026-12-09
+17,5 Wa Mile,REMOVE,03:46,Owner correction image received 2026-12-09
+17,5 Wa Mile,REMOVE,07:56,Owner correction image received 2026-12-09
+17,5 Wa Mile,REMOVE,14:27,Owner correction image received 2026-12-09
+18,Tata Guardroom,ADD,07:38,Owner correction image received 2026-12-09
+18,Tata Guardroom,ADD,16:43,Owner correction image received 2026-12-09
+18,Tata Guardroom,ADD,20:18,Owner correction image received 2026-12-09
+18,Tata Guardroom,ADD,21:58,Owner correction image received 2026-12-09
+18,Tata Guardroom,REMOVE,07:58,Owner correction image received 2026-12-09
+18,Tata Guardroom,REMOVE,16:45,Owner correction image received 2026-12-09
+19,Sunita Nagar,ADD,07:39,Owner correction image received 2026-12-09
+19,Sunita Nagar,ADD,13:09,Owner correction image received 2026-12-09
+19,Sunita Nagar,REMOVE,03:49,Owner correction image received 2026-12-09
+19,Sunita Nagar,REMOVE,07:59,Owner correction image received 2026-12-09
+20,Sundarabai School,ADD,08:30,Owner correction image received 2026-12-09
+21,Ganeshnagar Anand Park,ADD,06:11,Owner correction image received 2026-12-09
+21,Ganeshnagar Anand Park,ADD,10:21,Owner correction image received 2026-12-09
+21,Ganeshnagar Anand Park,ADD,12:11,Owner correction image received 2026-12-09
+21,Ganeshnagar Anand Park,ADD,12:31,Owner correction image received 2026-12-09
+21,Ganeshnagar Anand Park,ADD,13:11,Owner correction image received 2026-12-09
+21,Ganeshnagar Anand Park,ADD,14:51,Owner correction image received 2026-12-09
+21,Ganeshnagar Anand Park,REMOVE,10:27,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,ADD,06:53,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,ADD,07:53,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,ADD,08:33,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,ADD,09:23,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,ADD,14:53,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,ADD,15:13,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,ADD,20:23,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,REMOVE,06:55,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,REMOVE,09:25,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,REMOVE,14:55,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,REMOVE,15:15,Owner correction image received 2026-12-09
+23,Raghuveer Nagar,REMOVE,20:25,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,08:34,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,09:24,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,11:04,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,11:34,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,11:59,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,12:14,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,12:34,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,13:14,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,14:54,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,15:54,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,ADD,17:44,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,REMOVE,01:14,Owner correction image received 2026-12-09
+24,Alekar Ware Housing,REMOVE,14:04,Owner correction image received 2026-12-09
+25,Sos Jog Engineering,REMOVE,00:05,Owner correction image received 2026-12-09
+25,Sos Jog Engineering,REMOVE,00:25,Owner correction image received 2026-12-09
+25,Sos Jog Engineering,REMOVE,00:45,Owner correction image received 2026-12-09
+25,Sos Jog Engineering,REMOVE,06:30,Owner correction image received 2026-12-09
+25,Sos Jog Engineering,REMOVE,07:05,Owner correction image received 2026-12-09
+25,Sos Jog Engineering,REMOVE,08:05,Owner correction image received 2026-12-09
+25,Sos Jog Engineering,REMOVE,09:15,Owner correction image received 2026-12-09
+25,Sos Jog Engineering,REMOVE,09:59,Owner correction image received 2026-12-09
+26,Vishnu Udyog,REMOVE,01:06,Owner correction image received 2026-12-09
+26,Vishnu Udyog,REMOVE_DUPLICATE,08:56,Owner correction image received 2026-12-09
+27,Sainathnagar Chowk,REMOVE,02:47,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,05:53,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,09:58,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,11:08,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,12:03,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,12:38,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,13:18,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,14:13,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,14:33,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,14:58,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,16:33,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,16:53,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,ADD,22:53,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE,01:08,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE,05:55,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE,12:05,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE,14:15,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE,14:55,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE,16:35,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE,16:55,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE,22:55,Owner correction image received 2026-12-09
+28,Raghoba Patil Nagar,REMOVE_DUPLICATE,20:28,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,06:59,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,08:39,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,08:59,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,09:59,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,11:09,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,11:39,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,12:39,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,13:19,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,14:34,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,15:59,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,16:34,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,ADD,17:29,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,REMOVE,04:29,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,REMOVE,06:57,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,REMOVE,08:57,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,REMOVE,09:57,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,REMOVE,14:54,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,REMOVE,19:59,Owner correction image received 2026-12-09
+29,Gagan Honda Showroom,REMOVE_DUPLICATE,07:59,Owner correction image received 2026-12-09

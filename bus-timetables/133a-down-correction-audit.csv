@@ -1,0 +1,102 @@
+﻿route,direction,stop_order,stop,action,time,result,correction_source,capture_source
+133A,DOWN,2,Gagan Honda Showroom,ADD,12:46,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002833-133a-down-gagan-honda-showroom-manapa/departures.csv
+133A,DOWN,2,Gagan Honda Showroom,ADD,15:01,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002833-133a-down-gagan-honda-showroom-manapa/departures.csv
+133A,DOWN,2,Gagan Honda Showroom,ADD,15:16,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002833-133a-down-gagan-honda-showroom-manapa/departures.csv
+133A,DOWN,2,Gagan Honda Showroom,ADD,18:21,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002833-133a-down-gagan-honda-showroom-manapa/departures.csv
+133A,DOWN,2,Gagan Honda Showroom,ADD,20:21,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002833-133a-down-gagan-honda-showroom-manapa/departures.csv
+133A,DOWN,3,Raghoba Patil Nagar,ADD,07:22,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002943-133a-down-raghoba-patil-nagar-manapa/departures.csv
+133A,DOWN,3,Raghoba Patil Nagar,ADD,09:27,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002943-133a-down-raghoba-patil-nagar-manapa/departures.csv
+133A,DOWN,3,Raghoba Patil Nagar,ADD,10:37,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002943-133a-down-raghoba-patil-nagar-manapa/departures.csv
+133A,DOWN,3,Raghoba Patil Nagar,ADD,16:27,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-002943-133a-down-raghoba-patil-nagar-manapa/departures.csv
+133A,DOWN,4,Sainathnagar Chowk,ADD,06:43,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-003057-133a-down-sainathnagar-chowk-manapa/departures.csv
+133A,DOWN,4,Sainathnagar Chowk,ADD,08:13,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-003057-133a-down-sainathnagar-chowk-manapa/departures.csv
+133A,DOWN,4,Sainathnagar Chowk,ADD,18:43,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-003057-133a-down-sainathnagar-chowk-manapa/departures.csv
+133A,DOWN,6,Sos Jog Engineering,ADD,07:25,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-003435-133a-down-sos-jog-engineering-company-manapa/departures.csv
+133A,DOWN,6,Sos Jog Engineering,ADD,13:35,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-003435-133a-down-sos-jog-engineering-company-manapa/departures.csv
+133A,DOWN,6,Sos Jog Engineering,ADD,18:45,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-003435-133a-down-sos-jog-engineering-company-manapa/departures.csv
+133A,DOWN,6,Sos Jog Engineering,ADD,19:25,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-003435-133a-down-sos-jog-engineering-company-manapa/departures.csv
+133A,DOWN,6,Sos Jog Engineering,ADD,00:05,ADDED,Owner-confirmed 2026-12-09: preserve OCR 00:xx times for the final bus departing Columbia Hospital at 23:50,captures/transit-timetables/20261209-003435-133a-down-sos-jog-engineering-company-manapa/departures.csv
+133A,DOWN,6,Sos Jog Engineering,ADD,00:25,ADDED,Owner-confirmed 2026-12-09: preserve OCR 00:xx times for the final bus departing Columbia Hospital at 23:50,captures/transit-timetables/20261209-003435-133a-down-sos-jog-engineering-company-manapa/departures.csv
+133A,DOWN,6,Sos Jog Engineering,ADD,00:45,ADDED,Owner-confirmed 2026-12-09: preserve OCR 00:xx times for the final bus departing Columbia Hospital at 23:50,captures/transit-timetables/20261209-003435-133a-down-sos-jog-engineering-company-manapa/departures.csv
+133A,DOWN,7,Alekar Ware Housing,ADD,06:46,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-004839-133a-down-alekar-ware-housing-manapa/departures.csv
+133A,DOWN,7,Alekar Ware Housing,ADD,08:31,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-004839-133a-down-alekar-ware-housing-manapa/departures.csv
+133A,DOWN,7,Alekar Ware Housing,ADD,17:46,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-004839-133a-down-alekar-ware-housing-manapa/departures.csv
+133A,DOWN,7,Alekar Ware Housing,ADD,18:46,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-004839-133a-down-alekar-ware-housing-manapa/departures.csv
+133A,DOWN,7,Alekar Ware Housing,REMOVE,01:14,NOT_PRESENT,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-004839-133a-down-alekar-ware-housing-manapa/departures.csv
+133A,DOWN,8,Raghuveer Nagar,ADD,08:32,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-004952-133a-down-raghuveer-nagar-manapa/departures.csv
+133A,DOWN,8,Raghuveer Nagar,ADD,10:32,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-004952-133a-down-raghuveer-nagar-manapa/departures.csv
+133A,DOWN,8,Raghuveer Nagar,ADD,19:27,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-004952-133a-down-raghuveer-nagar-manapa/departures.csv
+133A,DOWN,9,Karehar Company,ADD,16:33,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005113-133a-down-karehar-company-manapa/departures.csv
+133A,DOWN,9,Karehar Company,ADD,19:48,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005113-133a-down-karehar-company-manapa/departures.csv
+133A,DOWN,9,Karehar Company,ADD,20:28,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005113-133a-down-karehar-company-manapa/departures.csv
+133A,DOWN,10,Ganeshnagar Anand Park,ADD,13:39,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005237-133a-down-ganeshnagar-anand-park-manapa/departures.csv
+133A,DOWN,10,Ganeshnagar Anand Park,ADD,15:34,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005237-133a-down-ganeshnagar-anand-park-manapa/departures.csv
+133A,DOWN,11,Sundarabai School,ADD,10:45,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005338-133a-down-sundarabai-school-manapa/departures.csv
+133A,DOWN,12,Sunita Nagar,ADD,18:31,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005440-133a-down-sunita-nagar-manapa/departures.csv
+133A,DOWN,12,Sunita Nagar,ADD,18:51,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005440-133a-down-sunita-nagar-manapa/departures.csv
+133A,DOWN,12,Sunita Nagar,ADD,19:31,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005440-133a-down-sunita-nagar-manapa/departures.csv
+133A,DOWN,12,Sunita Nagar,ADD,20:11,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005440-133a-down-sunita-nagar-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,ADD,06:32,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,ADD,07:32,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,ADD,09:17,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,ADD,10:37,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,ADD,12:57,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,ADD,15:37,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,ADD,15:57,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,ADD,16:17,ADDED,Included in the owner's full corrected Tata Guardroom timetable screenshot,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,06:34,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,06:54,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,07:34,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,08:24,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,08:39,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,09:19,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,09:39,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,10:09,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,10:39,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,10:49,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,11:09,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,11:29,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,11:49,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,12:44,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,12:59,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE,13:24,REMOVED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE_DUPLICATE,21:12,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,14,5 Wa Mile,ADD,00:04,ADDED,Owner correction screenshots received 2026-12-09; valid after-midnight run retained,captures/transit-timetables/20261209-005657-133a-down-5-wa-mile-manapa/departures.csv
+133A,DOWN,14,5 Wa Mile,ADD,08:59,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005657-133a-down-5-wa-mile-manapa/departures.csv
+133A,DOWN,16,Vadgaon Sheri Phata,ADD,12:48,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010000-133a-down-vadgaon-sheri-phata-manapa/departures.csv
+133A,DOWN,17,Ramwadi Metro Station,ADD,07:39,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010121-133a-down-ramwadi-metro-station-manapa/departures.csv
+133A,DOWN,17,Ramwadi Metro Station,ADD,15:34,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010121-133a-down-ramwadi-metro-station-manapa/departures.csv
+133A,DOWN,17,Ramwadi Metro Station,ADD,16:44,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010121-133a-down-ramwadi-metro-station-manapa/departures.csv
+133A,DOWN,17,Ramwadi Metro Station,ADD,17:24,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010121-133a-down-ramwadi-metro-station-manapa/departures.csv
+133A,DOWN,19,Shastrinagar,ADD,18:43,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010347-133a-down-shastrinagar-manapa/departures.csv
+133A,DOWN,20,Wadia Bungalow,ADD,07:44,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010452-133a-down-wadia-bungalow-manapa/departures.csv
+133A,DOWN,20,Wadia Bungalow,ADD,11:59,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010452-133a-down-wadia-bungalow-manapa/departures.csv
+133A,DOWN,21,Gunjan Corner,ADD,13:35,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010652-133a-down-gunjan-corner-manapa/departures.csv
+133A,DOWN,21,Gunjan Corner,ADD,20:45,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010652-133a-down-gunjan-corner-manapa/departures.csv
+133A,DOWN,23,Bund Garden ICICI Bank,ADD,09:34,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010950-133a-down-bund-garden-icici-bank-manapa/departures.csv
+133A,DOWN,24,Wadia College,ADD,16:56,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011206-133a-down-wadia-college-dhole-patil-chowk-manapa/departures.csv
+133A,DOWN,24,Wadia College,ADD,18:31,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011206-133a-down-wadia-college-dhole-patil-chowk-manapa/departures.csv
+133A,DOWN,24,Wadia College,ADD,18:51,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011206-133a-down-wadia-college-dhole-patil-chowk-manapa/departures.csv
+133A,DOWN,24,Wadia College,ADD,20:11,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011206-133a-down-wadia-college-dhole-patil-chowk-manapa/departures.csv
+133A,DOWN,24,Wadia College,ADD,20:51,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011206-133a-down-wadia-college-dhole-patil-chowk-manapa/departures.csv
+133A,DOWN,25,Ruby Hall Clinic,ADD,07:56,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011515-133a-down-ruby-hall-clinic-manapa/departures.csv
+133A,DOWN,25,Ruby Hall Clinic,ADD,19:16,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011515-133a-down-ruby-hall-clinic-manapa/departures.csv
+133A,DOWN,27,Income Tax Office,ADD,07:59,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011737-133a-down-income-tax-office-manapa/departures.csv
+133A,DOWN,27,Income Tax Office,ADD,14:49,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011737-133a-down-income-tax-office-manapa/departures.csv
+133A,DOWN,28,GPO,ADD,20:40,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011942-133a-down-gpo-manapa/departures.csv
+133A,DOWN,28,GPO,ADD,23:45,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011942-133a-down-gpo-manapa/departures.csv
+133A,DOWN,29,Collector Kacheri,ADD,23:46,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-012129-133a-down-collector-kacheri-manapa/departures.csv
+133A,DOWN,30,Gadital,ADD,22:43,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-012259-133a-down-gadital-manapa/departures.csv
+133A,DOWN,31,Kumbharwada,ADD,07:25,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-012446-133a-down-kumbharwada-manapa/departures.csv
+133A,DOWN,31,Kumbharwada,ADD,18:45,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-012446-133a-down-kumbharwada-manapa/departures.csv
+133A,DOWN,31,Kumbharwada,ADD,20:45,ADDED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-012446-133a-down-kumbharwada-manapa/departures.csv
+133A,DOWN,6,Sos Jog Engineering,REMOVE_DUPLICATE,11:40,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-003435-133a-down-sos-jog-engineering-company-manapa/departures.csv
+133A,DOWN,9,Karehar Company,REMOVE_DUPLICATE,11:43,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005113-133a-down-karehar-company-manapa/departures.csv
+133A,DOWN,9,Karehar Company,REMOVE_DUPLICATE,18:08,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-005113-133a-down-karehar-company-manapa/departures.csv
+133A,DOWN,13,Tata Guardroom,REMOVE_DUPLICATE,11:29,NOT_PRESENT,Owner correction screenshots received 2026-12-09; the time itself is also listed as incorrect above,captures/transit-timetables/20261209-005536-133a-down-tata-guardroom-manapa/departures.csv
+133A,DOWN,22,Yerwada,REMOVE_DUPLICATE,21:07,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010837-133a-down-yerwada-manapa/departures.csv
+133A,DOWN,22,Yerwada,REMOVE_DUPLICATE,21:27,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-010837-133a-down-yerwada-manapa/departures.csv
+133A,DOWN,25,Ruby Hall Clinic,REMOVE_DUPLICATE,18:16,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011515-133a-down-ruby-hall-clinic-manapa/departures.csv
+133A,DOWN,28,GPO,REMOVE_DUPLICATE,11:55,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-011942-133a-down-gpo-manapa/departures.csv
+133A,DOWN,29,Collector Kacheri,REMOVE_DUPLICATE,15:41,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-012129-133a-down-collector-kacheri-manapa/departures.csv
+133A,DOWN,31,Kumbharwada,REMOVE_DUPLICATE,11:40,DUPLICATE_SIGHTING_COLLAPSED,Owner correction screenshots received 2026-12-09,captures/transit-timetables/20261209-012446-133a-down-kumbharwada-manapa/departures.csv

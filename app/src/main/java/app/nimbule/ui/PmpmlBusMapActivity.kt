@@ -154,17 +154,15 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
                     updatedAt = System.currentTimeMillis() / 1_000L
                     error = null
                 }
-                // Match the Metro map's lightweight one-second schedule resolution while visible.
-                // This only recalculates a handful of local Route 165 journeys; it does no I/O.
+                // Recalculate only the selected local timetable state while visible; this does no I/O.
                 delay(if (liveEnabled) BUS_REFRESH_INTERVAL_MS else 1_000L)
             }
         }
     }
 
-    val visibleRoutes = remember(routes, selectedRoute, liveEnabled) {
+    val visibleRoutes = remember(routes, selectedRoute) {
         routes.filter {
-            (selectedRoute == "all" || it.routeNumber == selectedRoute) &&
-                (liveEnabled || it.routeNumber == "165")
+            selectedRoute == "all" || it.routeNumber == selectedRoute
         }
     }
     val visibleBuses = remember(buses, selectedRoute) {
@@ -224,7 +222,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
                 Text(
                     when {
                         loading -> "Loading route map…"
-                        !liveEnabled -> "Offline timetable is available for Route 165. Turn on live tracking to view Route 133A."
+                        !liveEnabled -> "Offline timetables for Routes 165 and 133A could not be loaded."
                         else -> error ?: "Route map is unavailable. Check your connection and retry."
                     },
                     Modifier.padding(24.dp), color = busMapMuted,
@@ -543,8 +541,7 @@ private fun BusLiveDetails(
                             Text(
                                 when {
                                     liveEnabled -> "Reported positions"
-                                    routeNumber == "165" -> "Offline timetable · both directions"
-                                    else -> "Live tracking only"
+                                    else -> "Offline timetable · both directions"
                                 },
                                 color = busMapMuted, fontSize = 10.sp,
                             )
@@ -552,8 +549,7 @@ private fun BusLiveDetails(
                         Text(
                             when {
                                 liveEnabled -> "$routeCount buses"
-                                routeNumber == "165" -> "$routeCount estimates"
-                                else -> "Live only"
+                                else -> "$routeCount estimates"
                             },
                             color = if (routeCount > 0) color else busMapMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         )
@@ -563,7 +559,7 @@ private fun BusLiveDetails(
                 if (liveEnabled && buses.isEmpty() && !loading) Text("No matching buses are reporting a location right now.", color = busMapMuted, fontSize = 11.sp)
                 if (!liveEnabled && buses.isEmpty() && !loading) {
                     Text(
-                        if (routes.none { it.routeNumber == "165" }) "Offline timetable currently includes Route 165 only."
+                        if (routes.none { it.routeNumber in setOf("165", "133A") }) "Offline bus routes are unavailable."
                         else "No scheduled trips are active at this time.",
                         color = busMapMuted, fontSize = 11.sp,
                     )

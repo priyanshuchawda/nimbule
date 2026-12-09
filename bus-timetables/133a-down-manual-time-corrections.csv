@@ -1,0 +1,102 @@
+stop_order,stop,action,time,correction_source
+2,Gagan Honda Showroom,ADD,12:46,Owner correction screenshots received 2026-12-09
+2,Gagan Honda Showroom,ADD,15:01,Owner correction screenshots received 2026-12-09
+2,Gagan Honda Showroom,ADD,15:16,Owner correction screenshots received 2026-12-09
+2,Gagan Honda Showroom,ADD,18:21,Owner correction screenshots received 2026-12-09
+2,Gagan Honda Showroom,ADD,20:21,Owner correction screenshots received 2026-12-09
+3,Raghoba Patil Nagar,ADD,07:22,Owner correction screenshots received 2026-12-09
+3,Raghoba Patil Nagar,ADD,09:27,Owner correction screenshots received 2026-12-09
+3,Raghoba Patil Nagar,ADD,10:37,Owner correction screenshots received 2026-12-09
+3,Raghoba Patil Nagar,ADD,16:27,Owner correction screenshots received 2026-12-09
+4,Sainathnagar Chowk,ADD,06:43,Owner correction screenshots received 2026-12-09
+4,Sainathnagar Chowk,ADD,08:13,Owner correction screenshots received 2026-12-09
+4,Sainathnagar Chowk,ADD,18:43,Owner correction screenshots received 2026-12-09
+6,Sos Jog Engineering,ADD,07:25,Owner correction screenshots received 2026-12-09
+6,Sos Jog Engineering,ADD,13:35,Owner correction screenshots received 2026-12-09
+6,Sos Jog Engineering,ADD,18:45,Owner correction screenshots received 2026-12-09
+6,Sos Jog Engineering,ADD,19:25,Owner correction screenshots received 2026-12-09
+6,Sos Jog Engineering,ADD,00:05,Owner-confirmed 2026-12-09: preserve OCR 00:xx times for the final bus departing Columbia Hospital at 23:50
+6,Sos Jog Engineering,ADD,00:25,Owner-confirmed 2026-12-09: preserve OCR 00:xx times for the final bus departing Columbia Hospital at 23:50
+6,Sos Jog Engineering,ADD,00:45,Owner-confirmed 2026-12-09: preserve OCR 00:xx times for the final bus departing Columbia Hospital at 23:50
+7,Alekar Ware Housing,ADD,06:46,Owner correction screenshots received 2026-12-09
+7,Alekar Ware Housing,ADD,08:31,Owner correction screenshots received 2026-12-09
+7,Alekar Ware Housing,ADD,17:46,Owner correction screenshots received 2026-12-09
+7,Alekar Ware Housing,ADD,18:46,Owner correction screenshots received 2026-12-09
+7,Alekar Ware Housing,REMOVE,01:14,Owner correction screenshots received 2026-12-09
+8,Raghuveer Nagar,ADD,08:32,Owner correction screenshots received 2026-12-09
+8,Raghuveer Nagar,ADD,10:32,Owner correction screenshots received 2026-12-09
+8,Raghuveer Nagar,ADD,19:27,Owner correction screenshots received 2026-12-09
+9,Karehar Company,ADD,16:33,Owner correction screenshots received 2026-12-09
+9,Karehar Company,ADD,19:48,Owner correction screenshots received 2026-12-09
+9,Karehar Company,ADD,20:28,Owner correction screenshots received 2026-12-09
+10,Ganeshnagar Anand Park,ADD,13:39,Owner correction screenshots received 2026-12-09
+10,Ganeshnagar Anand Park,ADD,15:34,Owner correction screenshots received 2026-12-09
+11,Sundarabai School,ADD,10:45,Owner correction screenshots received 2026-12-09
+12,Sunita Nagar,ADD,18:31,Owner correction screenshots received 2026-12-09
+12,Sunita Nagar,ADD,18:51,Owner correction screenshots received 2026-12-09
+12,Sunita Nagar,ADD,19:31,Owner correction screenshots received 2026-12-09
+12,Sunita Nagar,ADD,20:11,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,ADD,06:32,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,ADD,07:32,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,ADD,09:17,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,ADD,10:37,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,ADD,12:57,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,ADD,15:37,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,ADD,15:57,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,ADD,16:17,Included in the owner's full corrected Tata Guardroom timetable screenshot
+13,Tata Guardroom,REMOVE,06:34,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,06:54,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,07:34,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,08:24,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,08:39,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,09:19,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,09:39,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,10:09,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,10:39,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,10:49,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,11:09,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,11:29,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,11:49,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,12:44,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,12:59,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE,13:24,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE_DUPLICATE,21:12,Owner correction screenshots received 2026-12-09
+14,5 Wa Mile,ADD,00:04,Owner correction screenshots received 2026-12-09; valid after-midnight run retained
+14,5 Wa Mile,ADD,08:59,Owner correction screenshots received 2026-12-09
+16,Vadgaon Sheri Phata,ADD,12:48,Owner correction screenshots received 2026-12-09
+17,Ramwadi Metro Station,ADD,07:39,Owner correction screenshots received 2026-12-09
+17,Ramwadi Metro Station,ADD,15:34,Owner correction screenshots received 2026-12-09
+17,Ramwadi Metro Station,ADD,16:44,Owner correction screenshots received 2026-12-09
+17,Ramwadi Metro Station,ADD,17:24,Owner correction screenshots received 2026-12-09
+19,Shastrinagar,ADD,18:43,Owner correction screenshots received 2026-12-09
+20,Wadia Bungalow,ADD,07:44,Owner correction screenshots received 2026-12-09
+20,Wadia Bungalow,ADD,11:59,Owner correction screenshots received 2026-12-09
+21,Gunjan Corner,ADD,13:35,Owner correction screenshots received 2026-12-09
+21,Gunjan Corner,ADD,20:45,Owner correction screenshots received 2026-12-09
+23,Bund Garden ICICI Bank,ADD,09:34,Owner correction screenshots received 2026-12-09
+24,Wadia College,ADD,16:56,Owner correction screenshots received 2026-12-09
+24,Wadia College,ADD,18:31,Owner correction screenshots received 2026-12-09
+24,Wadia College,ADD,18:51,Owner correction screenshots received 2026-12-09
+24,Wadia College,ADD,20:11,Owner correction screenshots received 2026-12-09
+24,Wadia College,ADD,20:51,Owner correction screenshots received 2026-12-09
+25,Ruby Hall Clinic,ADD,07:56,Owner correction screenshots received 2026-12-09
+25,Ruby Hall Clinic,ADD,19:16,Owner correction screenshots received 2026-12-09
+27,Income Tax Office,ADD,07:59,Owner correction screenshots received 2026-12-09
+27,Income Tax Office,ADD,14:49,Owner correction screenshots received 2026-12-09
+28,GPO,ADD,20:40,Owner correction screenshots received 2026-12-09
+28,GPO,ADD,23:45,Owner correction screenshots received 2026-12-09
+29,Collector Kacheri,ADD,23:46,Owner correction screenshots received 2026-12-09
+30,Gadital,ADD,22:43,Owner correction screenshots received 2026-12-09
+31,Kumbharwada,ADD,07:25,Owner correction screenshots received 2026-12-09
+31,Kumbharwada,ADD,18:45,Owner correction screenshots received 2026-12-09
+31,Kumbharwada,ADD,20:45,Owner correction screenshots received 2026-12-09
+6,Sos Jog Engineering,REMOVE_DUPLICATE,11:40,Owner correction screenshots received 2026-12-09
+9,Karehar Company,REMOVE_DUPLICATE,11:43,Owner correction screenshots received 2026-12-09
+9,Karehar Company,REMOVE_DUPLICATE,18:08,Owner correction screenshots received 2026-12-09
+13,Tata Guardroom,REMOVE_DUPLICATE,11:29,Owner correction screenshots received 2026-12-09; the time itself is also listed as incorrect above
+22,Yerwada,REMOVE_DUPLICATE,21:07,Owner correction screenshots received 2026-12-09
+22,Yerwada,REMOVE_DUPLICATE,21:27,Owner correction screenshots received 2026-12-09
+25,Ruby Hall Clinic,REMOVE_DUPLICATE,18:16,Owner correction screenshots received 2026-12-09
+28,GPO,REMOVE_DUPLICATE,11:55,Owner correction screenshots received 2026-12-09
+29,Collector Kacheri,REMOVE_DUPLICATE,15:41,Owner correction screenshots received 2026-12-09
+31,Kumbharwada,REMOVE_DUPLICATE,11:40,Owner correction screenshots received 2026-12-09

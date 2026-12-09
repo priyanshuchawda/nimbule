@@ -25,7 +25,7 @@ from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT / "captures" / "transit-timetables"
-TIME_PATTERN = re.compile(r"\b((?:[01]?\d|2[0-3])[:.]([0-5]\d))\b")
+TIME_PATTERN = re.compile(r"\b((?:[01]?\d|2[0-3])[:.\-]([0-5]\d))\b")
 
 
 def run(command: list[str], *, binary: bool = False) -> bytes | str:
@@ -85,11 +85,19 @@ def ocr_page(image: Image.Image, route_number: str, tesseract: str) -> tuple[str
         time_match = TIME_PATTERN.search(line)
         if not time_match:
             continue
-        normalized_time = time_match.group(1).replace(".", ":")
+        normalized_time = re.sub(r"[.\-]", ":", time_match.group(1))
         hour, minute = normalized_time.split(":")
         time_value = f"{int(hour):02d}:{minute}"
         prefix = line[:time_match.start()].strip()
-        route_match = re.search(rf"\b{re.escape(route_number)}\b", prefix)
+        # The PMPML app's small 133A badge is sometimes OCR'd as 155A because
+        # the narrow glyphs merge at phone screenshot resolution. Treat that
+        # as an OCR alias only when the selected route is 133A; saved records
+        # still use the selected canonical route number.
+        route_labels = (route_number, "155A", "1133A") if route_number == "133A" else (route_number,)
+        route_match = next(
+            (match for label in route_labels if (match := re.search(rf"\b{re.escape(label)}\b", prefix))),
+            None,
+        )
         if not route_match:
             continue
         destination = prefix[route_match.end():]

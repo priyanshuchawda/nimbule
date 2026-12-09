@@ -1,0 +1,209 @@
+﻿route,direction,stop_order,stop,action,time,result,correction_source,capture_source
+133A,UP,2,Kumbharwada,ADD,13:37,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-230656-133a-up-kumbharwada-sainathnagar/times.csv
+133A,UP,2,Kumbharwada,ADD,13:57,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-230656-133a-up-kumbharwada-sainathnagar/times.csv
+133A,UP,2,Kumbharwada,ADD,16:32,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-230656-133a-up-kumbharwada-sainathnagar/times.csv
+133A,UP,2,Kumbharwada,ADD,18:32,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-230656-133a-up-kumbharwada-sainathnagar/times.csv
+133A,UP,2,Kumbharwada,REMOVE,18:47,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-230656-133a-up-kumbharwada-sainathnagar/times.csv
+133A,UP,3,Gadital,ADD,10:34,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-231805-133a-gadital-sainathnagar/times.csv
+133A,UP,3,Gadital,ADD,13:39,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-231805-133a-gadital-sainathnagar/times.csv
+133A,UP,3,Gadital,ADD,13:59,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-231805-133a-gadital-sainathnagar/times.csv
+133A,UP,3,Gadital,ADD,16:34,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-231805-133a-gadital-sainathnagar/times.csv
+133A,UP,3,Gadital,ADD,18:34,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-231805-133a-gadital-sainathnagar/times.csv
+133A,UP,3,Gadital,REMOVE,10:54,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-231805-133a-gadital-sainathnagar/times.csv
+133A,UP,4,Pune Station Sassoon Hospital,ADD,09:36,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-231906-133a-pune-station-sassoon-sainathnagar/times.csv
+133A,UP,5,Pune Station Nagar Road,ADD,16:37,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232006-133a-pune-station-nagar-road-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,ADD,06:30,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,ADD,07:30,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,ADD,08:30,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,ADD,09:30,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,ADD,13:45,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,REMOVE,06:50,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,REMOVE,08:50,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,REMOVE,09:50,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,6,Ruby Hall Clinic,REMOVE,15:45,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232126-133a-ruby-hall-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,ADD,10:21,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,ADD,12:11,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,ADD,12:31,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,ADD,13:46,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,ADD,14:31,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,ADD,15:31,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,ADD,16:41,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,ADD,18:21,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,REMOVE,10:27,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,REMOVE,15:46,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,REMOVE,15:51,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,7,Gurupasad Bungalow,REMOVE,18:27,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232242-133a-gurupasad-bungalow-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,05:53,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,06:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,07:23,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,07:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,08:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,09:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,14:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,14:53,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,ADD,16:43,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,REMOVE,06:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,REMOVE,07:25,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,REMOVE,08:53,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,REMOVE,09:35,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,REMOVE,14:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,8,Bund Garden,REMOVE,16:45,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232346-133a-bund-garden-mahatma-gandhi-udyan-sainathnagar/times.csv
+133A,UP,9,Yerwada,ADD,05:30,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,ADD,06:35,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,ADD,07:35,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,ADD,08:35,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,ADD,09:35,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,ADD,14:35,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,REMOVE,05:50,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,REMOVE,06:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,REMOVE,08:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,9,Yerwada,REMOVE,09:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232447-133a-yerwada-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,06:36,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,07:36,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,08:36,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,09:36,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,13:51,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,14:36,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,16:11,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,16:31,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,ADD,22:31,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,REMOVE,06:56,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,REMOVE,08:56,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,REMOVE,09:56,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,REMOVE,15:51,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,REMOVE,16:51,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,10,Gunjan Corner,REMOVE,22:51,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232554-133a-gunjan-corner-sainathnagar/times.csv
+133A,UP,11,Wadia Bungalow,ADD,13:52,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232656-133a-wadia-bungalow-sainathnagar/times.csv
+133A,UP,11,Wadia Bungalow,ADD,15:37,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232656-133a-wadia-bungalow-sainathnagar/times.csv
+133A,UP,11,Wadia Bungalow,REMOVE,15:52,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232656-133a-wadia-bungalow-sainathnagar/times.csv
+133A,UP,11,Wadia Bungalow,REMOVE,15:57,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232656-133a-wadia-bungalow-sainathnagar/times.csv
+133A,UP,12,Shastrinagar,ADD,05:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232941-133a-shastrinagar-sainathnagar/times.csv
+133A,UP,12,Shastrinagar,ADD,08:38,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232941-133a-shastrinagar-sainathnagar/times.csv
+133A,UP,12,Shastrinagar,ADD,16:13,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232941-133a-shastrinagar-sainathnagar/times.csv
+133A,UP,12,Shastrinagar,REMOVE,08:58,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232941-133a-shastrinagar-sainathnagar/times.csv
+133A,UP,12,Shastrinagar,REMOVE,16:15,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-232941-133a-shastrinagar-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,ADD,05:36,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,ADD,08:41,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,ADD,09:11,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,ADD,11:21,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,ADD,13:01,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,ADD,17:31,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,REMOVE,03:41,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,REMOVE,05:56,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,13,Ramwadi Jakat Naka,REMOVE,11:27,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233055-133a-ramwadi-jakat-naka-sainathnagar/times.csv
+133A,UP,14,Ramwadi Metro Station,ADD,13:02,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233329-133a-ramwadi-metro-sainathnagar/times.csv
+133A,UP,14,Ramwadi Metro Station,ADD,13:57,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233329-133a-ramwadi-metro-sainathnagar/times.csv
+133A,UP,14,Ramwadi Metro Station,ADD,16:37,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233329-133a-ramwadi-metro-sainathnagar/times.csv
+133A,UP,14,Ramwadi Metro Station,ADD,18:32,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233329-133a-ramwadi-metro-sainathnagar/times.csv
+133A,UP,14,Ramwadi Metro Station,REMOVE,07:52,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233329-133a-ramwadi-metro-sainathnagar/times.csv
+133A,UP,14,Ramwadi Metro Station,REMOVE,15:57,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233329-133a-ramwadi-metro-sainathnagar/times.csv
+133A,UP,14,Ramwadi Metro Station,REMOVE,16:57,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233329-133a-ramwadi-metro-sainathnagar/times.csv
+133A,UP,15,Vadgaon Sheri Phata,ADD,07:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233810-133a-vadgaon-sheri-phata-sainathnagar/times.csv
+133A,UP,15,Vadgaon Sheri Phata,ADD,08:43,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233810-133a-vadgaon-sheri-phata-sainathnagar/times.csv
+133A,UP,15,Vadgaon Sheri Phata,ADD,15:43,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233810-133a-vadgaon-sheri-phata-sainathnagar/times.csv
+133A,UP,15,Vadgaon Sheri Phata,REMOVE,03:45,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233810-133a-vadgaon-sheri-phata-sainathnagar/times.csv
+133A,UP,15,Vadgaon Sheri Phata,REMOVE,15:45,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233810-133a-vadgaon-sheri-phata-sainathnagar/times.csv
+133A,UP,16,Viman Nagar Corner,ADD,07:35,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233646-133a-viman-nagar-corner-sainathnagar/times.csv
+133A,UP,16,Viman Nagar Corner,REMOVE,07:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233646-133a-viman-nagar-corner-sainathnagar/times.csv
+133A,UP,17,5 Wa Mile,ADD,07:36,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233932-133a-5-wa-mile-sainathnagar/times.csv
+133A,UP,17,5 Wa Mile,ADD,08:46,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233932-133a-5-wa-mile-sainathnagar/times.csv
+133A,UP,17,5 Wa Mile,ADD,14:21,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233932-133a-5-wa-mile-sainathnagar/times.csv
+133A,UP,17,5 Wa Mile,ADD,16:41,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233932-133a-5-wa-mile-sainathnagar/times.csv
+133A,UP,17,5 Wa Mile,ADD,22:41,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233932-133a-5-wa-mile-sainathnagar/times.csv
+133A,UP,17,5 Wa Mile,REMOVE,03:46,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233932-133a-5-wa-mile-sainathnagar/times.csv
+133A,UP,17,5 Wa Mile,REMOVE,07:56,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233932-133a-5-wa-mile-sainathnagar/times.csv
+133A,UP,17,5 Wa Mile,REMOVE,14:27,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-233932-133a-5-wa-mile-sainathnagar/times.csv
+133A,UP,18,Tata Guardroom,ADD,07:38,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234133-133a-tata-guardroom-sainathnagar/times.csv
+133A,UP,18,Tata Guardroom,ADD,16:43,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234133-133a-tata-guardroom-sainathnagar/times.csv
+133A,UP,18,Tata Guardroom,ADD,20:18,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234133-133a-tata-guardroom-sainathnagar/times.csv
+133A,UP,18,Tata Guardroom,ADD,21:58,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234133-133a-tata-guardroom-sainathnagar/times.csv
+133A,UP,18,Tata Guardroom,REMOVE,07:58,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234133-133a-tata-guardroom-sainathnagar/times.csv
+133A,UP,18,Tata Guardroom,REMOVE,16:45,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234133-133a-tata-guardroom-sainathnagar/times.csv
+133A,UP,19,Sunita Nagar,ADD,07:39,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234251-133a-sunita-nagar-sainathnagar/times.csv
+133A,UP,19,Sunita Nagar,ADD,13:09,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234251-133a-sunita-nagar-sainathnagar/times.csv
+133A,UP,19,Sunita Nagar,REMOVE,03:49,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234251-133a-sunita-nagar-sainathnagar/times.csv
+133A,UP,19,Sunita Nagar,REMOVE,07:59,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234251-133a-sunita-nagar-sainathnagar/times.csv
+133A,UP,20,Sundarabai School,ADD,08:30,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234421-133a-sundarabai-school-sainathnagar/times.csv
+133A,UP,21,Ganeshnagar Anand Park,ADD,06:11,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234537-133a-ganeshnagar-anand-park-sainathnagar/times.csv
+133A,UP,21,Ganeshnagar Anand Park,ADD,10:21,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234537-133a-ganeshnagar-anand-park-sainathnagar/times.csv
+133A,UP,21,Ganeshnagar Anand Park,ADD,12:11,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234537-133a-ganeshnagar-anand-park-sainathnagar/times.csv
+133A,UP,21,Ganeshnagar Anand Park,ADD,12:31,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234537-133a-ganeshnagar-anand-park-sainathnagar/times.csv
+133A,UP,21,Ganeshnagar Anand Park,ADD,13:11,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234537-133a-ganeshnagar-anand-park-sainathnagar/times.csv
+133A,UP,21,Ganeshnagar Anand Park,ADD,14:51,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234537-133a-ganeshnagar-anand-park-sainathnagar/times.csv
+133A,UP,21,Ganeshnagar Anand Park,REMOVE,10:27,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234537-133a-ganeshnagar-anand-park-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,ADD,06:53,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,ADD,07:53,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,ADD,08:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,ADD,09:23,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,ADD,14:53,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,ADD,15:13,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,ADD,20:23,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,REMOVE,06:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,REMOVE,09:25,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,REMOVE,14:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,REMOVE,15:15,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,23,Raghuveer Nagar,REMOVE,20:25,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-234848-133a-raghuveer-nagar-sainathnagar/times.csv
+133A,UP,24,Alekar Ware Housing,ADD,08:34,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,09:24,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,11:04,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,11:34,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,11:59,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,12:14,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,12:34,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,13:14,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,14:54,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,15:54,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,ADD,17:44,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,REMOVE,01:14,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,24,Alekar Ware Housing,REMOVE,14:04,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261208-235218-133a-up-alekar-ware-housing-sainathnagar/departures.csv
+133A,UP,25,Sos Jog Engineering,REMOVE,00:05,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000009-133a-up-sos-jog-engineering-company-sainathnagar/departures.csv
+133A,UP,25,Sos Jog Engineering,REMOVE,00:25,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000009-133a-up-sos-jog-engineering-company-sainathnagar/departures.csv
+133A,UP,25,Sos Jog Engineering,REMOVE,00:45,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000009-133a-up-sos-jog-engineering-company-sainathnagar/departures.csv
+133A,UP,25,Sos Jog Engineering,REMOVE,06:30,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000009-133a-up-sos-jog-engineering-company-sainathnagar/departures.csv
+133A,UP,25,Sos Jog Engineering,REMOVE,07:05,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000009-133a-up-sos-jog-engineering-company-sainathnagar/departures.csv
+133A,UP,25,Sos Jog Engineering,REMOVE,08:05,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000009-133a-up-sos-jog-engineering-company-sainathnagar/departures.csv
+133A,UP,25,Sos Jog Engineering,REMOVE,09:15,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000009-133a-up-sos-jog-engineering-company-sainathnagar/departures.csv
+133A,UP,25,Sos Jog Engineering,REMOVE,09:59,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000009-133a-up-sos-jog-engineering-company-sainathnagar/departures.csv
+133A,UP,26,Vishnu Udyog,REMOVE,01:06,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000245-133a-up-vishnu-udyog-sainathnagar/departures.csv
+133A,UP,26,Vishnu Udyog,REMOVE_DUPLICATE,08:56,DUPLICATE_ALREADY_COLLAPSED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000245-133a-up-vishnu-udyog-sainathnagar/departures.csv
+133A,UP,27,Sainathnagar Chowk,REMOVE,02:47,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000522-133a-up-sainathnagar-chowk-columbia-hospital/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,05:53,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,09:58,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,11:08,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,12:03,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,12:38,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,13:18,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,14:13,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,14:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,14:58,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,16:33,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,16:53,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,ADD,22:53,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE,01:08,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE,05:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE,12:05,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE,14:15,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE,14:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE,16:35,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE,16:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE,22:55,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,28,Raghoba Patil Nagar,REMOVE_DUPLICATE,20:28,DUPLICATE_ALREADY_COLLAPSED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000816-133a-up-raghoba-patil-nagar-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,06:59,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,08:39,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,08:59,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,09:59,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,11:09,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,11:39,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,12:39,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,13:19,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,14:34,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,15:59,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,16:34,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,ADD,17:29,ADDED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,REMOVE,04:29,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,REMOVE,06:57,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,REMOVE,08:57,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,REMOVE,09:57,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,REMOVE,14:54,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,REMOVE,19:59,REMOVED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
+133A,UP,29,Gagan Honda Showroom,REMOVE_DUPLICATE,07:59,DUPLICATE_ALREADY_COLLAPSED,Owner correction image received 2026-12-09,captures/transit-timetables/20261209-000929-133a-up-gagan-honda-showroom-sainathnagar/departures.csv
