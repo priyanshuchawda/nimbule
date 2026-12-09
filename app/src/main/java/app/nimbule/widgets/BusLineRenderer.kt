@@ -149,9 +149,9 @@ object BusLineRenderer {
         val sub = WidgetType.label(
             context,
             when {
-                line.doneToday -> "first ${line.nextLabel} · ${line.shortTo}"
-                line.thenLabel != null -> "then ${line.thenLabel} · ${line.shortTo}"
-                else -> line.shortTo
+                line.doneToday -> "first ${line.nextLabel} · ${line.widgetDestination}"
+                line.thenLabel != null -> "then ${line.thenLabel} · ${line.widgetDestination}"
+                else -> line.widgetDestination
             },
             sizePx = h * 0.145f,
             colorArgb = tokens.inkMuted,
@@ -177,7 +177,7 @@ object BusLineRenderer {
         val badge = lineBadge(context, line.line, badgePx, tokens)
         val body = WidgetType.label(
             context,
-            if (line.doneToday) "first ${line.nextLabel}" else "${line.nextLabel}  ${line.shortTo}",
+            if (line.doneToday) "first ${line.nextLabel}" else "${line.nextLabel}  ${line.widgetDestination}",
             sizePx = textPx,
             colorArgb = tokens.ink,
             mediumWeight = true,

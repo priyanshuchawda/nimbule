@@ -14,6 +14,7 @@ import app.nimbule.data.MusicArtLoader
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
+import app.nimbule.data.SmartGlanceState
 import app.nimbule.widgets.MusicTicker
 import app.nimbule.widgets.NowWidget
 import kotlinx.coroutines.CoroutineScope
@@ -130,7 +131,9 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         } else {
             repo.save(preview)
         }
-        NowWidget().updateAll(applicationContext)
+        if (SmartGlanceState.whatsappCardsEnabled(applicationContext)) {
+            NowWidget().updateAll(applicationContext)
+        }
     }
 
     private fun registerMediaSessions() {

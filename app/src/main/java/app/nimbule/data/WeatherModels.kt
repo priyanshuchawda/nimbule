@@ -9,6 +9,13 @@ data class WeatherSnapshot(
     val fetchedAtEpochMs: Long,
 )
 
+data class WeatherForecastHour(
+    val timeLabel: String,
+    val temperatureC: Double,
+    val weatherCode: Int,
+    val precipitationProbability: Int?,
+)
+
 object WeatherFormatter {
     fun tempLabel(temperatureC: Double): String {
         val rounded = kotlin.math.round(temperatureC).toInt()
@@ -55,6 +62,37 @@ object OpenMeteoParser {
             weatherCode = code,
             fetchedAtEpochMs = fetchedAtEpochMs,
         )
+    }
+
+    fun parseHourlyForecast(json: String, nowEpochMs: Long, limit: Int = 6): List<WeatherForecastHour> {
+        return runCatching {
+            val root = org.json.JSONObject(json)
+            val hourly = root.getJSONObject("hourly")
+            val times = hourly.getJSONArray("time")
+            val temps = hourly.getJSONArray("temperature_2m")
+            val codes = hourly.getJSONArray("weather_code")
+            val rain = hourly.optJSONArray("precipitation_probability")
+            val zone = runCatching { java.time.ZoneId.of(root.optString("timezone", "UTC")) }
+                .getOrDefault(java.time.ZoneId.of("UTC"))
+            val currentHour = java.time.Instant.ofEpochMilli(nowEpochMs)
+                .atZone(zone).toLocalDateTime().withMinute(0).withSecond(0).withNano(0)
+            val formatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.getDefault())
+            buildList {
+                for (index in 0 until times.length()) {
+                    val time = runCatching {
+                        java.time.LocalDateTime.parse(times.getString(index))
+                    }.getOrNull() ?: continue
+                    if (time.isBefore(currentHour)) continue
+                    val temperature = temps.optDouble(index, Double.NaN)
+                    val code = codes.optInt(index, -1)
+                    if (!temperature.isFinite() || code < 0) continue
+                    val probability = rain?.takeIf { index < it.length() && !it.isNull(index) }
+                        ?.optInt(index)?.coerceIn(0, 100)
+                    add(WeatherForecastHour(time.format(formatter), temperature, code, probability))
+                    if (size >= limit.coerceAtLeast(1)) break
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun objectField(json: String, key: String): String? {

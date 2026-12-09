@@ -34,6 +34,7 @@ object GlancePageAssembler {
             ),
             weatherTempLabel = weatherTemp,
             priority = 12,
+            id = "greeting",
         )
 
         // Weather lives only on the floating bubble — never in this capsule.
@@ -56,6 +57,7 @@ object GlancePageAssembler {
                 subtitle = ContextualCopy.whatsappSubtitle(whatsapp, nowEpochMs),
                 weatherTempLabel = weatherTemp,
                 priority = prio,
+                id = "whatsapp:${whatsapp.postedAtEpochMs}",
             )
         }
         return pages

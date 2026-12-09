@@ -44,4 +44,36 @@ class OpenMeteoClient(
             connection.disconnect()
         }
     }
+
+    /** On-demand short forecast for the weather details screen; never polled in the background. */
+    fun fetchHourlyForecast(latitude: Double, longitude: Double, nowEpochMs: Long): List<WeatherForecastHour> {
+        val url = URL(
+            "https://api.open-meteo.com/v1/forecast" +
+                "?latitude=$latitude" +
+                "&longitude=$longitude" +
+                "&hourly=temperature_2m,weather_code,precipitation_probability" +
+                "&forecast_days=2" +
+                "&timezone=auto",
+        )
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val code = connection.responseCode
+            val stream = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?: error("Open-Meteo returned HTTP $code without a response body")
+            val body = stream.use { input ->
+                val bytes = input.readNBytes(maxResponseBytes + 1)
+                require(bytes.size <= maxResponseBytes) { "Open-Meteo response exceeds size limit" }
+                String(bytes, StandardCharsets.UTF_8)
+            }
+            if (code !in 200..299) error("Open-Meteo HTTP $code: ${body.take(200)}")
+            return OpenMeteoParser.parseHourlyForecast(body, nowEpochMs)
+        } finally {
+            connection.disconnect()
+        }
+    }
 }

@@ -15,8 +15,12 @@ import app.nimbule.data.CalendarRepository
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageKind
 import app.nimbule.data.GlancePageRanker
+import app.nimbule.data.Bus165Schedule
+import app.nimbule.data.BusPlaceStore
+import app.nimbule.data.BusPlaces
 import app.nimbule.data.MusicIdleCopy
 import app.nimbule.data.NimbuleTime
+import app.nimbule.data.SmartGlanceState
 import app.nimbule.data.WeatherFormatter
 import app.nimbule.data.WeatherRepository
 import app.nimbule.data.WhatsAppRepository
@@ -29,13 +33,23 @@ internal data class AtAGlanceModel(
     val weatherCode: Int?,
     val glance: WallpaperTone.GlanceTokens,
     val kind: GlancePageKind = GlancePageKind.GREETING,
+    val pageId: String = "${kind.name}:$title",
+    val priority: Int = 0,
 )
 
-internal suspend fun loadAtAGlance(context: Context): AtAGlanceModel {
+internal suspend fun loadAtAGlancePages(context: Context): List<AtAGlanceModel> {
     val now = System.currentTimeMillis()
-    val calendar = CalendarRepository(context).latestItems()
+    val calendar = if (SmartGlanceState.calendarCardsEnabled(context)) {
+        CalendarRepository(context).latestItems()
+    } else {
+        emptyList()
+    }
     val weather = WeatherRepository(context).latest()
-    val whatsapp = WhatsAppRepository(context).latest()
+    val whatsapp = if (SmartGlanceState.whatsappCardsEnabled(context)) {
+        WhatsAppRepository(context).latest()
+    } else {
+        null
+    }
     val tones = WallpaperTone.resolve(context)
     val hour = NimbuleTime.hour24(now)
     val pages = GlancePageAssembler.assemble(
@@ -45,16 +59,66 @@ internal suspend fun loadAtAGlance(context: Context): AtAGlanceModel {
         whatsapp = whatsapp,
         nowEpochMs = now,
         calendarItems = calendar,
+    ).toMutableList()
+    if (SmartGlanceState.commuteActive(context, now)) {
+        val place = BusPlaceStore.get(context)
+        val nowMinutes = Bus165Schedule.minutesNow(now)
+        val transit = BusPlaces.widgetLines(BusPlaces.glance(place, nowMinutes))
+        transit.forEach { line ->
+            if (line.doneToday) return@forEach
+            if (line.line.equals("metro", ignoreCase = true) && !SmartGlanceState.metroCommuteEnabled(context)) return@forEach
+            if (!line.line.equals("metro", ignoreCase = true) && !SmartGlanceState.busCommuteEnabled(context)) return@forEach
+            val isMetro = line.line.equals("metro", ignoreCase = true)
+            val subtitle = when {
+                isMetro -> "Metro toward ${line.to} · Timetable estimate"
+                line.featuredStop != null -> "${place.stopName} → ${line.featuredStop} · continues to ${line.to}"
+                else -> "${place.stopName} → ${line.to} · Scheduled"
+            }
+            pages += app.nimbule.data.GlancePage(
+                kind = GlancePageKind.COMMUTE,
+                title = "${if (isMetro) "Metro" else "Bus ${line.line}"} · ${line.nextLabel}",
+                subtitle = subtitle,
+                priority = 70,
+                id = "commute:${place.name}:${line.line}",
+            )
+        }
+    }
+    val visible = SmartGlanceState.visiblePages(context, pages, now)
+    return GlancePageRanker.orderedForCarousel(visible).map { page ->
+        AtAGlanceModel(
+            title = page.title,
+            timeLine = page.subtitle,
+            tempLabel = weather?.let { WeatherFormatter.tempCLabel(it.temperatureC) } ?: "—°C",
+            weatherCode = weather?.weatherCode,
+            glance = tones.glance,
+            kind = page.kind,
+            pageId = page.id,
+            priority = page.priority,
+        )
+    }
+}
+
+internal suspend fun loadAtAGlance(context: Context): AtAGlanceModel {
+    val models = loadAtAGlancePages(context)
+    if (models.isEmpty()) return AtAGlanceModel(
+        title = "Nimbule",
+        timeLine = "Nothing needs your attention",
+        tempLabel = "—°C",
+        weatherCode = null,
+        glance = WallpaperTone.resolve(context).glance,
+        kind = GlancePageKind.FALLBACK,
     )
-    val page = GlancePageRanker.pickPrimary(pages)
-    return AtAGlanceModel(
-        title = page.title,
-        timeLine = page.subtitle,
-        tempLabel = weather?.let { WeatherFormatter.tempCLabel(it.temperatureC) } ?: "—°C",
-        weatherCode = weather?.weatherCode,
-        glance = tones.glance,
-        kind = page.kind,
-    )
+    val now = System.currentTimeMillis()
+    val selectedId = SmartGlanceState.currentPage(context, models.map { model ->
+        app.nimbule.data.GlancePage(
+            kind = model.kind,
+            title = model.title,
+            subtitle = model.timeLine,
+            id = model.pageId,
+            priority = model.priority,
+        )
+    }, now).id
+    return models.firstOrNull { it.pageId == selectedId } ?: models.first()
 }
 
 internal suspend fun loadMusicIdleCopy(context: Context): MusicIdleCopy {

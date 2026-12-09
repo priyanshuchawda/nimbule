@@ -100,6 +100,7 @@ object CalendarGlanceMapper {
                 subtitle = ContextualCopy.nextSubtitle(item, nowEpochMs),
                 weatherTempLabel = weatherTempLabel,
                 priority = priorityFor(item, nowEpochMs),
+                id = "calendar:${item.beginEpochMs}:${item.title.hashCode()}",
             )
         }
     }

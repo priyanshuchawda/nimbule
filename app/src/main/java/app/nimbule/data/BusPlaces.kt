@@ -27,6 +27,8 @@ data class BusRoute(
     val line: String,
     val to: String,
     val departures: List<Int>,
+    /** A useful intermediate stop to feature on a departure widget, without changing the route terminus. */
+    val featuredStop: String? = null,
 ) {
     val isMetro: Boolean get() = line == MetroAqua.LINE
 }
@@ -37,6 +39,7 @@ data class BusLineGlance(
     val nextMinutes: Int,
     val thenMinutes: Int?,
     val doneToday: Boolean,
+    val featuredStop: String? = null,
 ) {
     val nextLabel: String get() = Bus165Schedule.formatHm(nextMinutes)
     val thenLabel: String? get() = thenMinutes?.let { Bus165Schedule.formatHm(it) }
@@ -53,6 +56,8 @@ data class BusLineGlance(
             to.startsWith("Ramwadi") -> "Ramwadi"
             else -> to
         }
+    /** At Ramwadi, 133A is highlighted for Sainath Nagar while retaining Columbia as its true terminus. */
+    val widgetDestination: String get() = featuredStop ?: shortTo
 }
 
 data class BusPlaceGlance(
@@ -117,7 +122,7 @@ object BusPlaces {
         "20:12",
         "21:12 21:32 21:52",
         "22:37",
-    ))
+    ), featuredStop = "Sainath Nagar")
     val ramwadi149 = BusRoute("149", "Hadapsar Gadital", times(
         "00:01 00:16 00:31 00:51 01:21",
         "06:51",
@@ -224,6 +229,14 @@ object BusPlaces {
     fun displayLine(line: String): String =
         if (line.equals(MetroAqua.LINE, ignoreCase = true)) "Metro" else line
 
+    /** Widget order: usable bus departures first, then Metro; configured route priority breaks ties. */
+    fun widgetLines(glance: BusPlaceGlance): List<BusLineGlance> = buildList(glance.lines.size) {
+        addAll(glance.lines.filter { !it.doneToday && !it.line.equals(MetroAqua.LINE, ignoreCase = true) })
+        addAll(glance.lines.filter { !it.doneToday && it.line.equals(MetroAqua.LINE, ignoreCase = true) })
+        addAll(glance.lines.filter { it.doneToday && !it.line.equals(MetroAqua.LINE, ignoreCase = true) })
+        addAll(glance.lines.filter { it.doneToday && it.line.equals(MetroAqua.LINE, ignoreCase = true) })
+    }
+
     fun upcoming(route: BusRoute, nowMinutes: Int, count: Int = 2): List<Int> =
         route.departures.filter { it >= nowMinutes }.take(count)
 
@@ -253,6 +266,7 @@ object BusPlaces {
             nextMinutes = bestMinutes,
             thenMinutes = null,
             doneToday = bestDone,
+            featuredStop = bestRoute.featuredStop,
         )
     }
 
@@ -265,6 +279,7 @@ object BusPlaces {
                 nextMinutes = route.departures.first(),
                 thenMinutes = route.departures.getOrNull(1),
                 doneToday = true,
+                featuredStop = route.featuredStop,
             )
         } else {
             BusLineGlance(
@@ -273,6 +288,7 @@ object BusPlaces {
                 nextMinutes = next[0],
                 thenMinutes = next.getOrNull(1),
                 doneToday = false,
+                featuredStop = route.featuredStop,
             )
         }
     }

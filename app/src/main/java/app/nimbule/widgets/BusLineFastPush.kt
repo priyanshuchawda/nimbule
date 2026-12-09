@@ -68,18 +68,16 @@ object BusLineFastPush {
                     val model = M1Trace.section("BusLineFastPush.prepareNativeContent") {
                         BusPlaces.glance(place, nowMinutes)
                     }
-                    val nextLine = model.lines
-                        .filterNot { it.doneToday }
-                        .minByOrNull { it.nextMinutes }
-                    val primary = nextLine ?: model.lines.firstOrNull()
-                    val secondary = model.lines
-                        .filter { it != primary && !it.doneToday }
-                        .minByOrNull { it.nextMinutes }
+                    val orderedLines = BusPlaces.widgetLines(model)
+                    val primary = orderedLines.getOrNull(0)
+                    val secondary = orderedLines.getOrNull(1)
+                    val tertiary = orderedLines.getOrNull(2)
                     for ((size, groupIds) in groups) {
                         val compact = BusWidgetUpdatePlan.isCompact(
                             widthDp = size.widthPx / density,
                             heightDp = size.heightPx / density,
                         )
+                        val showTertiary = !compact && size.heightPx / density >= 145f && tertiary != null
                         val fingerprint = listOf(
                             place.title,
                             place.next().title,
@@ -92,8 +90,12 @@ object BusLineFastPush {
                             primary?.shortTo,
                             primary?.takeUnless { it.doneToday }?.let { Bus165Schedule.formatHm(it.nextMinutes) },
                             secondary?.line?.let(BusPlaces::displayLine),
-                            secondary?.shortTo,
+                            secondary?.widgetDestination,
                             secondary?.let { Bus165Schedule.formatHm(it.nextMinutes) },
+                            showTertiary,
+                            tertiary?.line?.let(BusPlaces::displayLine),
+                            tertiary?.widgetDestination,
+                            tertiary?.let { Bus165Schedule.formatHm(it.nextMinutes) },
                         ).joinToString("\u001f")
                         val changedIds = if (forcePublish) groupIds else publicationCache.changedWidgetIds(groupIds, fingerprint)
                         if (changedIds.isEmpty()) continue
@@ -112,13 +114,13 @@ object BusLineFastPush {
                                 else model.nextCountdownLabel,
                             )
                             setTextViewText(R.id.bus_primary_line, primary?.let { BusPlaces.displayLine(it.line) } ?: "—")
-                            setTextViewText(R.id.bus_primary_destination, primary?.shortTo ?: "No departures")
+                            setTextViewText(R.id.bus_primary_destination, primary?.widgetDestination ?: "No departures")
                             setTextViewText(
                                 R.id.bus_primary_time,
                                 primary?.takeUnless { it.doneToday }?.let { Bus165Schedule.formatHm(it.nextMinutes) }.orEmpty(),
                             )
                             setTextViewText(R.id.bus_secondary_line, secondary?.let { BusPlaces.displayLine(it.line) }.orEmpty())
-                            setTextViewText(R.id.bus_secondary_destination, secondary?.shortTo.orEmpty())
+                            setTextViewText(R.id.bus_secondary_destination, secondary?.widgetDestination.orEmpty())
                             setTextViewText(
                                 R.id.bus_secondary_time,
                                 secondary?.let { Bus165Schedule.formatHm(it.nextMinutes) }.orEmpty(),
@@ -130,6 +132,21 @@ object BusLineFastPush {
                             setViewVisibility(
                                 R.id.bus_divider,
                                 if (!compact && secondary != null) android.view.View.VISIBLE else android.view.View.GONE,
+                            )
+                            setTextViewText(R.id.bus_tertiary_line, tertiary?.let { BusPlaces.displayLine(it.line) }.orEmpty())
+                            setTextViewText(R.id.bus_tertiary_destination, tertiary?.widgetDestination.orEmpty())
+                            setTextViewText(
+                                R.id.bus_tertiary_time,
+                                tertiary?.takeUnless { it.doneToday }
+                                    ?.let { Bus165Schedule.formatHm(it.nextMinutes) }.orEmpty(),
+                            )
+                            setViewVisibility(
+                                R.id.bus_tertiary,
+                                if (showTertiary) android.view.View.VISIBLE else android.view.View.GONE,
+                            )
+                            setViewVisibility(
+                                R.id.bus_tertiary_divider,
+                                if (showTertiary) android.view.View.VISIBLE else android.view.View.GONE,
                             )
                             setViewPadding(
                                 R.id.bus_list,
@@ -150,6 +167,22 @@ object BusLineFastPush {
                                 buildString {
                                     append(app.getString(R.string.widget_bus_open_timetable_at_stop, place.title))
                                     primary?.takeUnless { it.doneToday }?.let {
+                                        append(". Next ")
+                                        append(BusPlaces.displayLine(it.line))
+                                        append(" to ")
+                                        append(it.to)
+                                        append(" at ")
+                                        append(Bus165Schedule.formatHm(it.nextMinutes))
+                                    }
+                                    secondary?.takeUnless { it.doneToday }?.let {
+                                        append(". Next ")
+                                        append(BusPlaces.displayLine(it.line))
+                                        append(" to ")
+                                        append(it.to)
+                                        append(" at ")
+                                        append(Bus165Schedule.formatHm(it.nextMinutes))
+                                    }
+                                    tertiary?.takeUnless { it.doneToday }?.let {
                                         append(". Next ")
                                         append(BusPlaces.displayLine(it.line))
                                         append(" to ")

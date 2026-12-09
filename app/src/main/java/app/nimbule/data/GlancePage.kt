@@ -9,6 +9,7 @@ enum class GlancePageKind {
     WEATHER,
     REMINDER,
     BIRTHDAY,
+    COMMUTE,
     WHATSAPP,
 }
 
@@ -19,6 +20,8 @@ data class GlancePage(
     val weatherTempLabel: String? = null,
     /** Higher = more urgent / more worth showing. */
     val priority: Int = 0,
+    /** Stable identity keeps pin/dismiss state tied to one event or departure. */
+    val id: String = "${kind.name}:$title",
 )
 
 object GlancePageRanker {

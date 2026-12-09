@@ -35,6 +35,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.nimbule.data.GlancePageKind
+import app.nimbule.ui.GlanceControlsActivity
+import app.nimbule.ui.WeatherDetailsActivity
 
 /**
  * Pixel At a Glance — next Google Calendar event + live weather chip.
@@ -55,16 +57,22 @@ class NowWidget : GlanceAppWidget() {
 
 @Composable
 internal fun AtAGlanceSurface(model: AtAGlanceModel, kind: GlancePageKind) {
-    val tap = glanceTapIntent(LocalContext.current, kind)
-    val card = ColorProvider(Color(0xFF232833), Color(0xFF171A21))
-    val ink = ColorProvider(Color(0xFFF4EFE7), Color(0xFFF4EFE7))
-    val muted = ColorProvider(Color(0xFFC3C6D0), Color(0xFFC3C6D0))
-    val chip = ColorProvider(Color(0xFFB8CCD8), Color(0xFF344653))
-    val chipInk = ColorProvider(Color(0xFF233947), Color(0xFFD8E8F0))
+    val tap = glanceTapIntent(LocalContext.current, kind, model.pageId)
+    val cardColor = Color(model.glance.pill)
+    val inkColor = Color(model.glance.ink)
+    val mutedColor = Color(model.glance.inkMuted)
+    val chipColor = Color(model.glance.chip)
+    val chipTextColor = Color(model.glance.onChip)
+    val card = ColorProvider(cardColor, cardColor)
+    val ink = ColorProvider(inkColor, inkColor)
+    val muted = ColorProvider(mutedColor, mutedColor)
+    val chip = ColorProvider(chipColor, chipColor)
+    val chipInk = ColorProvider(chipTextColor, chipTextColor)
     val widgetSize = LocalSize.current
     val compact = widgetSize.height < 64.dp
     val chipSize = (widgetSize.height - 12.dp).coerceIn(30.dp, 48.dp)
-    val titleWidth = (widgetSize.width - chipSize - 40.dp).coerceAtLeast(36.dp)
+    val menuWidth = 48.dp
+    val titleWidth = (widgetSize.width - chipSize - menuWidth - 40.dp).coerceAtLeast(36.dp)
     val contentVerticalPadding = if (compact) 2.dp else 4.dp
     val titleFontSize = if (compact) 12.sp else 15.sp
     val subtitleFontSize = if (compact) 10.sp else 12.sp
@@ -74,12 +82,13 @@ internal fun AtAGlanceSurface(model: AtAGlanceModel, kind: GlancePageKind) {
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .cornerRadius(24.dp)
             .background(card)
-            .clickable(actionStartActivity(tap))
             .padding(horizontal = 12.dp, vertical = contentVerticalPadding),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = GlanceModifier.width(titleWidth)) {
+            Column(
+                modifier = GlanceModifier.width(titleWidth).clickable(actionStartActivity(tap)),
+            ) {
                 Text(
                     text = model.title,
                     maxLines = 1,
@@ -91,9 +100,25 @@ internal fun AtAGlanceSurface(model: AtAGlanceModel, kind: GlancePageKind) {
                     style = TextStyle(color = muted, fontSize = subtitleFontSize),
                 )
             }
-            Spacer(GlanceModifier.width(8.dp))
+            Spacer(GlanceModifier.width(4.dp))
+            Box(
+                modifier = GlanceModifier.size(menuWidth).clickable(
+                    actionStartActivity(Intent(LocalContext.current, GlanceControlsActivity::class.java)),
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "⋮",
+                    style = TextStyle(color = muted, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                )
+            }
+            Spacer(GlanceModifier.width(4.dp))
             Column(
-                modifier = GlanceModifier.size(chipSize).cornerRadius(14.dp).background(chip).padding(3.dp),
+                modifier = GlanceModifier.size(chipSize)
+                    .cornerRadius(14.dp)
+                    .background(chip)
+                    .clickable(actionStartActivity(Intent(LocalContext.current, WeatherDetailsActivity::class.java)))
+                    .padding(3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -118,7 +143,7 @@ private fun weatherGlyph(code: Int?): String = when {
     else -> "☁"
 }
 
-internal fun glanceTapIntent(context: Context, kind: GlancePageKind): Intent {
+internal fun glanceTapIntent(context: Context, kind: GlancePageKind, pageId: String = ""): Intent {
     if (kind == GlancePageKind.WHATSAPP) {
         val wa = context.packageManager.getLaunchIntentForPackage("com.whatsapp")
             ?: context.packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")
@@ -126,6 +151,18 @@ internal fun glanceTapIntent(context: Context, kind: GlancePageKind): Intent {
             wa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             return wa
         }
+    }
+    if (kind == GlancePageKind.COMMUTE) {
+        val target = if (pageId.endsWith(":metro", ignoreCase = true)) {
+            app.nimbule.ui.MetroMapActivity::class.java
+        } else {
+            app.nimbule.ui.PmpmlBusMapActivity::class.java
+        }
+        return Intent(context, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (kind == GlancePageKind.GREETING || kind == GlancePageKind.FALLBACK) {
+        return Intent(context, app.nimbule.ui.MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     val calendar = context.packageManager.getLaunchIntentForPackage("com.google.android.calendar")
         ?: Intent(Intent.ACTION_VIEW).apply { data = CalendarContract.CONTENT_URI }

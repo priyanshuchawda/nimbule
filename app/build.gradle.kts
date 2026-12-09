@@ -16,8 +16,8 @@ android {
         applicationId = "app.nimbule"
         minSdk = 36
         targetSdk = 36
-        versionCode = 55
-        versionName = "0.9.23"
+        versionCode = 56
+        versionName = "0.9.24"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

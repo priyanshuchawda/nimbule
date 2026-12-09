@@ -151,6 +151,64 @@
                 android:textColor="#FFC3C6D0"
                 android:textSize="14sp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/bus_tertiary_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="5dp"
+            android:background="#22424A56"
+            android:importantForAccessibility="no"
+            android:text=""
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/bus_tertiary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/bus_tertiary_line"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_bus_secondary_chip"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxWidth="58dp"
+                android:minWidth="38dp"
+                android:paddingStart="7dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="3dp"
+                android:singleLine="true"
+                android:textColor="#FFD8E8F0"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bus_tertiary_destination"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFC3C6D0"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/bus_tertiary_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:singleLine="true"
+                android:textColor="#FFC3C6D0"
+                android:textSize="14sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <TextView
