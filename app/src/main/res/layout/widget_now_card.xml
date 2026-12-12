@@ -65,6 +65,23 @@
             <TextView android:id="@+id/now_next" android:layout_width="24dp" android:layout_height="match_parent" android:contentDescription="Next card" android:gravity="center" android:text="›" android:textColor="#665B78" android:textSize="20sp" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/now_pager_tall"
+            android:layout_width="32dp"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView android:id="@+id/now_previous_tall" android:layout_width="match_parent" android:layout_height="20dp" android:contentDescription="Previous card" android:gravity="center" android:text="‹" android:textColor="#665B78" android:textSize="18sp" />
+            <TextView android:id="@+id/now_tall_dot_0" style="@style/NowWidgetPageDotTall" android:contentDescription="Card 1" />
+            <TextView android:id="@+id/now_tall_dot_1" style="@style/NowWidgetPageDotTall" android:contentDescription="Card 2" />
+            <TextView android:id="@+id/now_tall_dot_2" style="@style/NowWidgetPageDotTall" android:contentDescription="Card 3" />
+            <TextView android:id="@+id/now_tall_dot_3" style="@style/NowWidgetPageDotTall" android:contentDescription="Card 4" />
+            <TextView android:id="@+id/now_tall_dot_4" style="@style/NowWidgetPageDotTall" android:contentDescription="Card 5" />
+            <TextView android:id="@+id/now_next_tall" android:layout_width="match_parent" android:layout_height="20dp" android:contentDescription="Next card" android:gravity="center" android:text="›" android:textColor="#665B78" android:textSize="18sp" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/now_menu"
             android:layout_width="36dp"

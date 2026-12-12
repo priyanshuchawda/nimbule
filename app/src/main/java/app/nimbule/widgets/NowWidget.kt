@@ -99,36 +99,49 @@ class NowWidget {
                     setTextViewTextSize(R.id.now_temperature, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.19f).coerceIn(11f, 28f))
                     setViewLayoutWidth(R.id.now_menu, if (tall) 44f else 28f, TypedValue.COMPLEX_UNIT_DIP)
                     setTextViewTextSize(R.id.now_menu, TypedValue.COMPLEX_UNIT_SP, if (tall) 28f else 19f)
-                    setViewVisibility(R.id.now_pager, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
-                    setInt(R.id.now_pager, "setOrientation", if (tall) android.widget.LinearLayout.VERTICAL else android.widget.LinearLayout.HORIZONTAL)
+                    val showPager = visiblePages.size > 1
+                    setViewVisibility(R.id.now_pager, if (showPager && !tall) View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.now_pager_tall, if (showPager && tall) View.VISIBLE else View.GONE)
                     setViewLayoutWidth(
                         R.id.now_pager,
-                        if (tall) 32f else (40 + 14 * visiblePages.size).toFloat(),
+                        (40 + 14 * visiblePages.size).toFloat(),
                         TypedValue.COMPLEX_UNIT_DIP,
                     )
-                    setViewVisibility(R.id.now_previous, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
-                    setViewVisibility(R.id.now_next, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
-                    setViewLayoutWidth(R.id.now_previous, if (tall) 24f else 20f, TypedValue.COMPLEX_UNIT_DIP)
-                    setViewLayoutHeight(R.id.now_previous, if (tall) 20f else cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-                    setViewLayoutWidth(R.id.now_next, if (tall) 24f else 20f, TypedValue.COMPLEX_UNIT_DIP)
-                    setViewLayoutHeight(R.id.now_next, if (tall) 20f else cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutWidth(R.id.now_pager_tall, 32f, TypedValue.COMPLEX_UNIT_DIP)
+                    setViewVisibility(R.id.now_previous, if (showPager && !tall) View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.now_next, if (showPager && !tall) View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.now_previous_tall, if (showPager && tall) View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.now_next_tall, if (showPager && tall) View.VISIBLE else View.GONE)
+                    setViewLayoutWidth(R.id.now_previous, 20f, TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(R.id.now_previous, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutWidth(R.id.now_next, 20f, TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(R.id.now_next, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                     setTextViewText(R.id.now_previous, "‹")
                     setTextViewText(R.id.now_next, "›")
                     for (dotIndex in 0 until MAX_CARDS) {
                         val dotId = DOT_IDS[dotIndex]
+                        val tallDotId = TALL_DOT_IDS[dotIndex]
                         val exists = dotIndex < visiblePages.size
-                        setViewVisibility(dotId, if (exists) View.VISIBLE else View.GONE)
-                        setViewLayoutWidth(dotId, if (tall) 24f else 14f, TypedValue.COMPLEX_UNIT_DIP)
-                        setViewLayoutHeight(dotId, if (tall) 16f else cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                        setViewVisibility(dotId, if (exists && !tall) View.VISIBLE else View.GONE)
+                        setViewVisibility(tallDotId, if (exists && tall) View.VISIBLE else View.GONE)
+                        setViewLayoutWidth(dotId, 14f, TypedValue.COMPLEX_UNIT_DIP)
+                        setViewLayoutHeight(dotId, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                        setViewLayoutWidth(tallDotId, 24f, TypedValue.COMPLEX_UNIT_DIP)
+                        setViewLayoutHeight(tallDotId, 16f, TypedValue.COMPLEX_UNIT_DIP)
                         if (exists) {
                             setTextViewText(dotId, if (dotIndex == index) "━" else "•")
+                            setTextViewText(tallDotId, if (dotIndex == index) "━" else "•")
                             setTextColor(dotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
+                            setTextColor(tallDotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
                             setOnClickFillInIntent(dotId, navigationIntent(visiblePages[dotIndex], dotIndex))
+                            setOnClickFillInIntent(tallDotId, navigationIntent(visiblePages[dotIndex], dotIndex))
                         }
                     }
                     setOnClickFillInIntent(R.id.now_content, openIntent(model))
                     setOnClickFillInIntent(R.id.now_previous, navigationIntent(visiblePages[(index - 1 + visiblePages.size) % visiblePages.size], (index - 1 + visiblePages.size) % visiblePages.size))
                     setOnClickFillInIntent(R.id.now_next, navigationIntent(visiblePages[(index + 1) % visiblePages.size], (index + 1) % visiblePages.size))
+                    setOnClickFillInIntent(R.id.now_previous_tall, navigationIntent(visiblePages[(index - 1 + visiblePages.size) % visiblePages.size], (index - 1 + visiblePages.size) % visiblePages.size))
+                    setOnClickFillInIntent(R.id.now_next_tall, navigationIntent(visiblePages[(index + 1) % visiblePages.size], (index + 1) % visiblePages.size))
                     setOnClickFillInIntent(R.id.now_menu, actionIntent(ACTION_MENU))
                     setOnClickFillInIntent(R.id.now_weather, actionIntent(ACTION_WEATHER))
                 }
@@ -211,6 +224,7 @@ class NowWidget {
         const val ACTION_MENU = "menu"
         const val ACTION_WEATHER = "weather"
         private val DOT_IDS = intArrayOf(R.id.now_dot_0, R.id.now_dot_1, R.id.now_dot_2, R.id.now_dot_3, R.id.now_dot_4)
+        private val TALL_DOT_IDS = intArrayOf(R.id.now_tall_dot_0, R.id.now_tall_dot_1, R.id.now_tall_dot_2, R.id.now_tall_dot_3, R.id.now_tall_dot_4)
     }
 }
 
