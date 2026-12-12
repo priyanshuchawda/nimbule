@@ -2,6 +2,8 @@
 
 Premium home-screen glance widgets for Android — Material You capsule, weather scallop, greetings, WhatsApp previews, calendar reminders, music card, and scallop clock.
 
+**Official website:** [nimbule.pages.dev](https://nimbule.pages.dev)
+
 Built for personal use on Redmi 13 5G (Android 16 / HyperOS). Requires Android 16 (API 36) or newer. Keeps stock MIUI Home.
 
 ## Widgets
