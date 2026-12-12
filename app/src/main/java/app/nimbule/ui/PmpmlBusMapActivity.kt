@@ -96,6 +96,7 @@ import app.nimbule.data.PmpmlMapRoute
 import app.nimbule.data.PmpmlMapStop
 import app.nimbule.data.PmpmlRouteCatalogEntry
 import app.nimbule.data.PmpmlRouteCatalog
+import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.TransitRefreshPolicy
 import app.nimbule.data.TransitRequestGate
 import kotlinx.coroutines.Dispatchers
@@ -119,9 +120,18 @@ class PmpmlBusMapActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val selection = intent.takeIf { it.getStringExtra("transit_selection_mode") == "bus" }?.let {
+            BusDepartureSelection(
+                routeNumber = it.getStringExtra("transit_selection_route").orEmpty(),
+                boardingStop = it.getStringExtra("transit_selection_stop").orEmpty(),
+                destination = it.getStringExtra("transit_selection_destination").orEmpty(),
+                departureMinutes = it.getIntExtra("transit_selection_minutes", -1),
+                serviceDateEpochDay = it.getLongExtra("transit_selection_service_day", java.time.LocalDate.now().toEpochDay()),
+            )
+        }
         setContent {
             NimbuleTheme(AppAppearanceMode.read(this)) {
-                PmpmlBusMapScreen(onBack = ::finish)
+                PmpmlBusMapScreen(onBack = ::finish, departureSelection = selection)
             }
         }
     }
@@ -151,8 +161,16 @@ private enum class BusSheetState(val visibleFraction: Float) {
 
 private fun busLineColor(routeNumber: String) = if (routeNumber == "165") bus165Color else bus133aColor
 
+private data class BusDepartureSelection(
+    val routeNumber: String,
+    val boardingStop: String,
+    val destination: String,
+    val departureMinutes: Int,
+    val serviceDateEpochDay: Long,
+)
+
 @Composable
-private fun PmpmlBusMapScreen(onBack: () -> Unit) {
+private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartureSelection? = null) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val batterySaver = rememberTransitBatterySaver()
@@ -165,7 +183,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
     var routeCatalog by remember { mutableStateOf<List<PmpmlRouteCatalogEntry>>(emptyList()) }
     var dynamicRoutes by remember { mutableStateOf<List<PmpmlMapRoute>>(emptyList()) }
     var buses by remember { mutableStateOf<List<PmpmlLiveBus>>(emptyList()) }
-    var selectedRoute by rememberSaveable { mutableStateOf("all") }
+    var selectedRoute by rememberSaveable { mutableStateOf(departureSelection?.routeNumber ?: "all") }
     var selectedOtherRouteNumber by rememberSaveable { mutableStateOf<String?>(null) }
     var routeSearch by rememberSaveable { mutableStateOf("") }
     var selectedBusKey by remember { mutableStateOf<String?>(null) }
@@ -179,6 +197,8 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
     var catalogLoading by remember { mutableStateOf(false) }
     var catalogError by remember { mutableStateOf<String?>(null) }
     var selectedRouteLoading by remember { mutableStateOf(false) }
+    var selectedScheduledTripId by remember { mutableStateOf<String?>(null) }
+    var scheduledSelectionPresented by remember(departureSelection) { mutableStateOf(false) }
 
     LaunchedEffect(context) {
         loading = true
@@ -192,6 +212,17 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
         } finally {
             loading = false
         }
+    }
+
+    LaunchedEffect(localSchedules, departureSelection) {
+        val selection = departureSelection ?: return@LaunchedEffect
+        if (!scheduledSelectionPresented) {
+            panelState = BusSheetState.HALF
+            scheduledSelectionPresented = true
+        }
+        selectedScheduledTripId = app.nimbule.data.ScheduledBusTripMatcher.findTripId(
+            selection.routeNumber, selection.boardingStop, selection.departureMinutes, localSchedules,
+        )
     }
 
     LaunchedEffect(lifecycleOwner, liveEnabled, selectedRoute) {
@@ -277,7 +308,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
     }
 
     val offlineRouteIds = remember(offlineVisibleRoutes) { offlineVisibleRoutes.map(PmpmlMapRoute::routeId).toSet() }
-    LaunchedEffect(lifecycleOwner, liveEnabled, offlineVisibleRoutes, offlineRouteIds, liveRouteNumbersById, localSchedules, batterySaver) {
+    LaunchedEffect(lifecycleOwner, liveEnabled, offlineVisibleRoutes, offlineRouteIds, liveRouteNumbersById, localSchedules, batterySaver, selectedScheduledTripId) {
         val requestGeneration = liveRequestGate.begin()
         if (routes.isEmpty()) return@LaunchedEffect
         if (liveEnabled && liveRouteNumbersById.isEmpty()) {
@@ -320,11 +351,22 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
                         )
                     }
                 } else {
-                    buses = withContext(Dispatchers.Default) {
+                    val estimated = withContext(Dispatchers.Default) {
                         PmpmlOfflineBusEstimator.estimate(
                             checkNotNull(preparedOffline),
                             System.currentTimeMillis(),
                         )
+                    }
+                    buses = estimated
+                    departureSelection?.let { selection ->
+                        val tracked = estimated.firstOrNull {
+                            it.tripId == selectedScheduledTripId && it.routeNumber == selection.routeNumber &&
+                                it.entityKey.endsWith("-${java.time.LocalDate.ofEpochDay(selection.serviceDateEpochDay)}")
+                        }
+                        if (tracked != null && selectedBusKey != tracked.entityKey) {
+                            selectedBusKey = tracked.entityKey
+                            panelState = BusSheetState.HALF
+                        }
                     }
                     updatedAt = System.currentTimeMillis() / 1_000L
                     error = null
@@ -518,6 +560,8 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
             ) {
                 Text(
                     when {
+                        departureSelection != null && departureSelection.routeNumber !in setOf("165", "133A") ->
+                            "Offline individual-trip map tracking currently supports Routes 165 and 133A. This departure remains a timetable entry; no bus position is inferred."
                         selectedRoute == "other" && selectedOtherRouteNumber == null -> "Search for a route number, then select it to see only its directions and buses."
                         selectedRoute == "other" && selectedRouteLoading -> "Loading Route $selectedOtherRouteNumber…"
                         selectedRoute == "other" && catalogError != null -> catalogError.orEmpty()
@@ -566,6 +610,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
                     buses = visibleBuses,
                     liveEnabled = liveEnabled,
                     selectedBusKey = selectedBusKey,
+                    selectedBoardingStop = departureSelection?.boardingStop,
                     projection = projection,
                     zoom = zoom,
                     pan = pan,
@@ -588,6 +633,8 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit) {
                     buses = visibleBuses,
                     routeNumbers = detailRouteNumbers,
                     selectedBus = selectedBus,
+                    scheduledSelection = departureSelection,
+                    scheduledTripId = selectedScheduledTripId,
                     scheduleMatch = selectedScheduleMatch,
                     liveEnabled = liveEnabled,
                     loading = loading,
@@ -646,6 +693,7 @@ private fun BusMapCanvas(
     buses: List<PmpmlLiveBus>,
     liveEnabled: Boolean,
     selectedBusKey: String?,
+    selectedBoardingStop: String?,
     projection: BusMapProjection,
     zoom: Float,
     pan: Offset,
@@ -703,6 +751,12 @@ private fun BusMapCanvas(
 
                     route.stops.forEachIndexed { _, stop ->
                         val point = projection.screen(stop.point, zoom, pan, size)
+                        val isBoardingStop = selectedBoardingStop != null &&
+                            normalizeStopName(stop.name) == normalizeStopName(selectedBoardingStop)
+                        if (isBoardingStop) {
+                            drawCircle(bus165Color.copy(alpha = .25f), stopRadius * 4.2f, point)
+                            drawCircle(bus165Color, stopRadius * 2.5f, point, style = Stroke(width = stopRadius * .8f))
+                        }
                         val uniqueKey = "${(stop.point.latitude * 100_000).roundToInt()}:${(stop.point.longitude * 100_000).roundToInt()}"
                         if (!drawnStops.add(uniqueKey)) return@forEachIndexed
                         drawCircle(busMapBackground, stopRadius + 2f, point)
@@ -803,6 +857,8 @@ private fun BusLiveDetails(
     buses: List<PmpmlLiveBus>,
     routeNumbers: List<String>,
     selectedBus: PmpmlLiveBus?,
+    scheduledSelection: BusDepartureSelection?,
+    scheduledTripId: String?,
     scheduleMatch: PmpmlLiveScheduleMatch?,
     liveEnabled: Boolean,
     loading: Boolean,
@@ -826,7 +882,9 @@ private fun BusLiveDetails(
     }
     val age = updatedAt?.let { (now - it).coerceAtLeast(0) }
     val counts = buses.groupingBy(PmpmlLiveBus::routeNumber).eachCount()
-    val heading = selectedBus?.let { "Route ${it.routeNumber}" } ?: "Your bus routes"
+    val heading = selectedBus?.let { "Route ${it.routeNumber}" }
+        ?: scheduledSelection?.let { "Route ${it.routeNumber} · Selected trip" }
+        ?: "Your bus routes"
     val shape = RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp)
     Surface(modifier, color = busMapSurface, shape = shape, shadowElevation = 2.dp) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -844,7 +902,10 @@ private fun BusLiveDetails(
                 }
                 Column(Modifier.weight(1f).padding(start = if (selectedBus == null) 0.dp else 9.dp)) {
                     Text(
-                        selectedBus?.let { it.reportedLicensePlate ?: it.vehicleLabel ?: it.vehicleId ?: "Vehicle ID unavailable" } ?: heading,
+                        selectedBus?.let {
+                            if (it.isEstimated) "Route ${it.routeNumber} · Selected trip"
+                            else it.reportedLicensePlate ?: it.vehicleLabel ?: it.vehicleId ?: "Vehicle ID unavailable"
+                        } ?: heading,
                         color = busMapText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -854,6 +915,9 @@ private fun BusLiveDetails(
                         if (stops.size >= 2) "${stops.first().name} → ${stops.last().name}" else null
                     }
                     Text(
+                        scheduledSelection?.takeIf { selectedBus == null }?.let {
+                            "${it.boardingStop} · ${Bus165Schedule.formatHm(it.departureMinutes)} · ${scheduledTripId ?: "schedule only"}"
+                        } ?:
                         listOfNotNull(selectedBus?.let { "Route ${it.routeNumber}" }, direction, endpoints).joinToString(" · ").ifBlank {
                             when {
                                 !liveEnabled -> "${buses.size} offline estimates"
@@ -880,7 +944,13 @@ private fun BusLiveDetails(
                     val liveNext = selectedBus.nextStopName ?: route?.stops?.firstOrNull { it.id == selectedBus.nextStopId }?.name
                     val matched = scheduleMatch?.takeIf { it.confidence != PmpmlMatchConfidence.NONE }
                     val nextStop = matched?.nextStop ?: liveNext
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (selectedBus.isEstimated) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DetailMetric("Scheduled next stop", nextStop ?: "Unavailable", Modifier.weight(1f))
+                            DetailMetric("Schedule ETA", selectedBus.nextStopArrivalEpochSeconds?.let { formatTransitDuration((it - now).coerceAtLeast(0)) } ?: "At final stop", Modifier.weight(1f))
+                            DetailMetric("Trip", selectedBus.tripId ?: "—", Modifier.weight(1f))
+                        }
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(nextStop?.let { "Next stop · $it" } ?: "Next stop unavailable", color = busMapMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
@@ -952,6 +1022,24 @@ private fun BusLiveDetails(
                     } else if (selectedBus.isEstimated) {
                         Text("Offline timetable estimate · road delays are not included.", color = busMapMuted, fontSize = 10.sp)
                     }
+                } else if (scheduledSelection != null) {
+                    val departureEpoch = java.time.LocalDate.ofEpochDay(scheduledSelection.serviceDateEpochDay)
+                        .atStartOfDay(ZoneId.of("Asia/Kolkata")).toEpochSecond() + scheduledSelection.departureMinutes * 60L
+                    val remainingSeconds = departureEpoch - java.time.Instant.now().atZone(ZoneId.of("Asia/Kolkata")).toEpochSecond()
+                    Text(
+                        when {
+                            scheduledTripId == null -> "No exact offline trip match is available for this stop and time. This is a scheduled departure only; no vehicle position is inferred."
+                            remainingSeconds > 0 -> "Scheduled to depart at ${Bus165Schedule.formatHm(scheduledSelection.departureMinutes)} · starts in ${formatTransitDuration(remainingSeconds)}."
+                            remainingSeconds < -7_200L -> "This timetable departure has passed. No active vehicle position is inferred."
+                            else -> "Selected timetable trip · the marker appears only while the supplied schedule says it is in service."
+                        },
+                        color = busMapMuted, fontSize = 11.sp,
+                    )
+                    if (scheduledTripId != null) {
+                        DetailMetric("Tracking source", "Offline timetable · $scheduledTripId")
+                        DetailMetric("Boarding stop", scheduledSelection.boardingStop)
+                        DetailMetric("Scheduled boarding", Bus165Schedule.formatHm(scheduledSelection.departureMinutes))
+                    }
                 } else {
                     routeNumbers.forEach { routeNumber ->
                         val color = busLineColor(routeNumber)
@@ -992,6 +1080,15 @@ private fun DetailMetric(label: String, value: String, modifier: Modifier = Modi
 }
 
 private fun normalizeRouteNumber(value: String): String = value.trim().filterNot(Char::isWhitespace).uppercase()
+
+private fun normalizeStopName(value: String): String = value.lowercase().replace(Regex("[^a-z0-9]"), "")
+
+private fun formatTransitDuration(seconds: Long): String {
+    val minutes = (seconds + 59L) / 60L
+    val hours = minutes / 60L
+    val remainder = minutes % 60L
+    return if (hours > 0) "${hours}h ${remainder}m" else "${minutes}m"
+}
 
 private fun formatAge(seconds: Long): String = when {
     seconds < 60 -> "${seconds}s"

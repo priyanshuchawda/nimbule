@@ -1,6 +1,7 @@
 package app.nimbule.ui
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -55,6 +56,7 @@ import app.nimbule.data.BusPlaces
 import app.nimbule.data.BusRoute
 import app.nimbule.data.BusRouteFilterStore
 import app.nimbule.data.BusRouteFilters
+import app.nimbule.data.MetroAqua
 import app.nimbule.data.NimbuleTime
 import app.nimbule.widgets.BusLineFastPush
 import kotlinx.coroutines.delay
@@ -264,6 +266,7 @@ private fun BusPlaceList(now: Int) {
                     now = now,
                     title = "NEXT SCHEDULED BUS",
                     modifier = Modifier.padding(horizontal = 20.dp),
+                    onClick = { openDeparture(context, place, nextDeparture, now) },
                 )
             } else if (rows.isNotEmpty()) {
                 Text(
@@ -279,6 +282,7 @@ private fun BusPlaceList(now: Int) {
                 now = now,
                 title = "NEXT SCHEDULED METRO",
                 modifier = Modifier.padding(horizontal = 20.dp),
+                onClick = { openDeparture(context, place, nextDeparture, now) },
             )
         }
         val displayedRows = remember(rows, nextDeparture) { rows.filterNot { it == nextDeparture } }
@@ -294,6 +298,7 @@ private fun BusPlaceList(now: Int) {
                     minutes = row.minutes,
                     now = now,
                     isNext = row == nextDeparture,
+                    onClick = { openDeparture(context, place, row, now) },
                 )
             }
         }
@@ -355,9 +360,11 @@ private fun NextDepartureCard(
     now: Int,
     title: String,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
     Surface(
         modifier = modifier
+            .clickable(onClick = onClick)
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 8.dp),
         shape = RoundedCornerShape(22.dp),
@@ -388,10 +395,11 @@ private fun DepartureRow(
     minutes: Int,
     now: Int,
     isNext: Boolean,
+    onClick: () -> Unit,
 ) {
     val past = minutes < now
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
     ) {
@@ -432,4 +440,27 @@ private fun DepartureRow(
             }
         }
     }
+}
+
+private fun openDeparture(context: android.content.Context, place: BusPlace, departure: BusDeparture, nowMinutes: Int) {
+    // Departures passed less than two hours ago may still be in service; older times
+    // in the daily timetable refer to their next-day occurrence.
+    val serviceDayOffset = if (departure.minutes < nowMinutes && nowMinutes - departure.minutes > 120) 1 else 0
+    val serviceDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))
+        .plusDays(serviceDayOffset.toLong())
+    val metro = departure.line.equals(MetroAqua.LINE, ignoreCase = true)
+    val boardingStop = if (!metro) place.stopName else when (place) {
+        BusPlace.HOME -> "Ramwadi"
+        BusPlace.MANAPA -> "District Court"
+        BusPlace.RAMWADI -> place.stopName
+    }
+    val target = if (metro) MetroMapActivity::class.java else PmpmlBusMapActivity::class.java
+    context.startActivity(Intent(context, target).apply {
+        putExtra("transit_selection_mode", if (metro) "metro" else "bus")
+        putExtra("transit_selection_route", departure.line)
+        putExtra("transit_selection_stop", boardingStop)
+        putExtra("transit_selection_destination", departure.destination)
+        putExtra("transit_selection_minutes", departure.minutes)
+        putExtra("transit_selection_service_day", serviceDate.toEpochDay())
+    })
 }

@@ -69,6 +69,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.nimbule.data.TransitRefreshPolicy
+import app.nimbule.data.Bus165Schedule
 import app.nimbule.metro.data.MetroDataset
 import app.nimbule.metro.data.MetroMapLine
 import app.nimbule.metro.data.MetroPoint
@@ -92,9 +93,17 @@ class MetroMapActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val departureSelection = intent.takeIf { it.getStringExtra("transit_selection_mode") == "metro" }?.let {
+            MetroDepartureSelection(
+                station = it.getStringExtra("transit_selection_stop").orEmpty(),
+                destination = it.getStringExtra("transit_selection_destination").orEmpty(),
+                departureMinutes = it.getIntExtra("transit_selection_minutes", -1),
+                serviceDateEpochDay = it.getLongExtra("transit_selection_service_day", java.time.LocalDate.now().toEpochDay()),
+            )
+        }
         setContent {
             NimbuleTheme(AppAppearanceMode.read(this)) {
-                MetroMapScreen(onBack = ::finish)
+                MetroMapScreen(onBack = ::finish, departureSelection = departureSelection)
             }
         }
     }
@@ -104,6 +113,13 @@ private val mapBackground = Color(0xFF141C23)
 private val mapSurface = Color(0xFF1D2730)
 private val mapMuted = Color(0xFF9AA8B4)
 private val mapText = Color(0xFFF1F5F9)
+
+private data class MetroDepartureSelection(
+    val station: String,
+    val destination: String,
+    val departureMinutes: Int,
+    val serviceDateEpochDay: Long,
+)
 
 private fun metroLineColor(id: String): Color = when (id) {
     "purple" -> Color(0xFFB99AE9)
@@ -129,7 +145,7 @@ private fun stationMapLabel(name: String): String = when (name.trim().lowercase(
 }
 
 @Composable
-private fun MetroMapScreen(onBack: () -> Unit) {
+private fun MetroMapScreen(onBack: () -> Unit, departureSelection: MetroDepartureSelection? = null) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val batterySaver = rememberTransitBatterySaver()
@@ -139,7 +155,7 @@ private fun MetroMapScreen(onBack: () -> Unit) {
     var now by remember { mutableStateOf(LocalDateTime.now(ZoneId.of("Asia/Kolkata"))) }
     var positions by remember { mutableStateOf<List<MetroJourneyPosition>>(emptyList()) }
     var selectedJourneyId by remember { mutableStateOf<String?>(null) }
-    var selectedStation by remember { mutableStateOf<String?>(null) }
+    var selectedStation by remember { mutableStateOf(departureSelection?.station) }
     var detailsExpanded by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(2.25f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -155,6 +171,17 @@ private fun MetroMapScreen(onBack: () -> Unit) {
         } catch (failure: Exception) {
             loadError = failure.message ?: "Metro map data could not be opened"
         }
+    }
+    LaunchedEffect(positions, departureSelection) {
+        val selection = departureSelection ?: return@LaunchedEffect
+        val targetSeconds = selection.departureMinutes * 60
+        val stationKey = normalizeMetroStation(selection.station)
+        val matching = positions.firstOrNull { position ->
+            position.serviceDate.toEpochDay() == selection.serviceDateEpochDay && position.journey.stops.any { stop ->
+                normalizeMetroStation(stop.stopName) == stationKey && stop.departureSeconds == targetSeconds
+            }
+        }
+        if (matching != null) selectedJourneyId = positionKey(matching)
     }
     LaunchedEffect(lifecycleOwner, dataset, batterySaver) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -195,11 +222,14 @@ private fun MetroMapScreen(onBack: () -> Unit) {
     LaunchedEffect(dataset, mapSize) {
         if (!initialCameraPositioned && dataset != null && mapSize.width > 0f && mapSize.height > 0f) {
             val projection = MapProjection.create(dataset!!.lines)
-            val districtCourt = dataset!!.lines.asSequence().flatMap { it.stationPoints().asSequence() }
+            val focusPoint = departureSelection?.let { selection ->
+                dataset!!.lines.asSequence().flatMap { it.stationPoints().asSequence() }
+                    .firstOrNull { normalizeMetroStation(it.first.name) == normalizeMetroStation(selection.station) }?.second
+            } ?: dataset!!.lines.asSequence().flatMap { it.stationPoints().asSequence() }
                 .firstOrNull { it.first.name.equals("District Court", ignoreCase = true) }?.second
-            if (districtCourt != null) {
+            if (focusPoint != null) {
                 val focus = Offset(mapSize.width / 2f, mapSize.height / 2f)
-                pan = projection.panToFocus(districtCourt, zoom, focus, mapSize)
+                pan = projection.panToFocus(focusPoint, zoom, focus, mapSize)
             }
             initialCameraPositioned = true
         }
@@ -283,6 +313,9 @@ private fun MetroMapScreen(onBack: () -> Unit) {
                 positions = visiblePositions,
                 selectedPosition = selectedPosition,
                 selectedStation = selectedStation,
+                scheduledDepartureText = departureSelection?.let {
+                    "${it.station} → ${it.destination} · ${Bus165Schedule.formatHm(it.departureMinutes)}"
+                },
                 expanded = detailsExpanded,
                 onToggle = { detailsExpanded = !detailsExpanded },
                 modifier = Modifier.fillMaxWidth(),
@@ -344,12 +377,14 @@ private fun MetroDetailsSheet(
     positions: List<MetroJourneyPosition>,
     selectedPosition: MetroJourneyPosition?,
     selectedStation: String?,
+    scheduledDepartureText: String?,
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val heading = when {
         selectedPosition != null -> "${selectedPosition.journey.lineName} · ${selectedPosition.journey.direction}"
+        scheduledDepartureText != null -> "Selected Metro departure"
         selectedStation != null -> selectedStation
         positions.isEmpty() -> "No scheduled journeys now"
         else -> "${positions.size} scheduled journeys"
@@ -360,6 +395,7 @@ private fun MetroDetailsSheet(
             if (next != null) "Next: $next · ${(selectedPosition.etaSeconds ?: 0) / 60} min scheduled ETA"
             else "At ${selectedPosition.currentStopId} · timetable estimate"
         }
+        scheduledDepartureText != null -> "$scheduledDepartureText · timetable estimate; no live vehicle identity"
         selectedStation != null -> "Station · tap a train marker for its estimate"
         positions.isEmpty() -> "Try another line or check during service hours"
         else -> "Network overview · schedule-based positions"
@@ -382,6 +418,9 @@ private fun MetroDetailsSheet(
                 if (expanded) Text("Timetable estimate", color = Color(0xFF83D5B7), fontSize = 10.sp)
             }
             if (expanded) {
+                if (scheduledDepartureText != null && selectedPosition == null) {
+                    Text("Selected station: $scheduledDepartureText. A train marker is shown only when the timetable contains an active service instance.", color = mapMuted, fontSize = 11.sp)
+                }
                 if (selectedPosition == null && selectedStation == null && positions.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         lines.forEach { line ->
@@ -392,6 +431,14 @@ private fun MetroDetailsSheet(
                 }
             }
         }
+    }
+}
+
+private fun normalizeMetroStation(value: String): String {
+    val normalized = value.lowercase().replace(Regex("[^a-z0-9]"), "").removeSuffix("metrostation")
+    return when {
+        normalized.contains("dengle") || normalized.contains("manapa") -> "districtcourt"
+        else -> normalized
     }
 }
 
@@ -477,6 +524,12 @@ private fun MetroNetworkCanvas(
             line.stationPoints().forEachIndexed { index, (station, point) ->
                 val p = projection.screen(point, zoom, pan, size)
                 val interchange = station.id in interchangeStationIds
+                val isSelectedStation = selectedStation != null &&
+                    normalizeMetroStation(station.name) == normalizeMetroStation(selectedStation)
+                if (isSelectedStation) {
+                    drawCircle(color.copy(alpha = .20f), radius = interchangeRadius * 1.65f, center = p)
+                    drawCircle(color, radius = interchangeRadius * 1.15f, center = p, style = Stroke(width = stationRadius * .55f))
+                }
                 if (interchange) {
                     drawCircle(mapText, radius = interchangeRadius, center = p)
                     drawCircle(mapBackground, radius = interchangeRadius - stationRadius * .6f, center = p)
@@ -489,7 +542,7 @@ private fun MetroNetworkCanvas(
                     "District Court", "Shivajinagar", "Swargate", "Ramwadi", "Vanaz", "Maan",
                 )
                 val drawLabel = terminalsOrHubs || interchange ||
-                    station.name == selectedStation ||
+                    isSelectedStation ||
                     (lines.size == 1 && zoom >= 1.35f) ||
                     (lines.size > 1 && zoom >= 2.5f)
                 val stationLabelKey = station.name.trim().lowercase()

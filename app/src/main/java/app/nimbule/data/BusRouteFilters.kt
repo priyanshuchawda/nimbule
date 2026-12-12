@@ -13,7 +13,40 @@ data class BusDeparture(
     val line: String,
     val destination: String,
     val minutes: Int,
+    val boardingStop: String? = null,
 )
+
+/** Exact timetable identity is resolved in the tracking screen from these departure coordinates. */
+data class ScheduledBusSelection(
+    val routeNumber: String,
+    val boardingStop: String,
+    val departureMinutes: Int,
+    val serviceDateEpochDay: Long,
+)
+
+object ScheduledBusTripMatcher {
+    fun findTripId(
+        routeNumber: String,
+        boardingStop: String,
+        departureMinutes: Int,
+        schedules: List<PmpmlDirectionSchedule>,
+    ): String? {
+        val normalizedStop = normalizeStop(boardingStop)
+        val candidates = schedules.asSequence()
+            .filter { it.routeNumber.equals(routeNumber, ignoreCase = true) }
+            .flatMap { schedule ->
+                val stopIndexes = schedule.stops.indices.filter { normalizeStop(schedule.stops[it].name) == normalizedStop }
+                schedule.journeys.asSequence().filter { journey ->
+                    stopIndexes.any { stopIndex -> journey.timesSeconds.getOrNull(stopIndex) == departureMinutes * 60 }
+                }.map { journey -> schedule.direction to journey.tripId }
+            }.toList()
+        return candidates.singleOrNull()?.second
+    }
+
+    private fun normalizeStop(value: String): String = value.lowercase()
+        .replace(Regex("[^a-z0-9]"), "")
+        .removeSuffix("busstop")
+}
 
 /** Local timetable filtering. It does not change the selected stop or publish widget updates. */
 object BusRouteFilters {
