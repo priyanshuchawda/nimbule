@@ -1,0 +1,6 @@
+---
+import Base from '../../layouts/Base.astro';
+const items=[['Expressive clock','clock','The scallop clock brings a playful analog face to your home screen.'],['Music','music','Album art and playback controls from the current media session.'],['Smart Glance','weather','A glance surface for greeting, weather, calendar and notifications.'],['Transit','transit','Pune bus and metro information, with bundled schedules and optional live data.']];
+---
+<Base title="Widgets"><p class="eyebrow">THE NIMBULE COLLECTION</p><h1>Small surfaces.<br>Useful moments.</h1><p class="lede">Current implementation overview from the Android project. Availability and launcher behavior can vary.</p><div class="gallery">{items.map(([title,image,copy])=><article><img src={`/previews/${image}.png`} alt={`${title} widget preview`}><div><p class="eyebrow">NIMBULE WIDGET</p><h2>{title}</h2><p>{copy}</p></div></article>)}</div><p>Previews show app-provided widget artwork. Live data examples are illustrative and depend on permissions, connectivity and supported services.</p></Base>
+

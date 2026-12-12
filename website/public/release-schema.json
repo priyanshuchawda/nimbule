@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nimbule latest release metadata",
+  "type": "object",
+  "required": ["status", "packageName", "minAndroid", "channel", "versionName", "versionCode", "downloadUrl", "sizeBytes", "sha256", "signingCertificateSha256", "releaseNotesUrl", "updatedAt"],
+  "properties": {
+    "status": { "enum": ["no_public_release", "published"] },
+    "packageName": { "const": "app.nimbule" },
+    "versionName": { "type": ["string", "null"] },
+    "versionCode": { "type": ["integer", "null"] },
+    "minAndroid": { "type": "string" },
+    "channel": { "enum": ["stable", "beta"] },
+    "downloadUrl": { "type": ["string", "null"], "format": "uri" },
+    "sizeBytes": { "type": ["integer", "null"], "minimum": 0 },
+    "sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "signingCertificateSha256": { "type": ["string", "null"] },
+    "releaseNotesUrl": { "type": ["string", "null"], "format": "uri" },
+    "updatedAt": { "type": ["string", "null"], "format": "date-time" }
+  }
+}

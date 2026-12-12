@@ -22,3 +22,6 @@ gen/
 out/
 .kotlin/
 /.worktrees/
+/website/node_modules/
+/website/dist/
+/website/.astro/

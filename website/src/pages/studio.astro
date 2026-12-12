@@ -1,0 +1,13 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Widget Studio"><p class="eyebrow">INTERACTIVE PREVIEW</p><h1>Widget Studio</h1><p class="lede">Explore widget styles, scale, sample wallpapers, palettes and light or dark mood. This is a browser preview with sample data, not an Android widget emulator.</p>
+<section class="studio"><div class="studio-controls">
+<label for="widget">Widget style</label><select id="widget"><option value="clock">Scallop clock</option><option value="music">Music capsule</option><option value="glance">Smart Glance</option></select>
+<label for="size">Preview size</label><select id="size"><option value="compact">Compact</option><option value="standard" selected>Standard</option><option value="roomy">Roomy</option></select>
+<label for="wallpaper">Wallpaper</label><select id="wallpaper"><option value="garden">Soft garden</option><option value="peony">Peony</option><option value="night">Night sky</option></select>
+<fieldset><legend>Color palette</legend><label><input type="radio" name="palette" value="sage" checked>Sage</label><label><input type="radio" name="palette" value="peach">Peach</label><label><input type="radio" name="palette" value="lavender">Lavender</label><label><input type="radio" name="palette" value="ocean">Ocean</label></fieldset>
+<label class="toggle"><input id="dark" type="checkbox"> Dark preview</label></div>
+<div class="studio-wallpaper" id="preview" data-palette="sage" data-wallpaper="garden"><article class="sample-widget" id="sample" data-size="standard"><small id="sample-label">SATURDAY · 9:41</small><div class="sample-clock">◷</div><strong id="sample-title">Time, in bloom.</strong><p id="sample-copy">A little more you.</p></article><p>Sample preview · not an Android widget</p></div></section>
+</Base>
+

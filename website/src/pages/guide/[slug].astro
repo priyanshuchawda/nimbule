@@ -1,0 +1,11 @@
+---
+import Base from '../../layouts/Base.astro';
+const pages = {
+  permissions: { title: 'Permissions', text: 'Location is optional and supports weather. Calendar access can show upcoming events. Notification listener access can show previews. Photo access supports image widgets. Bluetooth access supports connected audio context. Network access is used for weather and optional live transit data. Grant only the access you want to use.' },
+  battery: { title: 'Background and battery', text: 'Android and manufacturers can delay background widget updates to save power. If updates appear delayed, check your device battery settings for Nimbule and your launcher. Menu names vary by manufacturer. No battery-life claim is made for this development project.' },
+  compatibility: { title: 'Compatibility', text: 'The current project requires Android 16 or newer and a launcher that supports app widgets. Manufacturer launchers may vary in refresh and background behavior. Transit features are specific to Pune.' },
+};
+export function getStaticPaths() { return ['permissions','battery','compatibility'].map((slug) => ({ params: { slug } })); }
+const page = pages[Astro.params.slug];
+---
+<Base title={page.title}><p class="eyebrow">NIMBULE GUIDE</p><h1>{page.title}</h1><p class="lede">{page.text}</p><p><a class="text-link" href="/guide/">← All guides</a></p></Base>

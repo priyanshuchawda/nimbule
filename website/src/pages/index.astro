@@ -1,0 +1,15 @@
+---
+import Base from '../layouts/Base.astro';
+const features = [
+  { title:'Expressive clocks', copy:'A flower faced clock and glance first layouts.', image:'/previews/clock.png', tag:'TIME' },
+  { title:'Music widgets', copy:'Album art and playback controls from your active session.', image:'/previews/music.png', tag:'LISTEN' },
+  { title:'Smart Glance', copy:'Weather, greetings, calendar and notification previews.', image:'/previews/weather.png', tag:'AT A GLANCE' },
+  { title:'Pune transit', copy:'Bus and metro schedules with optional live vehicle data.', image:'/previews/transit.png', tag:'ON THE MOVE' },
+];
+---
+<Base title="Your home screen. More you." description="Expressive Android widgets for time, music, useful moments and Pune transit.">
+<section class="hero"><p class="eyebrow">DESIGNED FOR ANDROID</p><h1>Your home screen.<br>More you.</h1><p class="lede">Expressive widgets that make everyday moments a little more personal.</p><a class="button" href="/download/">Explore the development build</a><p class="version">Android 16+ · v0.9.24 · development</p></section>
+<section class="showcase" aria-label="Illustrated widget preview"><div class="phone"><div class="camera"></div><span>9:41</span><div class="date-widget"><small>Good morning</small><strong>Saturday, Dec 12</strong></div><div class="clock"><i></i></div><div class="music"><b>♫</b><span>Now playing<br><strong>Daydream</strong></span></div><div class="homebar"></div></div><div class="float weather">☀ <strong>24°</strong><small>Sunny</small></div><div class="float event"><small>Next event</small><strong>Your day</strong><small>At a glance</small></div></section><p class="caption">Small widgets. Big personality.</p>
+<section class="feature-grid">{features.map(f=><a class="feature-card" href="/widgets/"><span>{f.tag}</span><img src={f.image} alt="" loading="lazy"><h2>{f.title}</h2><p>{f.copy}</p></a>)}</section><section class="split"><div><p class="eyebrow">MAKE IT YOURS</p><h2>Find your home screen’s rhythm.</h2><p>Try colors and widget moods in the browser studio. It’s a visual preview using sample content, not an Android widget emulator.</p><a class="text-link" href="/studio/">Open Widget Studio →</a></div><div class="palette-art"><span>◷</span><span>♫</span><span>☼</span></div></section><section class="download"><p class="eyebrow">IN DEVELOPMENT</p><h2>Good things take shape.</h2><p>There is no production signed public APK yet. Follow the project for release notes and verified downloads.</p><a class="button" href="/download/">Download information</a></section></Base>
+
+

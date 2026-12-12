@@ -1,0 +1,8 @@
+---
+const { title, description = 'Nimbule brings expressive widgets to your Android home screen.' } = Astro.props;
+---
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f7f2"><meta name="description" content={description}><title>{title} · Nimbule</title><link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)}><meta property="og:title" content={`${title} · Nimbule`}><meta property="og:description" content={description}><meta property="og:type" content="website"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/site.css"><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"b36deb0787eb4a76bf2b74d700fa0419"}'></script><script src="/site.js" defer></script></head><body><header class="topbar"><a class="brand" href="/">✿ nimbule.</a><nav><a href="/widgets/">Widgets</a><a href="/studio/">Studio</a><a href="/releases/">What's new</a><a class="nav-download" href="/download/">Download</a><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Change color theme" title="Change color theme">◐</button></nav></header><main><slot /></main><footer>Nimbule · Designed for your everyday <span><a href="/guide/">Guide</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="/security/">Security</a> · <a href="/support/">Support</a> · <a href="/about/">About</a></span></footer></body></html>
+
+
+
+
