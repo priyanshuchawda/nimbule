@@ -20,7 +20,7 @@ Cloudflare Pages serves the built files. Deploy with Wrangler from `website/`:
 pnpm deploy
 ```
 
-The live site uses the Pages host `nimbule.pages.dev`. Do not attach a custom domain, enable billing, or add paid services. CI runs a static build only; deploy locally with the authenticated Wrangler CLI.
+The live site uses the Pages host `nimbule.pages.dev`. Do not attach a custom domain, enable billing, or add paid services. GitHub Actions CI/CD is disabled; build and deploy locally with the authenticated Wrangler CLI.
 
 The site is fully static and uses no Pages Functions or dynamic Worker routes.
 

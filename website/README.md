@@ -4,7 +4,7 @@ Static-first Astro site for the Nimbule Android project. The Android app stays a
 
 ## Local use
 
-Uses Astro 7.5.1. Requires Node.js 20.19.0 or newer in the 20 line, or 22.12.0 or newer, and pnpm 12.28.0. The Astro version is pinned exactly in `package.json` and the lockfile.
+Uses Astro 7.5.1, Wrangler 4.173.1, and pnpm 12.29.0. Requires Node.js 22.12.0 or newer; Node.js 26 LTS is the current recommended runtime. Direct package versions are pinned in `package.json` and the lockfile.
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -17,7 +17,7 @@ Build output is `dist/`. The Widget Studio is a browser-only visual preview with
 
 ## Zero-cost hosting
 
-Deploy the static Astro output to the Cloudflare Pages project `nimbule` on the Free plan at `https://nimbule.pages.dev`. This is a Pages project, separate from the account-wide `workers.dev` subdomain. The project intentionally has no custom domain, R2 bucket, database, or paid binding. GitHub Actions runs a website-only build; production deployment uses Wrangler Pages CLI.
+Deploy the static Astro output to the Cloudflare Pages project `nimbule` on the Free plan at `https://nimbule.pages.dev`. This is a Pages project, separate from the account-wide `workers.dev` subdomain. The project intentionally has no custom domain, R2 bucket, database, or paid binding. GitHub Actions CI/CD is disabled; build and deploy manually with the local toolchain and Wrangler Pages CLI.
 
 ```powershell
 pnpm deploy
