@@ -64,14 +64,15 @@ class NowWidget {
             val options = manager.getAppWidgetOptions(id)
             val widthDp = widgetWidthDp(options)
             val heightDp = widgetHeightDp(options)
-            // HyperOS reports the grid row as roughly 70–75dp even for a compact 4×1 widget.
-            // Keep the pill visibly compact in that row; use more height only when the user
-            // deliberately resizes it to multiple rows.
-            val cardHeightDp = if (heightDp <= SINGLE_ROW_MAX_HEIGHT_DP) {
-                CARD_COMPACT_HEIGHT_DP
-            } else {
-                (heightDp - EXPANDED_HOST_INSET_DP).coerceIn(CARD_EXPANDED_MIN_HEIGHT_DP, CARD_MAX_HEIGHT_DP)
-            }
+            // Use the host-assigned area. HyperOS may retain a taller allocation than the
+            // provider's minimum; filling it avoids a small pill floating in blank space.
+            val cardHeightDp = (heightDp - OUTER_INSET_DP * 2).coerceAtLeast(MIN_CARD_HEIGHT_DP)
+            val tall = cardHeightDp >= TALL_PAGER_THRESHOLD_DP
+            val badgeHeightDp = (cardHeightDp - BADGE_VERTICAL_INSET_DP).coerceAtLeast(40)
+            val badgeWidthDp = (badgeHeightDp * BADGE_WIDTH_RATIO)
+                .toInt().coerceIn(44, minOf(MAX_BADGE_WIDTH_DP, (widthDp * 0.36f).toInt().coerceAtLeast(44)))
+            val titleSp = (cardHeightDp * 0.18f).coerceIn(16f, 34f)
+            val subtitleSp = (cardHeightDp * 0.125f).coerceIn(12f, 24f)
             val itemViews = visiblePages.mapIndexed { index, model ->
                 RemoteViews(app.packageName, R.layout.widget_now_card).apply {
                     setTextViewText(R.id.now_title, model.title)
@@ -84,20 +85,41 @@ class NowWidget {
                     setTextColor(R.id.now_temperature, model.glance.onChip)
                     setColorStateList(R.id.now_capsule, "setBackgroundTintList", ColorStateList.valueOf(model.glance.pill))
                     setColorStateList(R.id.now_weather, "setBackgroundTintList", ColorStateList.valueOf(model.glance.chip))
-                    setTextViewTextSize(R.id.now_title, TypedValue.COMPLEX_UNIT_SP, if (widthDp in 1..220) 14f else 16f)
-                    setTextViewTextSize(R.id.now_subtitle, TypedValue.COMPLEX_UNIT_SP, if (widthDp in 1..220) 11f else 12f)
+                    setTextViewTextSize(R.id.now_title, TypedValue.COMPLEX_UNIT_SP, minOf(titleSp, if (widthDp in 1..220) 22f else titleSp))
+                    setTextViewTextSize(R.id.now_subtitle, TypedValue.COMPLEX_UNIT_SP, minOf(subtitleSp, if (widthDp in 1..220) 16f else subtitleSp))
                     // Size the collection item itself. Root RemoteViews actions cannot resize
                     // children supplied by a RemoteCollectionItems adapter.
                     setViewLayoutHeight(R.id.now_capsule, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(R.id.now_weather, badgeHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutWidth(R.id.now_weather, badgeWidthDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    val iconHeightDp = (badgeHeightDp * 0.55f).toInt()
+                    setViewLayoutHeight(R.id.now_weather_icon, iconHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(R.id.now_temperature, (badgeHeightDp - iconHeightDp).toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setTextViewTextSize(R.id.now_weather_icon, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.28f).coerceIn(17f, 42f))
+                    setTextViewTextSize(R.id.now_temperature, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.19f).coerceIn(11f, 28f))
+                    setViewLayoutWidth(R.id.now_menu, if (tall) 44f else 28f, TypedValue.COMPLEX_UNIT_DIP)
+                    setTextViewTextSize(R.id.now_menu, TypedValue.COMPLEX_UNIT_SP, if (tall) 28f else 19f)
                     setViewVisibility(R.id.now_pager, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
+                    setInt(R.id.now_pager, "setOrientation", if (tall) android.widget.LinearLayout.VERTICAL else android.widget.LinearLayout.HORIZONTAL)
+                    setViewLayoutWidth(
+                        R.id.now_pager,
+                        if (tall) 32f else (40 + 14 * visiblePages.size).toFloat(),
+                        TypedValue.COMPLEX_UNIT_DIP,
+                    )
                     setViewVisibility(R.id.now_previous, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
                     setViewVisibility(R.id.now_next, if (visiblePages.size > 1) View.VISIBLE else View.GONE)
+                    setViewLayoutWidth(R.id.now_previous, if (tall) 24f else 20f, TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(R.id.now_previous, if (tall) 20f else cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutWidth(R.id.now_next, if (tall) 24f else 20f, TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(R.id.now_next, if (tall) 20f else cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                     setTextViewText(R.id.now_previous, "‹")
                     setTextViewText(R.id.now_next, "›")
                     for (dotIndex in 0 until MAX_CARDS) {
                         val dotId = DOT_IDS[dotIndex]
                         val exists = dotIndex < visiblePages.size
                         setViewVisibility(dotId, if (exists) View.VISIBLE else View.GONE)
+                        setViewLayoutWidth(dotId, if (tall) 24f else 14f, TypedValue.COMPLEX_UNIT_DIP)
+                        setViewLayoutHeight(dotId, if (tall) 16f else cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                         if (exists) {
                             setTextViewText(dotId, if (dotIndex == index) "━" else "•")
                             setTextColor(dotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
@@ -178,11 +200,12 @@ class NowWidget {
         const val EXTRA_KIND = "kind"
         const val HOLD_PRIORITY = 85
         const val MAX_CARDS = 5
-        const val CARD_COMPACT_HEIGHT_DP = 56
-        const val CARD_EXPANDED_MIN_HEIGHT_DP = 68
-        const val CARD_MAX_HEIGHT_DP = 84
-        const val SINGLE_ROW_MAX_HEIGHT_DP = 90
-        const val EXPANDED_HOST_INSET_DP = 24
+        const val OUTER_INSET_DP = 4
+        const val MIN_CARD_HEIGHT_DP = 48
+        const val BADGE_VERTICAL_INSET_DP = 12
+        const val MAX_BADGE_WIDTH_DP = 132
+        const val BADGE_WIDTH_RATIO = 0.72f
+        const val TALL_PAGER_THRESHOLD_DP = 124
         const val ACTION_NAVIGATE = "navigate"
         const val ACTION_OPEN = "open"
         const val ACTION_MENU = "menu"

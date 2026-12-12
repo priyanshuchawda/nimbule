@@ -2,16 +2,16 @@
 <resources>
     <string name="app_name">Nimbule</string>
     <string name="notification_listener_label">Nimbule glance + music</string>
-    <string name="widget_music_rich_name">Music Rich Banner</string>
+    <string name="widget_music_rich_name">Music Player</string>
     <string name="widget_music_rich_description">Full-bleed music banner with album art, output pill, waveform, and transport controls.</string>
     <string name="music_widgets_pick_hint">Add Music Rich from Home screen → Widgets. It includes playback controls; pair it with Now for your daily glance.</string>
-    <string name="widget_clock_name">Nimbule Scallop Clock</string>
+    <string name="widget_clock_name">Scallop Clock</string>
     <string name="widget_clock_description">Material You scallop clock face.</string>
-    <string name="widget_now_name">Nimbule Now</string>
+    <string name="widget_now_name">Smart Glance</string>
     <string name="widget_now_description">At a Glance — next calendar event and weather, wallpaper colors.</string>
-    <string name="widget_weather_bubble_name">Nimbule Weather</string>
+    <string name="widget_weather_bubble_name">Weather</string>
     <string name="widget_weather_bubble_description">Tiny floating weather bubble.</string>
-    <string name="widget_bus_line_name">Nimbule bus</string>
+    <string name="widget_bus_line_name">Bus &amp; Metro</string>
     <string name="widget_bus_line_description">Next bus or metro from Home, Ramwadi, or Ma.Na.Pa. Tap the arrow to switch stop.</string>
     <string name="widget_bus_open_timetable">Open bus timetable</string>
     <string name="widget_bus_open_timetable_at_stop">Open bus timetable. Current stop: %1$s</string>
@@ -22,7 +22,7 @@
     <string name="widget_bus_countdown_compact_minutes">%1$dm</string>
     <string name="widget_bus_default_label">HOME · TRANSIT</string>
     <string name="widget_bus_cycle_arrow" translatable="false">›</string>
-    <string name="widget_polaroid_name">Nimbule Polaroid</string>
+    <string name="widget_polaroid_name">Photo</string>
     <string name="widget_polaroid_description">A random gallery photo, tilted like a print. Tap the picture for Gallery, the white Polaroid box to shuffle. New shot each unlock.</string>
     <string name="widget_polaroid_shuffle">Shuffle photo</string>
     <string name="new_widgets_hint">Add bus or Polaroid on a spare home page while testing.</string>
