@@ -41,5 +41,3 @@ Google Play and the 20-device limited-distribution program are out of scope. No 
 - Review app privacy statements and third-party endpoint terms before publishing a final public privacy policy.
 - Test the download and upgrade path from a clean Android device.
 - Keep Cloudflare on its free Workers plan; do not enable billing or paid services.
-
-

@@ -1,20 +1,309 @@
 ---
 import Base from '../layouts/Base.astro';
-const docs = {
-  download: { title: 'Downloads', eyebrow: 'NO PUBLIC APK YET', intro: 'The current app build is a development version. A public download will be listed here only after a production signature and release checks are verified.', sections: [['Current status','Version 0.9.24 (version code 56) is present in source. This is not a verified public release; there is no APK link yet.'],['When releases are ready','The official release will be published as a GitHub Release with APK, notes, version details and SHA-256 checksum.'],['Install and update','For a future direct APK, Android may ask you to allow installation from your browser or file manager. Allow only the source you trust, review the prompts, and revoke that permission afterward. Updates require the same production signing key and a higher version code.'],['Unregistered apps','Nimbule will not use Google Play or the limited 20-device program. While the app remains unregistered, Android may require the current advanced sideload flow, with additional setup and warnings. Instructions will be checked against the current Android release before a public APK is announced.']] },
-  guide: { title: 'Getting started', eyebrow: 'INSTALLATION GUIDE', intro: 'Nimbule is still in development. These general steps apply to a future verified direct APK release.', sections: [['Before installing','Download only from the official GitHub Release and compare its SHA-256 checksum. Confirm Android 16 or newer is supported.'],['Install an APK','Open the downloaded file and follow Android’s prompts. Android may ask you to allow your chosen browser or file manager to install unknown apps. Allow only the source you trust and revoke permission after installation. Unregistered apps may require additional system safeguards.'],['Add a widget','Long-press an empty home-screen area, open Widgets, find Nimbule, then drag a widget onto the screen. Menus vary by launcher.'],['Updates','Install a newer release over the existing app. If Android reports a signature conflict, stop; confirm data implications before uninstalling.']] },
-  permissions: { title: 'Permissions', eyebrow: 'YOUR CHOICE', intro: 'These descriptions reflect the current project manifest and code inspection. Review prompts in the app before granting access.', sections: [['Location','Coarse and fine location support local weather. Without a current fix, saved coordinates or a Pune fallback may be used.'],['Calendar','Read access can show upcoming events in glance surfaces.'],['Notifications','Notification listener access can show previews, including messages. This is sensitive access; enable it only if you want this feature.'],['Photos and wallpaper','Image access supports photo widgets and wallpaper features. Android selected-photo access is supported.'],['Bluetooth','Bluetooth connection permission supports connected audio context.'],['Internet','Weather uses Open-Meteo. Some transit data uses Chartr and Reclaim endpoints. Music artwork can come from media metadata URLs. Third-party availability and terms may change.'],['Background behavior','Boot, alarm and notification permissions support scheduled widget refresh and reminders. Android and device makers control actual behavior.']] },
-  compatibility: { title: 'Compatibility', eyebrow: 'DEVICE NOTES', intro: 'Compatibility claims are limited to the current project configuration.', sections: [['Android','Minimum and target SDK are 36 (Android 16).'],['Launcher','Widgets require a launcher that supports Android app widgets. Manufacturer launchers may handle refreshes differently.'],['Transit','Transit schedules are Pune-specific. Live vehicle data depends on third-party endpoints and connectivity.'],['Development status','The project documents testing on a Redmi 13 5G with Android 16 / HyperOS. This does not establish broad compatibility.']] },
-  privacy: { title: 'Privacy', eyebrow: 'PRE-RELEASE SUMMARY', intro: 'This summary reflects source inspection and is not a final legal guarantee.', sections: [['On-device information','With permission, the app can read location, calendar, notification, photo and Bluetooth context to populate widgets.'],['Network requests','Weather requests go to Open-Meteo. Transit code contacts Chartr and Reclaim for some live PMPML data. Media artwork may load from URLs provided by media apps. Those services may observe IP addresses and request data under their own policies.'],['Nimbule backend','The inspected project shows no Nimbule account system or first-party backend. This is source inspection, not a captured network audit.'],['Release review','A final policy must verify endpoints, terms, data fields, retention and release traffic before public distribution.']] },
-  terms: { title: 'Terms', eyebrow: 'PRE-RELEASE DRAFT', intro: 'Plain-language draft for the development website.', sections: [['Development software','Features and compatibility may change while Nimbule is in development.'],['Third-party services','Weather, transit and media integrations depend on third parties and their terms.'],['Distribution','Only download signed releases from the official release page. Do not present modified builds as official.'],['Final review','Release-specific terms and contact details need review before public APK distribution.']] },
-  support: { title: 'Support', eyebrow: 'COMMUNITY SUPPORT', intro: 'Use GitHub Issues for bug reports and feature requests. Never include passwords, private notification contents, location history or signing keys.', sections: [['Bug reports','Include app version, Android version, device, launcher and clear reproduction steps.'],['Feature requests','Describe the use case and expected behavior.'],['Security','Avoid posting sensitive vulnerability details publicly. A private security contact has not yet been configured.']] },
-  security: { title: 'Security and signing', eyebrow: 'RELEASE INTEGRITY', intro: 'Signing integrity is a prerequisite for trusted direct distribution and seamless updates.', sections: [['Production signing','Public releases must use a controlled production key, never a debug key.'],['Checksums','Publish SHA-256 and the signing certificate fingerprint for every verified APK.'],['Status','No production APK is being offered from this site yet.']] },
-  about: { title: 'About Nimbule', eyebrow: 'DESIGNED FOR YOUR EVERYDAY', intro: 'Nimbule is an Android home-screen widget project focused on expressive time, music and glanceable information.', sections: [['The project','Current code includes clock, music, glance, weather, photo and Pune transit widget components, plus wallpaper and customization flows.'],['Status','A public signed release and broad compatibility have not yet been established.'],['Source','Source code and issue tracking live on GitHub.']] },
-  releases: { title: 'Releases', eyebrow: 'RELEASE HISTORY', intro: 'Verified public releases will appear here. No public APK release is currently published.', sections: [['Development version','Source reports v0.9.24 (version code 56). This is not evidence of a production-signed public release.'],['Release integrity','Future entries should include the GitHub Release, APK size, SHA-256, signing certificate fingerprint, minimum Android version and release notes.']] },
+import { releaseMetadata } from '../data/release';
+const docs: Record<
+  string,
+  { title: string; eyebrow: string; intro: string; sections: [string, string][] }
+> = {
+  download: {
+    title: 'Downloads',
+    eyebrow:
+      releaseMetadata.status === 'no_public_release' ? 'NO PUBLIC APK YET' : 'VERIFIED RELEASE',
+    intro:
+      releaseMetadata.status === 'no_public_release'
+        ? 'The current app build is in development. A public download will be listed only after a production signature and release checks are verified.'
+        : `Download Nimbule ${releaseMetadata.versionName}, a verified ${releaseMetadata.channel} release.`,
+    sections: [
+      [
+        'Current status',
+        releaseMetadata.status === 'no_public_release'
+          ? `No public APK is available. ${releaseMetadata.minAndroid} is the current minimum requirement in project configuration.`
+          : `Nimbule ${releaseMetadata.versionName} (version code ${releaseMetadata.versionCode}) is available for ${releaseMetadata.minAndroid}.`,
+      ],
+      [
+        'When releases are ready',
+        'The official release will be published as a GitHub Release with APK, notes, version details and SHA-256 checksum.',
+      ],
+      [
+        'Install and update',
+        'For a future direct APK, Android may ask you to allow installation from your browser or file manager. Follow system prompts and install only a verified release. Updates require the same production signing key and a higher version code.',
+      ],
+      [
+        'Unregistered apps',
+        'Android developer verification and installation requirements are evolving. Before a public release, this page will link to current official requirements for installing applications distributed outside Google Play.',
+      ],
+    ],
+  },
+  guide: {
+    title: 'Getting started',
+    eyebrow: 'INSTALLATION GUIDE',
+    intro:
+      'Nimbule is still in development. These general steps apply to a future verified direct APK release.',
+    sections: [
+      [
+        'Before installing',
+        'Download only from the official GitHub Release and compare its SHA-256 checksum. Confirm Android 16 or newer is supported.',
+      ],
+      [
+        'Install an APK',
+        'Open the downloaded file and follow Android’s prompts. Android may ask you to allow your chosen browser or file manager to install unknown apps. Allow only the source you trust and revoke permission after installation. Unregistered apps may require additional system safeguards.',
+      ],
+      [
+        'Add a widget',
+        'Long-press an empty home-screen area, open Widgets, find Nimbule, then drag a widget onto the screen. Menus vary by launcher.',
+      ],
+      [
+        'Updates',
+        'Install a newer release over the existing app. If Android reports a signature conflict, stop; confirm data implications before uninstalling.',
+      ],
+    ],
+  },
+  permissions: {
+    title: 'Permissions',
+    eyebrow: 'YOUR CHOICE',
+    intro:
+      'These descriptions reflect the current project manifest and code inspection. Review prompts in the app before granting access.',
+    sections: [
+      [
+        'Location',
+        'Coarse and fine location support local weather. Without a current fix, saved coordinates or a Pune fallback may be used.',
+      ],
+      ['Calendar', 'Read access can show upcoming events in glance surfaces.'],
+      [
+        'Notifications',
+        'Notification listener access can show previews, including messages. This is sensitive access; enable it only if you want this feature.',
+      ],
+      [
+        'Photos and wallpaper',
+        'Image access supports photo widgets and wallpaper features. Android selected-photo access is supported.',
+      ],
+      ['Bluetooth', 'Bluetooth connection permission supports connected audio context.'],
+      [
+        'Internet',
+        'Weather uses Open-Meteo. Some transit data uses Chartr and Reclaim endpoints. Music artwork can come from media metadata URLs. Third-party availability and terms may change.',
+      ],
+      [
+        'Background behavior',
+        'Boot, alarm and notification permissions support scheduled widget refresh and reminders. Android and device makers control actual behavior.',
+      ],
+    ],
+  },
+  compatibility: {
+    title: 'Compatibility',
+    eyebrow: 'DEVICE NOTES',
+    intro: 'Compatibility claims are limited to the current project configuration.',
+    sections: [
+      ['Android', 'Minimum and target SDK are 36 (Android 16).'],
+      [
+        'Launcher',
+        'Widgets require a launcher that supports Android app widgets. Manufacturer launchers may handle refreshes differently.',
+      ],
+      [
+        'Transit',
+        'Transit schedules are Pune-specific. Live vehicle data depends on third-party endpoints and connectivity.',
+      ],
+      [
+        'Development status',
+        'The project documents testing on a Redmi 13 5G with Android 16 / HyperOS. This does not establish broad compatibility.',
+      ],
+    ],
+  },
+  privacy: {
+    title: 'Privacy',
+    eyebrow: 'PRE-RELEASE SUMMARY',
+    intro: 'This summary reflects source inspection and is not a final legal guarantee.',
+    sections: [
+      [
+        'On-device information',
+        'With permission, the app can read location, calendar, notification, photo and Bluetooth context to populate widgets.',
+      ],
+      [
+        'Network requests',
+        'Weather requests go to Open-Meteo. Transit code contacts Chartr and Reclaim for some live PMPML data. Media artwork may load from URLs provided by media apps. Those services may observe IP addresses and request data under their own policies.',
+      ],
+      [
+        'Nimbule backend',
+        'The inspected project shows no Nimbule account system or first-party backend. This is source inspection, not a captured network audit.',
+      ],
+      [
+        'Release review',
+        'A final policy must verify endpoints, terms, data fields, retention and release traffic before public distribution.',
+      ],
+    ],
+  },
+  terms: {
+    title: 'Terms',
+    eyebrow: 'PRE-RELEASE DRAFT',
+    intro: 'Plain-language draft for the development website.',
+    sections: [
+      [
+        'Development software',
+        'Features and compatibility may change while Nimbule is in development.',
+      ],
+      [
+        'Third-party services',
+        'Weather, transit and media integrations depend on third parties and their terms.',
+      ],
+      [
+        'Distribution',
+        'Only download signed releases from the official release page. Do not present modified builds as official.',
+      ],
+      [
+        'Final review',
+        'Release-specific terms and contact details need review before public APK distribution.',
+      ],
+    ],
+  },
+  support: {
+    title: 'Support',
+    eyebrow: 'COMMUNITY SUPPORT',
+    intro:
+      'Use GitHub Issues for bug reports and feature requests. Never include passwords, private notification contents, location history or signing keys.',
+    sections: [
+      [
+        'Bug reports',
+        'Include app version, Android version, device, launcher and clear reproduction steps.',
+      ],
+      ['Feature requests', 'Describe the use case and expected behavior.'],
+      [
+        'Security',
+        'Avoid posting sensitive vulnerability details publicly. A private security contact has not yet been configured.',
+      ],
+    ],
+  },
+  security: {
+    title: 'Security and signing',
+    eyebrow: 'RELEASE INTEGRITY',
+    intro:
+      'Signing integrity is a prerequisite for trusted direct distribution and seamless updates.',
+    sections: [
+      [
+        'Production signing',
+        'Public releases must use a controlled production key, never a debug key.',
+      ],
+      [
+        'Checksums',
+        'Publish SHA-256 and the signing certificate fingerprint for every verified APK.',
+      ],
+      ['Status', 'No production APK is being offered from this site yet.'],
+    ],
+  },
+  about: {
+    title: 'About Nimbule',
+    eyebrow: 'DESIGNED FOR YOUR EVERYDAY',
+    intro:
+      'Nimbule is an Android home-screen widget project focused on expressive time, music and glanceable information.',
+    sections: [
+      [
+        'The project',
+        'Current code includes clock, Music Capsule, Vinyl and Poster renderers, Smart Glance, standalone weather and photo widgets, and Pune transit components. It also contains scheduled wallpaper changes and Bluetooth audio-device context. Device behavior and required access can vary.',
+      ],
+      ['Status', 'A public signed release and broad compatibility have not yet been established.'],
+      ['Source', 'Source code and issue tracking live on GitHub.'],
+    ],
+  },
+  releases: {
+    title: 'Releases',
+    eyebrow: 'RELEASE HISTORY',
+    intro:
+      'Verified public releases will appear here. No public APK release is currently published.',
+    sections: [
+      [
+        'Development status',
+        `No production-signed public release is published. The release metadata endpoint currently reports: ${releaseMetadata.status}.`,
+      ],
+      [
+        'Release integrity',
+        'Future entries should include the GitHub Release, APK size, SHA-256, signing certificate fingerprint, minimum Android version and release notes.',
+      ],
+    ],
+  },
 };
-export function getStaticPaths() { return ['download','permissions','compatibility','privacy','terms','support','security','about'].map((slug) => ({ params: { slug } })); }
-const doc = docs[Astro.params.slug];
+export function getStaticPaths() {
+  return [
+    'download',
+    'permissions',
+    'compatibility',
+    'privacy',
+    'terms',
+    'support',
+    'security',
+    'about',
+  ].map((slug) => ({ params: { slug } }));
+}
+const doc = docs[Astro.params.slug ?? ''] ?? docs.download;
 ---
-<Base title={doc.title} description={doc.intro}><p class="eyebrow">{doc.eyebrow}</p><h1>{doc.title}</h1><p class="lede">{doc.intro}</p><div class="prose">{doc.sections.map(([heading, body]) => <section><h2>{heading}</h2><p>{body}</p></section>)}{Astro.params.slug === 'privacy' && <section><h2>Website analytics</h2><p>This website uses Cloudflare Web Analytics to measure page visits and browser performance. Cloudflare says its beacon does not use cookies or store visitor IP addresses in its core analytics data. <a href="https://developers.cloudflare.com/web-analytics/get-started/rum-beacon/">Read Cloudflare's Web Analytics privacy details</a>.</p></section>}</div>{Astro.params.slug === 'download' && <p class="source-link">Check <a href="https://github.com/priyanshuchawda/nimbule/releases">Nimbule GitHub Releases</a> for future signed APKs. For current sideloading protections, read <a href="https://developer.android.com/developer-verification">Android's developer verification guidance</a>.</p>}{Astro.params.slug === 'support' && <a class="button" href="https://github.com/priyanshuchawda/nimbule/issues">Open GitHub Issues</a>}</Base>
 
-
+<Base title={doc.title} description={doc.intro}>
+  <p class="eyebrow">{doc.eyebrow}</p>
+  <h1>{doc.title}</h1>
+  <p class="lede">{doc.intro}</p>
+  <div class="prose">
+    {doc.sections.map(([heading, body]) => (
+      <section>
+        <h2>{heading}</h2>
+        <p>{body}</p>
+      </section>
+    ))}
+    {Astro.params.slug === 'privacy' && (
+      <section>
+        <h2>Website analytics</h2>
+        <p>
+          This website uses Cloudflare Web Analytics to measure page visits and browser performance.
+          Cloudflare says its beacon does not use cookies or store visitor IP addresses in its core
+          analytics data.{' '}
+          <a href="https://developers.cloudflare.com/web-analytics/get-started/rum-beacon/">
+            Read Cloudflare's Web Analytics privacy details
+          </a>
+          .
+        </p>
+      </section>
+    )}
+  </div>
+  {Astro.params.slug === 'download' &&
+    (releaseMetadata.status === 'available' ? (
+      <div class="prose release-details">
+        <section>
+          <h2>Verified APK</h2>
+          <p>
+            {releaseMetadata.minAndroid} · {releaseMetadata.channel} ·{' '}
+            {(releaseMetadata.sizeBytes / 1_000_000).toFixed(1)} MB
+          </p>
+          <a class="button" href={releaseMetadata.downloadUrl}>
+            Download APK
+          </a>
+        </section>
+        <section>
+          <h2>Integrity</h2>
+          <p>
+            <strong>SHA-256</strong>
+            <br />
+            <code>{releaseMetadata.sha256}</code>
+          </p>
+          <p>
+            <strong>Signing certificate SHA-256</strong>
+            <br />
+            <code>{releaseMetadata.signingCertificateSha256}</code>
+          </p>
+        </section>
+        <a class="text-link" href={releaseMetadata.releaseNotesUrl}>
+          Read release notes →
+        </a>
+      </div>
+    ) : (
+      <p class="source-link">
+        Check{' '}
+        <a href="https://github.com/priyanshuchawda/nimbule/releases">Nimbule GitHub Releases</a>{' '}
+        for future signed APKs. For current sideloading protections, read{' '}
+        <a href="https://developer.android.com/developer-verification">
+          Android's developer verification guidance
+        </a>
+        .
+      </p>
+    ))}
+  {Astro.params.slug === 'support' && (
+    <a class="button" href="https://github.com/priyanshuchawda/nimbule/issues">
+      Open GitHub Issues
+    </a>
+  )}
+</Base>

@@ -10,7 +10,7 @@ Uses Astro 7.5.1, Wrangler 4.173.1, and pnpm 12.29.0. Requires Node.js 22.12.0 o
 pnpm install --frozen-lockfile
 pnpm dev
 pnpm build
-pnpm deploy
+pnpm verify
 ```
 
 Build output is `dist/`. The Widget Studio is a browser-only visual preview with sample content. It does not install or emulate Android widgets.
@@ -23,7 +23,7 @@ Deploy the static Astro output to the Cloudflare Pages project `nimbule` on the 
 pnpm deploy
 ```
 
-This command builds the website and publishes `dist/` to the `nimbule` Pages project. No credentials belong in this repository.
+`pnpm verify` type-checks, formats, builds, checks local links, and runs Playwright browser and accessibility checks. Deploy only when explicitly requested using `pnpm deploy`; no credentials belong in this repository.
 
 ## Routes
 
@@ -39,7 +39,7 @@ The endpoint currently states `no_public_release`; it must remain that way until
 
 ## Analytics and indexing
 
-Cloudflare Web Analytics uses its free privacy-focused beacon. The privacy page explains the collection. Google Search Console remains a free manual account step: verify the `https://nimbule.pages.dev/` URL-prefix property, then submit `/sitemap.xml`. No purchased domain is assumed.
+Cloudflare Web Analytics uses its free privacy-focused beacon. The privacy page explains the collection. Google Search Console remains a free manual account step: verify the `https://nimbule.pages.dev/` URL-prefix property, then submit `/sitemap-index.xml`. No purchased domain is assumed.
 
 ## GitHub releases
 
@@ -47,6 +47,4 @@ GitHub Releases is the intended APK distribution channel. Attach only production
 
 ## Status
 
-The site is an in-progress product website. Legal and privacy pages are pre-release summaries. Current content should be reviewed against a release build before public distribution.
-
-
+The site is an in-progress product website. Legal and privacy pages are pre-release summaries. Current content should be reviewed against a release build before public distribution. For browser engines, run `pnpm exec playwright install chromium firefox webkit` once per machine. To measure Lighthouse against a local build, run `pnpm preview --host 127.0.0.1 --port 4321` in one terminal and `pnpm lighthouse` in another. GitHub Actions CI/CD remains disabled.

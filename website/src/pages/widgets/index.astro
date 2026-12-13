@@ -1,6 +1,87 @@
 ---
 import Base from '../../layouts/Base.astro';
-const items=[['Expressive clock','clock','The scallop clock brings a playful analog face to your home screen.'],['Music','music','Album art and playback controls from the current media session.'],['Smart Glance','weather','A glance surface for greeting, weather, calendar and notifications.'],['Transit','transit','Pune bus and metro information, with bundled schedules and optional live data.']];
+const items = [
+  [
+    'Scallop Clock',
+    'clock',
+    'The dedicated clock widget puts its distinctive scalloped face on your home screen.',
+  ],
+  ['Music Capsule', 'music-capsule', 'A compact player with album art and playback information.'],
+  [
+    'Music Vinyl',
+    'vinyl-illustration',
+    'A vinyl-inspired music style, represented here as a browser illustration based on the Android renderer.',
+  ],
+  [
+    'Music Poster',
+    'music-banner',
+    'An expanded music surface shown with the app-provided rich widget preview.',
+  ],
+  [
+    'Smart Glance',
+    'smart-glance',
+    'A contextual surface for greetings and useful day-to-day information. Preview content is illustrative.',
+  ],
+  [
+    'Weather',
+    'weather',
+    'A standalone weather widget. Availability depends on the configured weather service.',
+  ],
+  ['Photo', 'photo', 'A photo widget for a personal image on the home screen.'],
+  [
+    'Bus and Metro',
+    'transit',
+    'Transit information for Pune routes. These features are location-specific.',
+  ],
+];
 ---
-<Base title="Widgets"><p class="eyebrow">THE NIMBULE COLLECTION</p><h1>Small surfaces.<br>Useful moments.</h1><p class="lede">Current implementation overview from the Android project. Availability and launcher behavior can vary.</p><div class="gallery">{items.map(([title,image,copy])=><article><img src={`/previews/${image}.png`} alt={`${title} widget preview`}><div><p class="eyebrow">NIMBULE WIDGET</p><h2>{title}</h2><p>{copy}</p></div></article>)}</div><p>Previews show app-provided widget artwork. Live data examples are illustrative and depend on permissions, connectivity and supported services.</p></Base>
 
+<Base
+  title="Widgets"
+  description="Explore Nimbule's Android widget designs: Scallop Clock, music, Smart Glance, weather, photos, and Pune transit."
+>
+  <p class="eyebrow">The Nimbule collection</p>
+  <h1>
+    Small surfaces.
+    <br />
+    Useful moments.
+  </h1>
+  <p class="lede">
+    Explore previews sourced from the Android project. Behavior varies by Android version, launcher,
+    permissions, and available services.
+  </p>
+  <div class="gallery">
+    {items.map(([title, image, copy]) => (
+      <article>
+        {image === 'vinyl-illustration' ? (
+          <div class="vinyl-art" role="img" aria-label="Illustrative vinyl music widget style">
+            <div class="vinyl-disc">
+              <span>N</span>
+            </div>
+          </div>
+        ) : (
+          <img
+            src={`/images/widgets/${image}.webp`}
+            alt={`${title} widget preview`}
+            width="640"
+            height="420"
+            loading="lazy"
+          />
+        )}
+        <div>
+          <p class="eyebrow">{title === 'Bus and Metro' ? 'PUNE TRANSIT' : 'NIMBULE WIDGET'}</p>
+          <h2>{title}</h2>
+          <p>{copy}</p>
+          {image === 'vinyl-illustration' && (
+            <small class="illustration-note">Illustration · not an Android screenshot</small>
+          )}
+        </div>
+      </article>
+    ))}
+  </div>
+  <p class="prose">
+    Music variants, Smart Glance context, and widget availability may depend on the source app, user
+    permissions, launcher support, and connectivity. These images are app-provided previews;
+    examples are not guarantees of live service.
+  </p>
+</Base>

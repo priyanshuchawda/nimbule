@@ -1,15 +1,138 @@
 ---
 import Base from '../layouts/Base.astro';
-const features = [
-  { title:'Expressive clocks', copy:'A flower faced clock and glance first layouts.', image:'/previews/clock.png', tag:'TIME' },
-  { title:'Music widgets', copy:'Album art and playback controls from your active session.', image:'/previews/music.png', tag:'LISTEN' },
-  { title:'Smart Glance', copy:'Weather, greetings, calendar and notification previews.', image:'/previews/weather.png', tag:'AT A GLANCE' },
-  { title:'Pune transit', copy:'Bus and metro schedules with optional live vehicle data.', image:'/previews/transit.png', tag:'ON THE MOVE' },
+import { releaseMetadata } from '../data/release';
+const highlights = [
+  {
+    title: 'Scallop Clock',
+    copy: 'An expressive clock face with a home-screen presence of its own.',
+    image: '/images/widgets/clock.webp',
+    tag: 'TIME',
+    tone: 'sage',
+  },
+  {
+    title: 'Music, your way',
+    copy: 'Capsule and expanded music surfaces for what is playing now.',
+    image: '/images/widgets/music-capsule.webp',
+    tag: 'LISTEN',
+    tone: 'rose',
+  },
+  {
+    title: 'Smart Glance',
+    copy: 'Contextual moments in one place, using sample content in this preview.',
+    image: '/images/widgets/smart-glance.webp',
+    tag: 'AT A GLANCE',
+    tone: 'amber',
+  },
+  {
+    title: 'Photo and weather',
+    copy: 'Personal photos and a dedicated weather surface.',
+    image: '/images/widgets/weather.webp',
+    tag: 'EVERYDAY',
+    tone: 'blue',
+  },
 ];
 ---
-<Base title="Your home screen. More you." description="Expressive Android widgets for time, music, useful moments and Pune transit.">
-<section class="hero"><p class="eyebrow">DESIGNED FOR ANDROID</p><h1>Your home screen.<br>More you.</h1><p class="lede">Expressive widgets that make everyday moments a little more personal.</p><a class="button" href="/download/">Explore the development build</a><p class="version">Android 16+ · v0.9.24 · development</p></section>
-<section class="showcase" aria-label="Illustrated widget preview"><div class="phone"><div class="camera"></div><span>9:41</span><div class="date-widget"><small>Good morning</small><strong>Saturday, Dec 12</strong></div><div class="clock"><i></i></div><div class="music"><b>♫</b><span>Now playing<br><strong>Daydream</strong></span></div><div class="homebar"></div></div><div class="float weather">☀ <strong>24°</strong><small>Sunny</small></div><div class="float event"><small>Next event</small><strong>Your day</strong><small>At a glance</small></div></section><p class="caption">Small widgets. Big personality.</p>
-<section class="feature-grid">{features.map(f=><a class="feature-card" href="/widgets/"><span>{f.tag}</span><img src={f.image} alt="" loading="lazy"><h2>{f.title}</h2><p>{f.copy}</p></a>)}</section><section class="split"><div><p class="eyebrow">MAKE IT YOURS</p><h2>Find your home screen’s rhythm.</h2><p>Try colors and widget moods in the browser studio. It’s a visual preview using sample content, not an Android widget emulator.</p><a class="text-link" href="/studio/">Open Widget Studio →</a></div><div class="palette-art"><span>◷</span><span>♫</span><span>☼</span></div></section><section class="download"><p class="eyebrow">IN DEVELOPMENT</p><h2>Good things take shape.</h2><p>There is no production signed public APK yet. Follow the project for release notes and verified downloads.</p><a class="button" href="/download/">Download information</a></section></Base>
 
-
+<Base
+  title="Your home screen. More you."
+  description="Expressive Android widgets for time, music and everyday moments."
+>
+  <section class="hero">
+    <p class="eyebrow">A little more personal</p>
+    <h1>
+      Your home screen.
+      <br />
+      <em>More you.</em>
+    </h1>
+    <p class="lede">
+      Expressive widgets for the little things you check every day — time, music, a glance at what
+      matters.
+    </p>
+    <div class="hero-links">
+      <a class="button" href="/studio/">
+        Explore Widget Studio
+      </a>
+      <a class="text-link" href="/widgets/">
+        Meet the widgets <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+    <p class="version">
+      {releaseMetadata.minAndroid} ·{' '}
+      {releaseMetadata.status === 'no_public_release'
+        ? 'In development'
+        : `Version ${releaseMetadata.versionName}`}
+    </p>
+  </section>
+  <figure class="hero-image">
+    <img
+      src="/images/home-screen.webp"
+      alt="Nimbule widgets arranged on an Android home screen, including a clock, music player, and Smart Glance."
+      width="1080"
+      height="1350"
+      fetchpriority="high"
+    />
+    <figcaption class="visually-hidden">An authentic Nimbule home-screen capture.</figcaption>
+  </figure>
+  <p class="caption">Small widgets. Big personality.</p>
+  <section aria-labelledby="collection-title">
+    <div class="section-heading">
+      <p class="eyebrow">The Nimbule collection</p>
+      <h2 id="collection-title">Made for the moments between.</h2>
+      <p>
+        Explore the widget designs and open the studio to try colors and layouts in your browser.
+      </p>
+    </div>
+    <div class="feature-grid">
+      {highlights.map((feature) => (
+        <a class="feature-card" href="/widgets/" data-tone={feature.tone}>
+          <span>{feature.tag}</span>
+          <img src={feature.image} alt="" loading="lazy" width="480" height="320" />
+          <div>
+            <h2>{feature.title}</h2>
+            <p>{feature.copy}</p>
+          </div>
+        </a>
+      ))}
+    </div>
+  </section>
+  <section class="split">
+    <div>
+      <p class="eyebrow">Make it yours</p>
+      <h2>Try a new mood for your screen.</h2>
+      <p>
+        Choose a widget, a wallpaper, and a palette. Every preview runs locally in your browser with
+        sample content.
+      </p>
+      <a class="text-link" href="/studio/">
+        Open Widget Studio <span aria-hidden="true">→</span>
+      </a>
+    </div>
+    <div class="split-visual">
+      <img
+        src="/images/widgets/music-banner.webp"
+        alt="Nimbule expanded music widget preview"
+        width="620"
+        height="400"
+        loading="lazy"
+      />
+    </div>
+  </section>
+  <section class="download">
+    <p class="eyebrow">
+      {releaseMetadata.status === 'no_public_release' ? 'In development' : 'Available now'}
+    </p>
+    <h2>
+      {releaseMetadata.status === 'no_public_release'
+        ? 'A public release is still in the works.'
+        : `Nimbule ${releaseMetadata.versionName}`}
+    </h2>
+    <p>
+      {releaseMetadata.status === 'no_public_release'
+        ? 'There is no verified production APK available yet. We’ll publish the download, checksum, and release notes here when a signed release is ready.'
+        : 'Get the verified release and installation details.'}
+    </p>
+    <a class="button" href="/download/">
+      {releaseMetadata.status === 'no_public_release' ? 'View release status' : 'Download Nimbule'}
+    </a>
+  </section>
+</Base>
