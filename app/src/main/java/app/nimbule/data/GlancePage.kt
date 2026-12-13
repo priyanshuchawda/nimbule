@@ -28,9 +28,21 @@ data class GlancePage(
 object GlancePageRanker {
     fun pickPrimary(pages: List<GlancePage>): GlancePage {
         require(pages.isNotEmpty()) { "pages must not be empty" }
-        return pages.maxWith(compareBy({ it.priority }, { it.kind.ordinal }))
+        return pages.maxWith(compareBy({ it.priority }, { tieBreakPriority(it.kind) }))
     }
 
     fun orderedForCarousel(pages: List<GlancePage>): List<GlancePage> =
-        pages.sortedWith(compareByDescending<GlancePage> { it.priority }.thenByDescending { it.kind.ordinal })
+        pages.sortedWith(compareByDescending<GlancePage> { it.priority }.thenByDescending { tieBreakPriority(it.kind) })
+
+    /** Stable semantic ordering for legacy/default-priority cards. */
+    private fun tieBreakPriority(kind: GlancePageKind): Int = when (kind) {
+        GlancePageKind.FALLBACK -> 0
+        GlancePageKind.GREETING -> 1
+        GlancePageKind.WEATHER -> 2
+        GlancePageKind.COMMUTE -> 3
+        GlancePageKind.REMINDER -> 4
+        GlancePageKind.BIRTHDAY -> 5
+        GlancePageKind.MISSED_CALL -> 6
+        GlancePageKind.WHATSAPP -> 7
+    }
 }

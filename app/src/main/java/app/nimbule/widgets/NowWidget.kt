@@ -64,15 +64,21 @@ class NowWidget {
             val options = manager.getAppWidgetOptions(id)
             val widthDp = widgetWidthDp(options)
             val heightDp = widgetHeightDp(options)
-            // Use the host-assigned area. HyperOS may retain a taller allocation than the
-            // provider's minimum; filling it avoids a small pill floating in blank space.
+            // The capsule fills the host-assigned area; outer layout padding is zero.
             val cardHeightDp = (heightDp - OUTER_INSET_DP * 2).coerceAtLeast(MIN_CARD_HEIGHT_DP)
             val tall = cardHeightDp >= TALL_PAGER_THRESHOLD_DP
-            val badgeHeightDp = (cardHeightDp - BADGE_VERTICAL_INSET_DP).coerceAtLeast(40)
-            val badgeWidthDp = (badgeHeightDp * BADGE_WIDTH_RATIO)
-                .toInt().coerceIn(44, minOf(MAX_BADGE_WIDTH_DP, (widthDp * 0.36f).toInt().coerceAtLeast(44)))
-            val titleSp = (cardHeightDp * 0.18f).coerceIn(16f, 34f)
-            val subtitleSp = (cardHeightDp * 0.125f).coerceIn(12f, 24f)
+            val showPager = visiblePages.size > 1
+            val compactPager = showPager && !tall
+            // A compact widget stacks the weather chip above a 48dp navigation target.
+            val badgeHeightDp = when {
+                compactPager -> (cardHeightDp - COMPACT_PAGER_HEIGHT_DP).coerceAtLeast(MIN_COMPACT_BADGE_HEIGHT_DP)
+                tall -> (cardHeightDp * 0.30f).toInt().coerceIn(40, 72)
+                else -> minOf(44, cardHeightDp)
+            }
+            val pagerHeightDp = (cardHeightDp - badgeHeightDp).coerceAtLeast(0)
+            // Keep the two text lines within the measured one-row height at large font scales.
+            val titleSp = (cardHeightDp * 0.18f).coerceIn(16f, 18f)
+            val subtitleSp = (cardHeightDp * 0.125f).coerceIn(12f, 14f)
             val itemViews = visiblePages.mapIndexed { index, model ->
                 RemoteViews(app.packageName, R.layout.widget_now_card).apply {
                     setTextViewText(R.id.now_title, model.title)
@@ -85,61 +91,49 @@ class NowWidget {
                     setTextColor(R.id.now_temperature, model.glance.onChip)
                     setColorStateList(R.id.now_capsule, "setBackgroundTintList", ColorStateList.valueOf(model.glance.pill))
                     setColorStateList(R.id.now_weather, "setBackgroundTintList", ColorStateList.valueOf(model.glance.chip))
-                    setTextViewTextSize(R.id.now_title, TypedValue.COMPLEX_UNIT_SP, minOf(titleSp, if (widthDp in 1..220) 22f else titleSp))
-                    setTextViewTextSize(R.id.now_subtitle, TypedValue.COMPLEX_UNIT_SP, minOf(subtitleSp, if (widthDp in 1..220) 16f else subtitleSp))
+                    setTextViewTextSize(R.id.now_title, TypedValue.COMPLEX_UNIT_SP, minOf(titleSp, if (widthDp in 1..220) 16f else titleSp))
+                    setTextViewTextSize(R.id.now_subtitle, TypedValue.COMPLEX_UNIT_SP, minOf(subtitleSp, if (widthDp in 1..220) 12f else subtitleSp))
                     // Size the collection item itself. Root RemoteViews actions cannot resize
                     // children supplied by a RemoteCollectionItems adapter.
                     setViewLayoutHeight(R.id.now_capsule, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                     setViewLayoutHeight(R.id.now_weather, badgeHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-                    setViewLayoutWidth(R.id.now_weather, badgeWidthDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-                    val iconHeightDp = (badgeHeightDp * 0.55f).toInt()
-                    setViewLayoutHeight(R.id.now_weather_icon, iconHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-                    setViewLayoutHeight(R.id.now_temperature, (badgeHeightDp - iconHeightDp).toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-                    setTextViewTextSize(R.id.now_weather_icon, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.28f).coerceIn(17f, 42f))
-                    setTextViewTextSize(R.id.now_temperature, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.19f).coerceIn(11f, 28f))
-                    setViewLayoutWidth(R.id.now_menu, if (tall) 44f else 28f, TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutWidth(R.id.now_weather, CONTROL_RAIL_WIDTH_DP.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutWidth(R.id.now_weather_icon, WEATHER_ICON_WIDTH_DP.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutWidth(R.id.now_temperature, WEATHER_TEXT_WIDTH_DP.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setTextViewTextSize(R.id.now_weather_icon, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.38f).coerceIn(10f, 17f))
+                    setTextViewTextSize(R.id.now_temperature, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.34f).coerceIn(9f, 15f))
+                    setViewLayoutWidth(R.id.now_menu, MENU_WIDTH_DP.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                     setTextViewTextSize(R.id.now_menu, TypedValue.COMPLEX_UNIT_SP, if (tall) 28f else 19f)
-                    val showPager = visiblePages.size > 1
-                    setViewVisibility(R.id.now_pager, if (showPager && !tall) View.VISIBLE else View.GONE)
+                    setViewVisibility(R.id.now_pager_compact, if (compactPager) View.VISIBLE else View.GONE)
                     setViewVisibility(R.id.now_pager_tall, if (showPager && tall) View.VISIBLE else View.GONE)
-                    setViewLayoutWidth(
-                        R.id.now_pager,
-                        (40 + 14 * visiblePages.size).toFloat(),
-                        TypedValue.COMPLEX_UNIT_DIP,
-                    )
-                    setViewLayoutWidth(R.id.now_pager_tall, 32f, TypedValue.COMPLEX_UNIT_DIP)
-                    setViewVisibility(R.id.now_previous, if (showPager && !tall) View.VISIBLE else View.GONE)
-                    setViewVisibility(R.id.now_next, if (showPager && !tall) View.VISIBLE else View.GONE)
+                    setViewLayoutHeight(R.id.now_pager_compact, pagerHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutWidth(R.id.now_pager_tall, CONTROL_RAIL_WIDTH_DP.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(R.id.now_pager_tall, pagerHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    val tallArrowHeightDp = (pagerHeightDp * 0.20f).toInt().coerceIn(12, 20)
+                    val tallDotHeightDp = ((pagerHeightDp - tallArrowHeightDp * 2) / visiblePages.size.coerceAtLeast(1)).coerceIn(8, 24)
+                    setViewLayoutHeight(R.id.now_previous_tall, tallArrowHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    setViewLayoutHeight(R.id.now_next_tall, tallArrowHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                     setViewVisibility(R.id.now_previous_tall, if (showPager && tall) View.VISIBLE else View.GONE)
                     setViewVisibility(R.id.now_next_tall, if (showPager && tall) View.VISIBLE else View.GONE)
-                    setViewLayoutWidth(R.id.now_previous, 20f, TypedValue.COMPLEX_UNIT_DIP)
-                    setViewLayoutHeight(R.id.now_previous, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-                    setViewLayoutWidth(R.id.now_next, 20f, TypedValue.COMPLEX_UNIT_DIP)
-                    setViewLayoutHeight(R.id.now_next, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-                    setTextViewText(R.id.now_previous, "‹")
-                    setTextViewText(R.id.now_next, "›")
                     for (dotIndex in 0 until MAX_CARDS) {
-                        val dotId = DOT_IDS[dotIndex]
+                        val compactDotId = COMPACT_DOT_IDS[dotIndex]
                         val tallDotId = TALL_DOT_IDS[dotIndex]
                         val exists = dotIndex < visiblePages.size
-                        setViewVisibility(dotId, if (exists && !tall) View.VISIBLE else View.GONE)
+                        setViewVisibility(compactDotId, if (exists && compactPager) View.VISIBLE else View.GONE)
                         setViewVisibility(tallDotId, if (exists && tall) View.VISIBLE else View.GONE)
-                        setViewLayoutWidth(dotId, 14f, TypedValue.COMPLEX_UNIT_DIP)
-                        setViewLayoutHeight(dotId, cardHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-                        setViewLayoutWidth(tallDotId, 24f, TypedValue.COMPLEX_UNIT_DIP)
-                        setViewLayoutHeight(tallDotId, 16f, TypedValue.COMPLEX_UNIT_DIP)
+                        setViewLayoutWidth(compactDotId, if (dotIndex == index) 16f else 12f, TypedValue.COMPLEX_UNIT_DIP)
+                        setViewLayoutHeight(tallDotId, tallDotHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                         if (exists) {
-                            setTextViewText(dotId, if (dotIndex == index) "━" else "•")
+                            setTextViewText(compactDotId, if (dotIndex == index) "━" else "•")
+                            setContentDescription(compactDotId, "Show card ${dotIndex + 1} of ${visiblePages.size}")
+                            setTextColor(compactDotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
+                            setOnClickFillInIntent(compactDotId, navigationIntent(visiblePages[dotIndex], dotIndex))
                             setTextViewText(tallDotId, if (dotIndex == index) "━" else "•")
-                            setTextColor(dotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
                             setTextColor(tallDotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
-                            setOnClickFillInIntent(dotId, navigationIntent(visiblePages[dotIndex], dotIndex))
                             setOnClickFillInIntent(tallDotId, navigationIntent(visiblePages[dotIndex], dotIndex))
                         }
                     }
                     setOnClickFillInIntent(R.id.now_content, openIntent(model))
-                    setOnClickFillInIntent(R.id.now_previous, navigationIntent(visiblePages[(index - 1 + visiblePages.size) % visiblePages.size], (index - 1 + visiblePages.size) % visiblePages.size))
-                    setOnClickFillInIntent(R.id.now_next, navigationIntent(visiblePages[(index + 1) % visiblePages.size], (index + 1) % visiblePages.size))
                     setOnClickFillInIntent(R.id.now_previous_tall, navigationIntent(visiblePages[(index - 1 + visiblePages.size) % visiblePages.size], (index - 1 + visiblePages.size) % visiblePages.size))
                     setOnClickFillInIntent(R.id.now_next_tall, navigationIntent(visiblePages[(index + 1) % visiblePages.size], (index + 1) % visiblePages.size))
                     setOnClickFillInIntent(R.id.now_menu, actionIntent(ACTION_MENU))
@@ -213,17 +207,20 @@ class NowWidget {
         const val EXTRA_KIND = "kind"
         const val HOLD_PRIORITY = 85
         const val MAX_CARDS = 5
-        const val OUTER_INSET_DP = 4
+        const val OUTER_INSET_DP = 0
+        const val CONTROL_RAIL_WIDTH_DP = 64
+        const val MENU_WIDTH_DP = 28
+        const val WEATHER_ICON_WIDTH_DP = 22
+        const val WEATHER_TEXT_WIDTH_DP = CONTROL_RAIL_WIDTH_DP - WEATHER_ICON_WIDTH_DP
+        const val COMPACT_PAGER_HEIGHT_DP = 43
+        const val MIN_COMPACT_BADGE_HEIGHT_DP = 20
         const val MIN_CARD_HEIGHT_DP = 48
-        const val BADGE_VERTICAL_INSET_DP = 12
-        const val MAX_BADGE_WIDTH_DP = 132
-        const val BADGE_WIDTH_RATIO = 0.72f
         const val TALL_PAGER_THRESHOLD_DP = 124
         const val ACTION_NAVIGATE = "navigate"
         const val ACTION_OPEN = "open"
         const val ACTION_MENU = "menu"
         const val ACTION_WEATHER = "weather"
-        private val DOT_IDS = intArrayOf(R.id.now_dot_0, R.id.now_dot_1, R.id.now_dot_2, R.id.now_dot_3, R.id.now_dot_4)
+        private val COMPACT_DOT_IDS = intArrayOf(R.id.now_compact_dot_0, R.id.now_compact_dot_1, R.id.now_compact_dot_2, R.id.now_compact_dot_3, R.id.now_compact_dot_4)
         private val TALL_DOT_IDS = intArrayOf(R.id.now_tall_dot_0, R.id.now_tall_dot_1, R.id.now_tall_dot_2, R.id.now_tall_dot_3, R.id.now_tall_dot_4)
     }
 }
