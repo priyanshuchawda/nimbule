@@ -76,8 +76,13 @@ test('widget studio controls, local photo, reset and share state work', async ({
       .locator('#preview')
       .evaluate((node) => (node as HTMLElement).style.getPropertyValue('--widget')),
   ).not.toBe('');
+  await page.locator('#widget').selectOption('photo');
+  await page.locator('#photo-file').setInputFiles('public/icon-192.png');
+  await expect(page.locator('.photo-art')).toBeVisible();
+  await expect(page.locator('.photo-art')).toHaveAttribute('src', /^blob:/);
   await page.locator('#reset').click();
   await expect(page.locator('#widget')).toHaveValue('clock');
+  await expect(page.locator('.photo-art')).toHaveAttribute('src', '/images/widgets/photo.webp');
   await expect(page).toHaveURL(/\/studio\/$/);
   expect(context.pages()).toHaveLength(1);
 });
