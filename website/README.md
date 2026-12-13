@@ -39,7 +39,7 @@ The endpoint currently states `no_public_release`; it must remain that way until
 
 ## Analytics and indexing
 
-Cloudflare Web Analytics uses its free privacy-focused beacon. The privacy page explains the collection. Google Search Console remains a free manual account step: verify the `https://nimbule.pages.dev/` URL-prefix property, then submit `/sitemap-index.xml`. No purchased domain is assumed.
+Cloudflare Web Analytics uses its free privacy-focused beacon. The privacy page explains the collection. Google Search Console remains a free account integration: verify the `https://nimbule.pages.dev/` URL-prefix property, then submit `/sitemap.xml`. No purchased domain is assumed.
 
 ## GitHub releases
 
