@@ -37,7 +37,12 @@ object WallpaperDayPartEngine {
                 return@withContext ApplyResult.Unchanged(part, option.title)
             }
 
-            val ok = NimbuleWallpaper.apply(app, option)
+            val ok = NimbuleWallpaper.apply(
+                app,
+                option,
+                intent = WallpaperApplyIntent.AUTOMATIC_DAY_PART,
+                automaticWallpaperEnabled = store.autoEnabled() && !store.manualOverride(),
+            )
             if (ok) {
                 store.markApplied(part)
                 WallpaperDayPartScheduler.schedule(app)
@@ -73,7 +78,11 @@ object WallpaperDayPartEngine {
                 val family = WallpaperScheduleStore(app).family()
                 val option = NimbuleWallpaper.byId(family.wallpaperIdFor(part))
                     ?: return@withContext false
-                val ok = NimbuleWallpaper.apply(app, option)
+                val ok = NimbuleWallpaper.apply(
+                    app,
+                    option,
+                    intent = WallpaperApplyIntent.USER_SELECTION,
+                )
                 if (ok) {
                     val store = WallpaperScheduleStore(app)
                     store.markApplied(part)

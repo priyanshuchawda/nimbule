@@ -414,9 +414,15 @@ private fun SettingsHome(
                         Button(
                             onClick = {
                                 scope.launch(Dispatchers.IO) {
-                                    WallpaperScheduleStore(context).setManualOverride()
-                                    val ok = NimbuleWallpaper.apply(context, option)
-                                    if (ok) WidgetRefresh.request(context, WidgetRefreshReason.WALLPAPER_APPLIED)
+                                    val ok = NimbuleWallpaper.apply(
+                                        context,
+                                        option,
+                                        intent = WallpaperApplyIntent.USER_SELECTION,
+                                    )
+                                    if (ok) {
+                                        WallpaperScheduleStore(context).setManualOverride()
+                                        WidgetRefresh.request(context, WidgetRefreshReason.WALLPAPER_APPLIED)
+                                    }
                                     withContext(Dispatchers.Main) {
                                         if (ok) selectedManualWallpaperId = null
                                         Toast.makeText(

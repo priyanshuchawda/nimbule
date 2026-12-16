@@ -19,6 +19,7 @@ android {
         versionCode = 56
         versionName = "0.9.24"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "WALLPAPER_MUTATIONS_ENABLED", "true")
     }
 
     buildTypes {
@@ -38,6 +39,7 @@ android {
             versionNameSuffix = "-buspreview"
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = true
+            buildConfigField("boolean", "WALLPAPER_MUTATIONS_ENABLED", "false")
         }
         create("m0Bench") {
             initWith(getByName("release"))
@@ -45,6 +47,7 @@ android {
             versionNameSuffix = "-m0bench"
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
+            buildConfigField("boolean", "WALLPAPER_MUTATIONS_ENABLED", "false")
             proguardFiles("m0Bench-proguard-rules.pro")
         }
     }
@@ -56,6 +59,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

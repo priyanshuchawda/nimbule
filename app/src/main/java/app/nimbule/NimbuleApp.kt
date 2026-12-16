@@ -10,8 +10,7 @@ import android.os.Looper
 import app.nimbule.M1Trace
 import app.nimbule.data.WallpaperScheduleStore
 import app.nimbule.data.LatestPhotoReader
-import app.nimbule.ui.DayPart
-import app.nimbule.ui.WallpaperDayPartEngine
+import app.nimbule.ui.WallpaperMutationPolicy
 import app.nimbule.widgets.ClockTicker
 import app.nimbule.widgets.MusicTicker
 import app.nimbule.widgets.PolaroidReceiver
@@ -60,10 +59,11 @@ class NimbuleApp : Application() {
         }
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             val store = WallpaperScheduleStore(this@NimbuleApp)
-            if (store.pinSunsetDefault()) {
-                WallpaperDayPartScheduler.cancel(this@NimbuleApp)
-                WallpaperDayPartEngine.applyPartNow(this@NimbuleApp, DayPart.SUNSET)
-            } else if (!store.autoEnabled()) {
+            if (!WallpaperMutationPolicy.shouldReconcileOnStartup(
+                    automaticWallpaperEnabled = store.autoEnabled(),
+                    manualOverride = store.manualOverride(),
+                )
+            ) {
                 WallpaperDayPartScheduler.cancel(this@NimbuleApp)
             } else {
                 // Reconcile only when the active day-part is stale; process starts can be caused

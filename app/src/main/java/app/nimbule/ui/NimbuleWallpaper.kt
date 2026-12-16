@@ -2,6 +2,7 @@ package app.nimbule.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import app.nimbule.BuildConfig
 
 data class WallpaperOption(
     val id: String,
@@ -124,15 +125,27 @@ object NimbuleWallpaper {
 
     fun byId(id: String): WallpaperOption? = pack.firstOrNull { it.id == id }
 
-    fun apply(context: Context, option: WallpaperOption): Boolean =
-        applyAsset(context, option.assetPath, option.id)
+    fun apply(
+        context: Context,
+        option: WallpaperOption,
+        intent: WallpaperApplyIntent,
+        automaticWallpaperEnabled: Boolean = false,
+    ): Boolean {
+        if (!WallpaperMutationPolicy.canApply(
+                variantAllowsMutation = BuildConfig.WALLPAPER_MUTATIONS_ENABLED,
+                intent = intent,
+                automaticWallpaperEnabled = automaticWallpaperEnabled,
+            )
+        ) return false
+        return applyAsset(context, option.assetPath, option.id)
+    }
 
-    fun applyAsset(context: Context, assetPath: String, wallpaperId: String? = null): Boolean {
+    private fun applyAsset(context: Context, assetPath: String, wallpaperId: String? = null): Boolean {
         return try {
             context.assets.open(assetPath).use { stream ->
                 val bmp = BitmapFactory.decodeStream(stream) ?: return false
-                WallpaperProbe.remember(bmp, context, wallpaperId)
                 android.app.WallpaperManager.getInstance(context).setBitmap(bmp)
+                WallpaperProbe.remember(bmp, context, wallpaperId)
                 true
             }
         } catch (_: Exception) {
