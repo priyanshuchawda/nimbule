@@ -70,7 +70,8 @@ class WeatherRefreshWorker(
             val manager = WorkManager.getInstance(context.applicationContext)
             manager.enqueueUniquePeriodicWork(
                 UNIQUE,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                // The request is static; process starts should ensure it exists without rewriting it.
+                ExistingPeriodicWorkPolicy.KEEP,
                 PeriodicWorkRequestBuilder<WeatherRefreshWorker>(30, TimeUnit.MINUTES)
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build(),
