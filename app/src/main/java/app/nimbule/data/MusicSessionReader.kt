@@ -47,11 +47,15 @@ object MediaNotificationTracker {
 }
 
 object MusicSessionReader {
-    fun readActive(context: Context): MusicNowPlaying? = readActiveSnapshot(context)?.track
+    fun readActive(context: Context): MusicNowPlaying? =
+        readActiveSnapshot(context, includeArtwork = false)?.track
 
-    internal fun readActiveSnapshot(context: Context): MusicSessionSnapshot? {
+    internal fun readActiveSnapshot(
+        context: Context,
+        includeArtwork: Boolean = true,
+    ): MusicSessionSnapshot? {
         val controller = pickBestController(listControllers(context)) ?: return null
-        return readControllerSnapshot(context, controller)
+        return readControllerSnapshot(context, controller, includeArtwork)
     }
 
     fun listControllers(context: Context): List<MediaController> {
@@ -126,6 +130,7 @@ object MusicSessionReader {
     private fun readControllerSnapshot(
         context: Context,
         controller: MediaController,
+        includeArtwork: Boolean = true,
     ): MusicSessionSnapshot? {
         val meta = controller.metadata ?: return null
         val playing = isActivelyPlaying(controller.playbackState)
@@ -145,7 +150,13 @@ object MusicSessionReader {
             ?.trim()
             .orEmpty()
             .ifBlank { meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim().orEmpty() }
-        val metaArt = MusicArtLoader.loadFromMetadata(context, meta, controller.packageName)
+        // Keep media metadata and transport state available without waiting on URI artwork,
+        // image decoding, or local artwork-cache reads.
+        val metaArt = if (includeArtwork) {
+            MusicArtLoader.loadFromMetadata(context, meta, controller.packageName)
+        } else {
+            null
+        }
         val candidate = MusicFormatter.fromMetadata(
             title = meta.getString(MediaMetadata.METADATA_KEY_TITLE),
             artist = artist,
@@ -157,7 +168,7 @@ object MusicSessionReader {
             artUri = artUri,
             mediaId = mediaId,
         ) ?: return null
-        val storedArt = if (metaArt == null) {
+        val storedArt = if (includeArtwork && metaArt == null) {
             MusicArtStore.loadForTrack(context, candidate)
         } else {
             null
@@ -181,11 +192,9 @@ object MusicSessionReader {
         }
         if (activeIndex < 0) return null
         val neighborIndex = if (previous) activeIndex - 1 else activeIndex + 1
-        return queue.getOrNull(neighborIndex)?.description?.let { description ->
-            description.iconBitmap?.let(MusicArtLoader::bound) ?: description.iconUri?.let { uri ->
-                MusicArtLoader.loadFromUri(context, uri)
-            }
-        }
+        // Widget composition must not perform URI or network IO for secondary queue artwork.
+        // A cached bitmap is an optional enhancement; the main track artwork remains available.
+        return queue.getOrNull(neighborIndex)?.description?.iconBitmap?.let(MusicArtLoader::bound)
     }
 }
 

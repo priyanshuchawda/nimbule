@@ -2,105 +2,122 @@ package app.nimbule.data
 
 import android.content.Context
 import android.media.session.MediaController
-import kotlinx.coroutines.delay
+import android.media.session.PlaybackState
+import android.os.Bundle
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 
 object MusicTransport {
     fun activeController(context: Context): MediaController? =
         MusicSessionReader.pickBestController(MusicSessionReader.listControllers(context))
 
-    fun togglePlayPause(context: Context) {
-        val c = activeController(context) ?: return
-        if (MusicSessionReader.isActivelyPlaying(c.playbackState)) {
+    fun togglePlayPause(context: Context): Boolean {
+        val c = activeController(context) ?: return false
+        val state = c.playbackState ?: return false
+        if (MusicSessionReader.isActivelyPlaying(state)) {
+            if (!state.supports(PlaybackState.ACTION_PAUSE)) return false
             c.transportControls.pause()
         } else {
+            if (!state.supports(PlaybackState.ACTION_PLAY)) return false
             c.transportControls.play()
         }
+        return true
     }
 
-    fun skipNext(context: Context) {
-        activeController(context)?.transportControls?.skipToNext()
+    fun skipNext(context: Context): Boolean {
+        val controller = activeController(context) ?: return false
+        val state = controller.playbackState ?: return false
+        if (!state.supports(PlaybackState.ACTION_SKIP_TO_NEXT)) return false
+        controller.transportControls.skipToNext()
+        return true
     }
 
-    fun skipPrevious(context: Context) {
-        val controller = activeController(context) ?: return
+    fun skipPrevious(context: Context): Boolean {
+        val controller = activeController(context) ?: return false
+        val state = controller.playbackState ?: return false
         val queue = controller.queue.orEmpty()
-        val activeId = controller.playbackState?.activeQueueItemId
-            ?: android.media.session.MediaSession.QueueItem.UNKNOWN_ID
+        val activeId = state.activeQueueItemId
+        val currentMediaId = controller.metadata
+            ?.getString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID)
+            ?.takeIf(String::isNotBlank)
         val currentTitle = controller.metadata
             ?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
             ?.trim()
-        val currentIndex = queue.indexOfFirst { item ->
-            item.queueId == activeId || item.description.title?.toString()?.trim() == currentTitle
+        val currentIndex = when {
+            activeId != android.media.session.MediaSession.QueueItem.UNKNOWN_ID.toLong() ->
+                queue.indexOfFirst { it.queueId == activeId }
+            currentMediaId != null ->
+                queue.indexOfFirst { it.description.mediaId == currentMediaId }
+            else -> {
+                val matchingTitles = queue.indices.filter { index ->
+                    queue[index].description.title?.toString()?.trim() == currentTitle
+                }
+                matchingTitles.singleOrNull() ?: -1
+            }
         }
         val previous = queue.getOrNull(currentIndex - 1)
-        if (previous != null) {
+        if (previous != null && state.supports(PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM)) {
             controller.transportControls.skipToQueueItem(previous.queueId)
-        } else {
+        } else if (state.supports(PlaybackState.ACTION_SKIP_TO_PREVIOUS)) {
             controller.transportControls.skipToPrevious()
+        } else {
+            return false
         }
+        return true
     }
 
-    suspend fun awaitSession(
-        context: Context,
-        expectPlaying: Boolean,
-        attempts: Int = 12,
-        delayMs: Long = 100L,
-    ): MusicNowPlaying? {
-        repeat(attempts) {
-            val track = MusicSessionReader.readActive(context)
-            if (track != null && track.isPlaying == expectPlaying) return track
-            delay(delayMs)
-        }
-        return MusicSessionReader.readActive(context)
+    /** Expose shuffle only when the selected session advertises a usable shuffle operation. */
+    @Suppress("DEPRECATION")
+    fun supportsShuffle(context: Context): Boolean {
+        val controller = activeController(context) ?: return false
+        return compatibleShuffleCommand(context, controller) != null || shuffleActionFor(controller) != null
     }
 
-    /** Wait until title or album-art hash changes (next/prev) or timeout. */
-    suspend fun awaitTitleChange(
-        context: Context,
-        previousTitle: String?,
-        previousArtHash: String? = null,
-        attempts: Int = 20,
-        delayMs: Long = 120L,
-    ): MusicNowPlaying? {
-        repeat(attempts) {
-            val track = MusicSessionReader.readActive(context)
-            if (track != null) {
-                val titleChanged = previousTitle == null || track.title != previousTitle
-                val artChanged = previousArtHash != null &&
-                    track.artHash.isNotBlank() &&
-                    track.artHash != previousArtHash
-                if (titleChanged || artChanged) return track
-            }
-            delay(delayMs)
+    @Suppress("DEPRECATION")
+    fun toggleShuffle(context: Context): Boolean {
+        val controller = activeController(context) ?: return false
+        compatibleShuffleCommand(context, controller)?.let { command ->
+            command.controller.transportControls.setShuffleMode(command.targetMode)
+            return true
         }
-        return MusicSessionReader.readActive(context)
+        val action = shuffleActionFor(controller) ?: return false
+        controller.transportControls.sendCustomAction(action, Bundle())
+        return true
     }
 
-    /**
-     * After next/prev the title often lands before album art.
-     * Keep reading until the thumb hash changes, then give up.
-     */
-    suspend fun awaitSkipSettled(
+    @Suppress("DEPRECATION")
+    private fun compatibleShuffleCommand(
         context: Context,
-        previousTitle: String?,
-        previousArtHash: String?,
-    ): MusicNowPlaying? {
-        awaitTitleChange(
-            context,
-            previousTitle = previousTitle,
-            previousArtHash = previousArtHash,
-            attempts = 12,
-            delayMs = 70L,
-        )
-        repeat(10) {
-            val track = MusicSessionReader.readActive(context)
-            if (track != null) {
-                val newArt = track.artHash.isNotBlank() &&
-                    track.artHash != previousArtHash.orEmpty()
-                if (newArt) return track
-            }
-            delay(80L)
-        }
-        return MusicSessionReader.readActive(context)
+        controller: MediaController,
+    ): CompatibleShuffleCommand? {
+        val token = MediaSessionCompat.Token.fromToken(controller.sessionToken) ?: return null
+        val compat = runCatching { MediaControllerCompat(context, token) }.getOrNull() ?: return null
+        val state = compat.playbackState ?: return null
+        val targetMode = MusicActionPolicy.compatibleShuffleTargetMode(
+            advertisedActions = state.actions,
+            shuffleActionFlag = PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE,
+            currentMode = compat.shuffleMode,
+            invalidMode = PlaybackStateCompat.SHUFFLE_MODE_INVALID,
+            noneMode = PlaybackStateCompat.SHUFFLE_MODE_NONE,
+            allMode = PlaybackStateCompat.SHUFFLE_MODE_ALL,
+        ) ?: return null
+        return CompatibleShuffleCommand(compat, targetMode)
     }
+
+    private data class CompatibleShuffleCommand(
+        val controller: MediaControllerCompat,
+        val targetMode: Int,
+    )
+
+    private fun shuffleActionFor(controller: MediaController): PlaybackState.CustomAction? {
+        val customActions = controller.playbackState?.customActions.orEmpty()
+        val descriptor = MusicActionPolicy.shuffleAction(
+            customActions.map { MusicCustomActionDescriptor(it.action, it.name?.toString().orEmpty()) },
+        ) ?: return null
+        return customActions.firstOrNull { it.action == descriptor.action }
+    }
+
+    private fun PlaybackState.supports(action: Long): Boolean = actions and action != 0L
+
 }

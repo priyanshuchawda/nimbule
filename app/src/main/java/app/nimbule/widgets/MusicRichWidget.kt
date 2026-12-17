@@ -39,6 +39,7 @@ import androidx.glance.layout.width
 import app.nimbule.R
 import app.nimbule.data.AlbumArtPalette
 import app.nimbule.data.MusicArtStore
+import app.nimbule.data.MusicActionPolicy
 import app.nimbule.data.MusicPublisher
 import app.nimbule.data.MusicSessionReader
 import app.nimbule.data.MusicTransport
@@ -142,7 +143,11 @@ MusicArtStore.load(
                 if (prefs[likedKey] == true) 0xFFFFE66D.toInt() else ink,
                 iconPx,
             )
-            val shuffleBmp = WidgetIcons.tinted(context, R.drawable.ic_media_shuffle, ink, iconPx)
+            val shuffleBmp = if (MusicTransport.supportsShuffle(context)) {
+                WidgetIcons.tinted(context, R.drawable.ic_media_shuffle, ink, iconPx)
+            } else {
+                null
+            }
             val pauseIcon = WidgetIcons.tinted(
                 context,
                 if (playing) R.drawable.ic_media_pause else R.drawable.ic_media_play,
@@ -271,7 +276,7 @@ private fun MusicRichSurface(
     next: Bitmap,
     nextThumb: Bitmap?,
     like: Bitmap,
-    shuffle: Bitmap,
+    shuffle: Bitmap?,
     playing: Boolean,
 ) {
     Box(
@@ -360,7 +365,7 @@ private fun MusicRichSurface(
                     Spacer(GlanceModifier.width(6.dp))
                     Image(
                         provider = ImageProvider(waveform),
-                        contentDescription = "Playback progress",
+                        contentDescription = "Decorative audio waveform",
                         modifier = GlanceModifier.defaultWeight(),
                     )
                     Spacer(GlanceModifier.width(6.dp))
@@ -379,14 +384,16 @@ private fun MusicRichSurface(
                             .size(21.dp)
                             .clickable(actionRunCallback<MusicRichLikeAction>()),
                     )
-                    Spacer(GlanceModifier.width(16.dp))
-                    Image(
-                        provider = ImageProvider(shuffle),
-                        contentDescription = "Shuffle",
-                        modifier = GlanceModifier
-                            .size(21.dp)
-                            .clickable(actionRunCallback<MusicRichShuffleAction>()),
-                    )
+                    if (shuffle != null) {
+                        Spacer(GlanceModifier.width(16.dp))
+                        Image(
+                            provider = ImageProvider(shuffle),
+                            contentDescription = "Shuffle",
+                            modifier = GlanceModifier
+                                .size(21.dp)
+                                .clickable(actionRunCallback<MusicRichShuffleAction>()),
+                        )
+                    }
                 }
             }
             }
@@ -503,11 +510,12 @@ class MusicOpenPlayerAction : ActionCallback {
 private const val AUXIO_PACKAGE = "org.oxycblt.auxio"
 private const val AUXIO_ACTIVITY = "org.oxycblt.auxio.MainActivity"
 
-/** Shuffle is exposed as the familiar transport affordance; players without a shuffle API keep playing. */
+/** Dispatches only a shuffle action explicitly advertised by the active media session. */
 class MusicRichShuffleAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        MusicTransport.skipNext(context)
-        MusicPublisher.pushNow(context, force = true)
-        MusicPublisher.burstRefresh(context)
+        MusicActionPolicy.dispatchThenRefresh(
+            dispatch = { MusicTransport.toggleShuffle(context) },
+            refresh = { MusicPublisher.request(context, force = true, immediate = true) },
+        )
     }
 }

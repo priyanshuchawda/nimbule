@@ -23,6 +23,7 @@ errorprone = "2.41.0"
 annotation = "1.11.0"
 collection = "1.7.0"
 tracing = "2.0.5"
+media = "1.8.0"
 
 [libraries]
 androidx-core = { module = "androidx.core:core", version.ref = "core" }
@@ -53,6 +54,7 @@ errorprone-annotations = { module = "com.google.errorprone:error_prone_annotatio
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
 androidx-collection = { module = "androidx.collection:collection", version.ref = "collection" }
 androidx-tracing = { module = "androidx.tracing:tracing", version.ref = "tracing" }
+androidx-media = { module = "androidx.media:media", version.ref = "media" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

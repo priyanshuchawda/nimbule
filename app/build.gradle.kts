@@ -87,6 +87,7 @@ dependencies {
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.collection)
     implementation(libs.androidx.tracing)
+    implementation(libs.androidx.media)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.compose.ui)

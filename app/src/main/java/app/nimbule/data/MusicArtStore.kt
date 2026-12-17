@@ -137,6 +137,20 @@ object MusicArtStore {
         return state.identity == identity && File(context.filesDir, state.fileName).exists()
     }
 
+    /** Fast manifest-only lookup used by transport-state publication; does not decode the image. */
+    @Synchronized
+    fun hashForTrack(context: Context, track: MusicNowPlaying): String? {
+        val state = readStoredArt(context) ?: return null
+        if (!MusicArtIdentity.matchesStored(track, state.identity, state.fallbackIdentity)) return null
+        if (!File(context.filesDir, state.fileName).isFile) return null
+        return state.fileName.removePrefix("nimbule_art_").removeSuffix(".jpg")
+            .takeIf { it.matches(SHA256_PATTERN) }
+    }
+
+    @Synchronized
+    fun hasArtworkForTrack(context: Context, track: MusicNowPlaying): Boolean =
+        hashForTrack(context, track) != null
+
     @Synchronized
     fun currentHash(context: Context): String {
         val name = readStoredArt(context)?.fileName ?: return ""

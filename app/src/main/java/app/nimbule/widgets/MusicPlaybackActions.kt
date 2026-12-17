@@ -4,47 +4,40 @@ import android.content.Context
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
+import app.nimbule.M1Trace
+import app.nimbule.data.MusicActionPolicy
 import app.nimbule.data.MusicPublisher
-import app.nimbule.data.MusicSessionReader
 import app.nimbule.data.MusicTransport
 
 class MusicPlayPauseAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val before = MusicSessionReader.readActive(context)
-        val wasPlaying = before != null && before.isPlaying
-        if (before != null) {
-            MusicPublisher.pushOptimistic(context, before, isPlaying = !wasPlaying)
+        M1Trace.section("MusicAction.playPause.dispatch") {
+            MusicActionPolicy.dispatchThenRefresh(
+                dispatch = { MusicTransport.togglePlayPause(context) },
+                refresh = { MusicPublisher.request(context, force = true, immediate = true) },
+            )
         }
-        MusicTransport.togglePlayPause(context)
-        MusicTransport.awaitSession(context, expectPlaying = !wasPlaying)
-        MusicPublisher.pushNow(context, force = true)
     }
 }
 
 class MusicPrevAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val before = MusicSessionReader.readActive(context)
-        MusicTransport.skipPrevious(context)
-        MusicTransport.awaitSkipSettled(
-            context,
-            previousTitle = before?.title,
-            previousArtHash = before?.artHash,
-        )
-        MusicPublisher.pushNow(context, force = true)
-        MusicPublisher.burstRefresh(context)
+        M1Trace.section("MusicAction.previous.dispatch") {
+            MusicActionPolicy.dispatchThenRefresh(
+                dispatch = { MusicTransport.skipPrevious(context) },
+                refresh = { MusicPublisher.request(context, force = true, immediate = true) },
+            )
+        }
     }
 }
 
 class MusicNextAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val before = MusicSessionReader.readActive(context)
-        MusicTransport.skipNext(context)
-        MusicTransport.awaitSkipSettled(
-            context,
-            previousTitle = before?.title,
-            previousArtHash = before?.artHash,
-        )
-        MusicPublisher.pushNow(context, force = true)
-        MusicPublisher.burstRefresh(context)
+        M1Trace.section("MusicAction.next.dispatch") {
+            MusicActionPolicy.dispatchThenRefresh(
+                dispatch = { MusicTransport.skipNext(context) },
+                refresh = { MusicPublisher.request(context, force = true, immediate = true) },
+            )
+        }
     }
 }
