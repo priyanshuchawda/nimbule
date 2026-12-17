@@ -38,7 +38,7 @@ class HyperOsIslandTransitTest {
         assertThat(payload).contains("\"pic\":\"miui.focus.pic_transit\"")
         assertThat(payload).contains("Live GPS · 24s ago")
         assertThat(payload).contains("\"smallIslandArea\":{\"imageTextInfoRight\":{\"type\":6")
-        assertThat(payload).contains("\"textInfo\":{\"title\":\"165\",\"content\":\"6 min\"")
+        assertThat(payload).contains("\"textInfo\":{\"title\":\"165\",\"content\":\"Ramwadi 6m\"")
         assertThat(payload).contains("\"iconTextInfo\":{\"title\":\"Route 165\"")
         assertThat(payload.indexOf("\"actions\"")).isGreaterThan(payload.indexOf("\"baseInfo\""))
         assertThat(payload.toByteArray(Charsets.UTF_8).size).isLessThan(3_072)
@@ -145,5 +145,78 @@ class HyperOsIslandTransitTest {
         assertThat(payload).contains("Offline timetable estimate")
         assertThat(payload).contains("5 min · schedule")
         assertThat(payload).contains("\"updatable\":true")
+    }
+
+    @Test
+    fun compactIslandShowsShortNextStopAndScheduleEstimate() {
+        val bus = PmpmlLiveBus(
+            entityKey = "compact-schedule-test",
+            routeId = "247",
+            routeNumber = "165",
+            latitude = 18.5,
+            longitude = 73.9,
+            bearingDegrees = null,
+            fixEpochSeconds = 1_800_000_000L,
+            nextStopId = null,
+            nextStopArrivalEpochSeconds = null,
+            currentStatus = null,
+            isEstimated = true,
+        )
+
+        val payload = HyperOsIslandTransit.focusPayload(
+            bus, "Vadgaon Sheri", "~8m · schedule", "Offline timetable estimate",
+        )
+
+        assertThat(payload).contains("\"content\":\"Vadgaon S… ~8m\"")
+    }
+
+    @Test
+    fun compactIslandShowsGpsAgeWhenPositionIsStale() {
+        val bus = PmpmlLiveBus(
+            entityKey = "compact-stale-test",
+            routeId = "247",
+            routeNumber = "165",
+            latitude = 18.5,
+            longitude = 73.9,
+            bearingDegrees = null,
+            fixEpochSeconds = 1_800_000_000L,
+            nextStopId = null,
+            nextStopArrivalEpochSeconds = null,
+            currentStatus = null,
+        )
+
+        val payload = HyperOsIslandTransit.focusPayload(
+            bus, "Ruby Hall", "GPS 3m ago", "Stale GPS · 3m ago",
+        )
+
+        assertThat(payload).contains("\"content\":\"Ruby Hall GPS 3m\"")
+    }
+
+    @Test
+    fun compactIslandUsesSelectedBusNextStopEvenWhenExpandedIslandTargetsAnotherStop() {
+        val bus = PmpmlLiveBus(
+            entityKey = "selected-bus-next-stop-test",
+            routeId = "247",
+            routeNumber = "165",
+            latitude = 18.5,
+            longitude = 73.9,
+            bearingDegrees = null,
+            fixEpochSeconds = 1_800_000_000L,
+            nextStopId = null,
+            nextStopArrivalEpochSeconds = null,
+            currentStatus = null,
+        )
+
+        val payload = HyperOsIslandTransit.focusPayload(
+            bus = bus,
+            nextStop = "User-selected destination",
+            eta = "22 min",
+            freshness = "Live GPS · 24s ago",
+            compactStopName = "Ruby Hall",
+            compactEta = "4 min",
+        )
+
+        assertThat(payload).contains("\"title\":\"User-selected destination\"")
+        assertThat(payload).contains("\"content\":\"Ruby Hall 4m\"")
     }
 }

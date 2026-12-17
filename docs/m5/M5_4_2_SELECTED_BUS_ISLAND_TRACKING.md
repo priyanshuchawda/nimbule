@@ -35,6 +35,8 @@ Target stop name is persisted with the service session so updates continue to de
 ## Implementation
 
 - Stops use a 44 dp hit radius; bus markers use an expanded hit area around the visible pill. Selecting a marker opens that vehicle's details and follow action.
+- Map selection now gives the visible bus pill priority when it overlaps a stop. Stop hit areas are 56 dp, and after a bus is selected, nearby stop taps outside the drawn pill select the destination. Before a bus is selected, overlapping enlarged targets resolve to the nearest map object. For a selected bus, the matching route's stop is preferred so the chosen direction remains coherent.
+- A destination inherited from the scheduled-departure screen is cleared if a different live bus is selected and a high-confidence schedule match proves that inherited destination is not downstream. A destination tapped on the map is retained; the details panel then reports if that explicitly selected stop is behind the bus.
 - Switching between live GPS and offline estimates immediately clears the prior source snapshot and vehicle selection. Old offline estimates therefore cannot appear under the live label while GPS loads, and old GPS points cannot be mistaken for offline estimates.
 - The selected, in-service timetable state no longer repeats an explanatory paragraph; the tracking-source and stop details remain visible. Upcoming, expired and unmatched departures still retain actionable status text.
 - Live tracking persists route ID, route number and feed vehicle ID. Refresh requests are scoped to that route and subsequent snapshots are matched to the exact vehicle, so the service does not silently switch to another bus on the same route.
@@ -43,6 +45,7 @@ Target stop name is persisted with the service session so updates continue to de
 - Service configuration is saved for process recreation and cleared when tracking stops. Offline restoration retains its exact trip identity.
 - The notification labels data as live GPS, stale/last-seen GPS, or an offline timetable estimate. A schedule-derived ETA is not presented as a measured live arrival.
 - Route colors are mint for 165, amber for 133A, and blue for other routes.
+- The compact Super Island uses its short right-side text for the selected bus's immediate next stop plus its compact ETA (for example, `Ruby Hall 6m` or `Vadgaon S… ~8m`), even when the expanded view is following a farther user-selected destination. With stale GPS it retains the next-stop name and shows freshness (for example, `Ruby Hall GPS 3m`) rather than suggesting a current arrival estimate. The expanded Island and notification continue to show the full destination context.
 
 ## Live direction marker
 
@@ -67,6 +70,8 @@ Automated coverage added/updated:
 - A missing heading on an eastbound route is inferred from route geometry.
 - Target stop matching finds only downstream stops and preserves the schedule-offset arrival time for live predictions.
 - Unmatched/ambiguous trip state does not produce a target-stop prediction.
+- Bus/stop overlap follows the bus-first policy; stop hit slop, selected-direction stop preference, inherited destination clearing and explicit destination retention each have focused regression tests.
+- Compact Island text uses the selected vehicle's immediate next stop independently from a farther target stop; it includes a short ETA or GPS age as appropriate.
 
 Local validation on 2026-12-17:
 
@@ -91,3 +96,18 @@ Local validation on 2026-12-17:
 ## Data boundary
 
 No transit schedule JSON, departure/arrival values, service offsets or route timetable assets were modified or audited for timing accuracy in this work. Existing offline data is reused as-is.
+
+## Map selection and compact Island follow-up — 2026-12-17
+
+To make the small bus and stop markers easier to use, selection now resolves taps by intent: the visible bus pill wins on overlap; stops have a 56 dp target; once a bus is selected, a nearby stop outside the visible pill selects its destination; and before a bus is selected, the nearer target wins. The selected bus's route is preferred when resolving a stop. If a different live bus makes the schedule screen's inherited destination clearly upstream, that inherited destination is cleared. A stop explicitly selected on the map is retained so the user can see that it is behind the bus.
+
+The compact Island's right-side field combines a shortened immediate next-stop label and its ETA (for example, `Vadgaon S… ~27m`), independently of a farther destination selected in the map. Stale positions keep the next-stop name but replace the ETA with GPS age. Full stop and tracking context remain available in the expanded notification/Island.
+
+Validation of this follow-up:
+
+- Debug unit suite: 243 tests passed; debug lint and APK assembly passed.
+- Final debug APK installed in place as `app.nimbule.debug` (version code 56); the existing home screen, wallpaper and widgets remained present.
+- A device screenshot during this follow-up showed the native HyperOS Island with the transit icon and `Vadgaon Sheri`; that active notification was an offline schedule estimate. The pre-correction payload had compact text `Vadgaon S… ~27m`, while the captured frame showed the expanded presentation.
+- The APK update stopped the prior tracking session. The final change that separates the tapped bus's immediate next stop from the expanded destination is unit-tested and installed, but its updated Island text has not yet been visually verified on an active tracking session. The compact visual rendering itself remains a manual acceptance check.
+- Automated policy tests cover bus priority on overlap, enlarged stop hit areas, explicit/inherited destination behavior, compact stop+ETA text and stale-GPS text. Manual taps in both map-selection orders remain to be checked by the user during acceptance.
+- No schedule assets or timing values were changed or validated.

@@ -90,6 +90,19 @@ internal object HyperOsIslandTransit {
         val displayStop = targetPrediction?.name ?: targetStopName?.takeIf(String::isNotBlank)
             ?: match?.nextStop ?: bus.nextStopName ?: "Next stop unavailable"
         val nextStop = match?.nextStop ?: bus.nextStopName ?: "Next stop unavailable"
+        val matchedNextStop = match?.upcomingStops?.firstOrNull()
+        val compactNextStopEta = if (bus.isEstimated) {
+            val arrival = matchedNextStop?.estimatedEpochSeconds ?: bus.nextStopArrivalEpochSeconds
+            arrival?.let { "${((it - nowEpochSeconds + 59L) / 60L).coerceAtLeast(0L)} min · schedule" }
+                ?: "Schedule estimate"
+        } else if (fixAge <= 120L && match?.confidence == PmpmlMatchConfidence.HIGH) {
+            matchedNextStop?.estimatedEpochSeconds
+                ?.takeIf { it > nowEpochSeconds }
+                ?.let { "${((it - nowEpochSeconds + 59L) / 60L).coerceAtLeast(1L)} min" }
+                ?: "GPS ${ageLabel(fixAge)}"
+        } else {
+            "GPS ${ageLabel(fixAge)}"
+        }
         val scheduledEta = targetPrediction?.estimatedEpochSeconds
             ?: bus.nextStopArrivalEpochSeconds ?: match?.upcomingStops?.firstOrNull()?.scheduledEpochSeconds
         val eta = if (bus.isEstimated) {
@@ -133,7 +146,18 @@ internal object HyperOsIslandTransit {
                     putParcelable("miui.focus.action_stop", stopAction)
                 })
             }
-            notification.extras.putString(FOCUS_PARAM, focusPayload(bus, displayStop, eta, freshLabel, tracking))
+            notification.extras.putString(
+                FOCUS_PARAM,
+                focusPayload(
+                    bus = bus,
+                    nextStop = displayStop,
+                    eta = eta,
+                    freshness = freshLabel,
+                    tracking = tracking,
+                    compactStopName = nextStop,
+                    compactEta = compactNextStopEta,
+                ),
+            )
         }
         return notification
     }
@@ -144,6 +168,8 @@ internal object HyperOsIslandTransit {
         eta: String,
         freshness: String,
         tracking: Boolean = false,
+        compactStopName: String = nextStop,
+        compactEta: String = eta,
     ): String {
         val color = when (bus.routeNumber) {
             "165" -> "#53D4AC"
@@ -160,7 +186,7 @@ internal object HyperOsIslandTransit {
             "\"smallIslandArea\":{\"imageTextInfoRight\":{" +
             "\"type\":6,\"picInfo\":{\"type\":4,\"pic\":\"miui.focus.pic_transit\"}," +
             "\"textInfo\":{\"title\":${jsonString(bus.routeNumber)}," +
-            "\"content\":${jsonString(compactEta(eta, freshness))},\"showHighlightColor\":true}}}}"
+            "\"content\":${jsonString(compactProgress(compactStopName, compactEta, freshness))},\"showHighlightColor\":true}}}}"
         val baseInfo = "{\"title\":${jsonString("Route ${bus.routeNumber}")}," +
             "\"content\":${jsonString("$nextStop · $eta")},\"type\":2}"
         val actions = if (tracking) ",\"actions\":[{\"action\":\"miui.focus.action_stop\"}]" else ""
@@ -181,11 +207,27 @@ internal object HyperOsIslandTransit {
             "\"baseInfo\":$baseInfo,$focusText$actions,\"param_island\":$island}}"
     }
 
-    private fun compactEta(eta: String, freshness: String): String = when {
-        eta.startsWith("GPS ", ignoreCase = true) -> eta.removePrefix("GPS ").take(16)
-        freshness.startsWith("Stale", ignoreCase = true) -> "Last seen $eta".take(20)
-        freshness.startsWith("Connection lost", ignoreCase = true) -> "Last seen $eta".take(20)
-        else -> eta.take(16)
+    private fun compactProgress(nextStop: String, eta: String, freshness: String): String {
+        val compactEta = when {
+            freshness.startsWith("Stale", ignoreCase = true) ||
+                freshness.startsWith("Connection lost", ignoreCase = true) ->
+                eta.removePrefix("GPS ").substringBefore(" ago").let { "GPS $it" }.take(12)
+            eta.startsWith("GPS ", ignoreCase = true) -> eta.removePrefix("GPS ").substringBefore(" ago").let { "GPS $it" }.take(12)
+            eta.contains("schedule", ignoreCase = true) -> {
+                val scheduledValue = eta.substringBefore(" ·").trim().removePrefix("~")
+                    .removeSuffix(" min").removeSuffix("m")
+                "~${scheduledValue}m"
+            }
+            eta.equals("At final stop", ignoreCase = true) -> "Here"
+            else -> eta.removeSuffix(" min").let { if (it == eta) eta else "${it}m" }.take(8)
+        }
+        if (nextStop.isBlank() || nextStop.equals("Next stop unavailable", ignoreCase = true)) return compactEta
+
+        // Keep the stop recognizable while staying within the narrow compact Island slot.
+        val shortStop = nextStop.trim().replace(Regex("\\s+"), " ").let { name ->
+            if (name.length <= 10) name else "${name.take(9).trimEnd()}…"
+        }
+        return "$shortStop $compactEta".take(20)
     }
 
     private fun jsonString(value: String): String = buildString(value.length + 2) {

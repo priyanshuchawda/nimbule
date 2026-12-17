@@ -112,6 +112,7 @@ import app.nimbule.data.TransitRequestGate
 import app.nimbule.transit.HyperOsIslandTransit
 import app.nimbule.transit.TransitIslandTrackerPolicy
 import app.nimbule.transit.TransitIslandTrackingService
+import app.nimbule.transit.TransitMapTapPolicy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -249,6 +250,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
         mutableStateOf(departureSelection?.destination?.takeIf(String::isNotBlank))
     }
     var selectedTargetStopRouteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var targetStopExplicitlyChosen by rememberSaveable(departureSelection) { mutableStateOf(false) }
     var panelState by rememberSaveable { mutableStateOf(BusSheetState.COLLAPSED) }
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -476,6 +478,32 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
             selectedTripByVehicle[selectedBus.entityKey] = selectedScheduleMatch.tripId
         }
     }
+    LaunchedEffect(
+        selectedBus?.entityKey,
+        selectedScheduleMatch?.tripId,
+        selectedScheduleMatch?.confidence,
+        liveEnabled,
+        selectedTargetStopName,
+        targetStopExplicitlyChosen,
+    ) {
+        // A scheduled departure may seed a default destination. If the user selects a
+        // different live bus and that implicit destination is already behind it,
+        // follow the selected bus's direction instead of surfacing a stale target.
+        if (TransitMapTapPolicy.shouldClearInheritedTarget(
+                liveMode = liveEnabled,
+                hasSelectedLiveBus = selectedBus != null && !selectedBus.isEstimated,
+                targetWasExplicitlyChosen = targetStopExplicitlyChosen,
+                hasTarget = !selectedTargetStopName.isNullOrBlank(),
+                scheduleMatchIsConfident = selectedScheduleMatch?.confidence == PmpmlMatchConfidence.HIGH,
+                targetIsDownstream = PmpmlLiveScheduleMatcher.predictionForStop(
+                    selectedScheduleMatch, selectedTargetStopName,
+                ) != null,
+            )
+        ) {
+            selectedTargetStopName = null
+            selectedTargetStopRouteId = null
+        }
+    }
     val projection = remember(visibleRoutes) { BusMapProjection.create(visibleRoutes) }
     val matchingRouteNumbers = remember(routeCatalog, routeSearch) {
         PmpmlRouteCatalog.matchingRouteNumbers(routeCatalog, routeSearch)
@@ -485,10 +513,12 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
         "other" -> listOfNotNull(selectedOtherRouteNumber)
         else -> listOf(selectedRoute)
     }
-    val touchRadius = with(LocalDensity.current) { 44.dp.toPx() }
-    val bus165HitHalfWidth = with(LocalDensity.current) { 41.dp.toPx() / 2f + 12.dp.toPx() }
-    val bus133aHitHalfWidth = with(LocalDensity.current) { 48.dp.toPx() / 2f + 12.dp.toPx() }
-    val busMarkerHitHalfHeight = with(LocalDensity.current) { 24.dp.toPx() / 2f + 12.dp.toPx() }
+    val busFallbackTouchRadius = with(LocalDensity.current) { 44.dp.toPx() }
+    val stopTouchRadius = with(LocalDensity.current) { 56.dp.toPx() }
+    val bus165VisibleHalfWidth = with(LocalDensity.current) { 41.dp.toPx() / 2f }
+    val bus133aVisibleHalfWidth = with(LocalDensity.current) { 48.dp.toPx() / 2f }
+    val busMarkerVisibleHalfHeight = with(LocalDensity.current) { 24.dp.toPx() / 2f }
+    val busHitSlop = with(LocalDensity.current) { 12.dp.toPx() }
 
     BackHandler(enabled = panelState != BusSheetState.COLLAPSED) {
         panelState = panelState.stepDown()
@@ -715,30 +745,52 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                         val nearestBus = visibleBuses.map { bus ->
                             bus to distance(projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, mapSize), point)
                         }.minByOrNull { it.second }
-                        val nearestStop = visibleRoutes.asSequence().flatMap { route ->
+                        val selectedBusForTap = visibleBuses.firstOrNull { it.entityKey == selectedBusKey }
+                        val stopCandidates = visibleRoutes.asSequence().flatMap { route ->
                             route.stops.asSequence().map { stop ->
                                 Triple(route.routeId, stop, distance(projection.screen(stop.point, zoom, pan, mapSize), point))
                             }
-                        }.minByOrNull { it.third }
+                        }.toList()
+                        val nearestStopOnSelectedDirection = selectedBusForTap?.let { selected ->
+                            stopCandidates.filter { (routeId, _, _) -> routeId == selected.routeId }
+                                .minByOrNull { it.third }
+                        }?.takeIf { it.third <= stopTouchRadius }
+                        val nearestStop = nearestStopOnSelectedDirection ?: stopCandidates.minByOrNull { it.third }
                         val busDistance = nearestBus?.second ?: Float.POSITIVE_INFINITY
                         val stopDistance = nearestStop?.third ?: Float.POSITIVE_INFINITY
-                        val busMarkerHit = nearestBus?.first?.let { bus ->
+                        val busHit = nearestBus?.first?.let { bus ->
                             val center = projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, mapSize)
-                            val halfWidth = if (bus.routeNumber == "133A") bus133aHitHalfWidth else bus165HitHalfWidth
-                            kotlin.math.abs(point.x - center.x) <= halfWidth && kotlin.math.abs(point.y - center.y) <= busMarkerHitHalfHeight
-                        } == true
-                        if (busMarkerHit) {
-                            selectedBusKey = nearestBus.first.entityKey
-                            panelState = BusSheetState.HALF
-                        } else if (stopDistance <= touchRadius && stopDistance < busDistance) {
-                            nearestStop?.let { (routeId, stop, _) ->
-                                selectedTargetStopName = stop.name
-                                selectedTargetStopRouteId = routeId
+                            val visibleHalfWidth = if (bus.routeNumber == "133A") bus133aVisibleHalfWidth else bus165VisibleHalfWidth
+                            val dx = kotlin.math.abs(point.x - center.x)
+                            val dy = kotlin.math.abs(point.y - center.y)
+                            val visibleMarkerHit = dx <= visibleHalfWidth && dy <= busMarkerVisibleHalfHeight
+                            val expandedTargetHit = dx <= visibleHalfWidth + busHitSlop && dy <= busMarkerVisibleHalfHeight + busHitSlop
+                            visibleMarkerHit to expandedTargetHit
+                        } ?: (false to false)
+                        val tapTarget = TransitMapTapPolicy.resolve(
+                            insideVisibleBusMarker = busHit.first,
+                            insideExpandedBusTarget = busHit.second,
+                            insideStopTarget = stopDistance <= stopTouchRadius,
+                            busAlreadySelected = selectedBusForTap != null,
+                            stopCloserThanBus = stopDistance < busDistance,
+                        )
+                        when (tapTarget) {
+                            TransitMapTapPolicy.Target.BUS -> {
+                                selectedBusKey = nearestBus?.first?.entityKey
+                                if (selectedBusKey != null) panelState = BusSheetState.HALF
                             }
-                            panelState = BusSheetState.HALF
-                        } else {
-                            selectedBusKey = nearestBus?.takeIf { it.second <= touchRadius }?.first?.entityKey
-                            if (selectedBusKey != null) panelState = BusSheetState.HALF
+                            TransitMapTapPolicy.Target.STOP -> {
+                                nearestStop?.let { (routeId, stop, _) ->
+                                    selectedTargetStopName = stop.name
+                                    selectedTargetStopRouteId = routeId
+                                    targetStopExplicitlyChosen = true
+                                }
+                                panelState = BusSheetState.HALF
+                            }
+                            TransitMapTapPolicy.Target.NONE -> {
+                                selectedBusKey = nearestBus?.takeIf { it.second <= busFallbackTouchRadius }?.first?.entityKey
+                                if (selectedBusKey != null) panelState = BusSheetState.HALF
+                            }
                         }
                     },
                     onZoomState = { factor -> zoomAround(factor, Offset(mapSize.width / 2f, mapSize.height / 2f)) },
@@ -764,6 +816,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     onClearTargetStop = {
                         selectedTargetStopName = null
                         selectedTargetStopRouteId = null
+                        targetStopExplicitlyChosen = false
                     },
                     onPublishIsland = { bus, match, targetStopName ->
                         islandStatus = null
