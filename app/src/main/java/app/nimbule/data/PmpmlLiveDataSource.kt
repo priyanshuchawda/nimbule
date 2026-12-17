@@ -88,9 +88,20 @@ data class PmpmlLiveSnapshot(
     val tripUpdatesAvailable: Boolean,
 )
 
+internal data class ChartrLiveVehicle(
+    val vehicleId: String?,
+    val routeId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val fixEpochSeconds: Long?,
+    val orientationDegrees: Float?,
+    val routeDescription: String?,
+    val nearDepot: Boolean,
+)
+
 object PmpmlLiveDataSource {
     private const val CHARTR_BASE = "https://prod-pmpml-routesapi.chartr.in"
-    private const val RECLAIM_BASE = "https://maps.reclaim.city/pmpml/rt"
+    private const val CHARTR_LIVE_BASE = "https://pmpml-live-web.chartr.in/api"
     private const val CHARTR_API_KEY = "test"
     private const val CONNECT_TIMEOUT_MS = 6_000
     private const val READ_TIMEOUT_MS = 8_000
@@ -133,8 +144,6 @@ object PmpmlLiveDataSource {
     private val routeDetailsCache = RouteDetailsLruCache(maxEntries = 32, maxGeometryUnits = 50_000)
     private val routeDetailLoads = ConcurrentHashMap<String, FutureTask<PmpmlMapRoute>>()
     private const val ROUTE_CATALOG_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1_000L
-
-    private data class LiveBusTripJoin(val bus: PmpmlLiveBus, val tripId: String, val stopId: String?)
 
     /** Route geometry and stop coordinates bundled for a network-free map. */
     fun loadBundledRoutes(context: Context): List<PmpmlMapRoute> {
@@ -315,98 +324,79 @@ object PmpmlLiveDataSource {
         parseRouteCatalog(JSONObject(file.readText(Charsets.UTF_8))).takeIf { it.isNotEmpty() }
     }.getOrNull()
 
-    /** Returns GPS fixes from GTFS-Realtime, including timestamps so the UI can mark stale buses. */
+    /** Returns GPS fixes from the current PMPML fleet snapshot, retaining each vehicle's fix time. */
     suspend fun loadLiveSnapshot(routeNumbersById: Map<String, String> = routeSpecs.associate { it.routeId to it.number }): PmpmlLiveSnapshot {
         currentCoroutineContext().ensureActive()
         if (routeNumbersById.isEmpty()) return PmpmlLiveSnapshot(emptyList(), false)
-        val response = getJson("$RECLAIM_BASE/vehicle_positions.json", chartr = false)
+        val response = getJson("$CHARTR_LIVE_BASE/buses", chartr = false)
         currentCoroutineContext().ensureActive()
-        val entities = response.optJSONArray("entity") ?: return PmpmlLiveSnapshot(emptyList(), false)
-        val candidates = buildList {
+        return parseChartrLiveSnapshot(response, routeNumbersById)
+    }
+
+    internal fun parseChartrLiveSnapshot(
+        response: JSONObject,
+        routeNumbersById: Map<String, String>,
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1_000L,
+    ): PmpmlLiveSnapshot {
+        val entities = response.optJSONArray("data")
+            ?: throw IOException("Chartr live response did not include a bus list")
+        val rows = buildList<ChartrLiveVehicle> {
             for (index in 0 until entities.length()) {
-                val entity = entities.optJSONObject(index) ?: continue
-                val vehicle = entity.optJSONObject("vehicle") ?: continue
-                val trip = vehicle.optJSONObject("trip") ?: continue
-                val routeId = trip.optString("routeId")
-                val routeNumber = routeNumbersById[routeId] ?: continue
-                val position = vehicle.optJSONObject("position") ?: continue
-                val latitude = position.optDouble("latitude", Double.NaN)
-                val longitude = position.optDouble("longitude", Double.NaN)
-                if (!latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) continue
-                val timestamp = vehicle.optString("timestamp").toLongOrNull() ?: continue
-                val bearing = position.optDouble("bearing", Double.NaN).takeIf(Double::isFinite)?.toFloat()
-                val tripId = trip.optString("tripId")
-                val stopId = vehicle.optString("stopId").takeIf(String::isNotBlank)
-                val vehicleId = vehicle.optJSONObject("vehicle")?.optString("id")?.takeIf(String::isNotBlank)
-                    ?: vehicle.optString("vehicleId").takeIf(String::isNotBlank)
-                add(
-                    LiveBusTripJoin(
-                        bus = PmpmlLiveBus(
-                        entityKey = PmpmlVehicleIdentity.key(
-                            routeId = routeId,
-                            entityId = entity.optString("id").takeIf(String::isNotBlank),
-                            vehicleId = vehicleId,
-                            tripId = tripId,
-                            fixEpochSeconds = timestamp,
-                            entityIndex = index,
-                        ),
-                        routeId = routeId,
-                        routeNumber = routeNumber,
-                        latitude = latitude,
-                        longitude = longitude,
-                        bearingDegrees = bearing,
-                        fixEpochSeconds = timestamp,
-                        nextStopId = stopId,
-                        nextStopArrivalEpochSeconds = null,
-                        currentStatus = vehicle.optString("currentStatus").takeIf(String::isNotBlank),
-                        vehicleId = vehicleId,
-                        tripId = tripId.takeIf(String::isNotBlank),
-                        reportedLicensePlate = vehicle.optJSONObject("vehicle")?.optString("licensePlate")
-                            ?.takeIf(String::isNotBlank),
-                        vehicleLabel = vehicle.optJSONObject("vehicle")?.optString("label")?.takeIf(String::isNotBlank),
-                        ),
-                        tripId = tripId,
-                        stopId = stopId,
-                    ),
-                )
-            }
-        }
-        val tripIds = candidates.asSequence().map(LiveBusTripJoin::tripId).filter(String::isNotBlank).toSet()
-        currentCoroutineContext().ensureActive()
-        val tripUpdates = if (tripIds.isEmpty()) null else try {
-            getJson("$RECLAIM_BASE/trip_updates.json", chartr = false)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-        currentCoroutineContext().ensureActive()
-        val arrivalByTripAndStop = HashMap<String, HashMap<String, Long>>()
-        tripUpdates?.optJSONArray("entity")?.let { tripEntities ->
-            for (index in 0 until tripEntities.length()) {
-                val tripUpdate = tripEntities.optJSONObject(index)?.optJSONObject("tripUpdate") ?: continue
-                val tripId = tripUpdate.optJSONObject("trip")?.optString("tripId").orEmpty()
-                if (tripId !in tripIds) continue
-                val stopUpdates = tripUpdate.optJSONArray("stopTimeUpdate") ?: continue
-                for (stopIndex in 0 until stopUpdates.length()) {
-                    val stopUpdate = stopUpdates.optJSONObject(stopIndex) ?: continue
-                    val stopId = stopUpdate.optString("stopId")
-                    val arrival = stopUpdate.optJSONObject("arrival")?.optString("time")?.toLongOrNull()
-                        ?: stopUpdate.optJSONObject("departure")?.optString("time")?.toLongOrNull()
-                    if (stopId.isNotBlank() && arrival != null) {
-                        arrivalByTripAndStop.getOrPut(tripId, ::HashMap)[stopId] = arrival
-                    }
+                val vehicle = entities.optJSONObject(index) ?: continue
+                val rawTimestamp = when (val value = vehicle.opt("timestamp")) {
+                    is Number -> value.toLong()
+                    is String -> value.toLongOrNull()
+                    null -> null
+                    else -> null
                 }
+                val timestamp = rawTimestamp?.let { if (it >= 100_000_000_000L) it / 1_000L else it }
+                val orientation = vehicle.optDouble("orientation", Double.NaN)
+                    .takeIf { it.isFinite() && it in 0.0..360.0 }?.toFloat()
+                add(ChartrLiveVehicle(
+                    vehicleId = vehicle.optString("id").takeIf(String::isNotBlank),
+                    routeId = vehicle.optString("route_id"),
+                    latitude = vehicle.optDouble("lat", Double.NaN),
+                    longitude = vehicle.optDouble("lon", Double.NaN),
+                    fixEpochSeconds = timestamp,
+                    orientationDegrees = orientation,
+                    routeDescription = vehicle.optString("route_desc").takeIf(String::isNotBlank),
+                    nearDepot = vehicle.optBoolean("near_depot", false),
+                ))
             }
         }
-        val buses = candidates.map { candidate ->
-            candidate.bus.copy(
-                nextStopArrivalEpochSeconds = if (candidate.tripId.isNotBlank() && candidate.stopId != null) {
-                    arrivalByTripAndStop[candidate.tripId]?.get(candidate.stopId)
-                } else null,
+        return parseChartrLiveVehicles(rows, routeNumbersById, nowEpochSeconds)
+    }
+
+    internal fun parseChartrLiveVehicles(
+        rows: List<ChartrLiveVehicle>,
+        routeNumbersById: Map<String, String>,
+        nowEpochSeconds: Long,
+    ): PmpmlLiveSnapshot {
+        val candidates = rows.mapIndexedNotNull { index, vehicle ->
+            val routeNumber = routeNumbersById[vehicle.routeId] ?: return@mapIndexedNotNull null
+            val latitude = vehicle.latitude
+            val longitude = vehicle.longitude
+            val timestamp = vehicle.fixEpochSeconds ?: return@mapIndexedNotNull null
+            if (vehicle.nearDepot || !latitude.isFinite() || !longitude.isFinite() ||
+                latitude !in -90.0..90.0 || longitude !in -180.0..180.0 ||
+                timestamp <= 0L || timestamp > nowEpochSeconds + 300L
+            ) return@mapIndexedNotNull null
+            PmpmlLiveBus(
+                entityKey = PmpmlVehicleIdentity.key(vehicle.routeId, null, vehicle.vehicleId, null, timestamp, index),
+                routeId = vehicle.routeId,
+                routeNumber = routeNumber,
+                latitude = latitude,
+                longitude = longitude,
+                bearingDegrees = vehicle.orientationDegrees,
+                fixEpochSeconds = timestamp,
+                nextStopId = null,
+                nextStopArrivalEpochSeconds = null,
+                currentStatus = vehicle.routeDescription,
+                vehicleId = vehicle.vehicleId,
             )
-        }.distinctBy(PmpmlLiveBus::entityKey)
-        return PmpmlLiveSnapshot(buses, tripUpdates != null)
+        }
+        val buses = candidates.distinctBy(PmpmlLiveBus::entityKey)
+        return PmpmlLiveSnapshot(buses, tripUpdatesAvailable = false)
     }
 
     private fun getJson(url: String, chartr: Boolean): JSONObject {

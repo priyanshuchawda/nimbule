@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -98,6 +99,8 @@ import app.nimbule.data.PmpmlRouteCatalogEntry
 import app.nimbule.data.PmpmlRouteCatalog
 import app.nimbule.data.Bus165Schedule
 import app.nimbule.data.TransitRefreshPolicy
+import app.nimbule.data.LivePositionState
+import app.nimbule.data.classifyLivePositionState
 import app.nimbule.data.TransitRequestGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -192,6 +195,8 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
     var pan by remember { mutableStateOf(Offset.Zero) }
     var mapSize by remember { mutableStateOf(Size.Zero) }
     var updatedAt by remember { mutableStateOf<Long?>(null) }
+    var liveRefreshing by remember { mutableStateOf(false) }
+    var liveRefreshRequest by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var catalogLoading by remember { mutableStateOf(false) }
@@ -311,13 +316,14 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
     }
 
     val offlineRouteIds = remember(offlineVisibleRoutes) { offlineVisibleRoutes.map(PmpmlMapRoute::routeId).toSet() }
-    LaunchedEffect(lifecycleOwner, liveEnabled, offlineVisibleRoutes, offlineRouteIds, liveRouteNumbersById, localSchedules, batterySaver, selectedScheduledTripId) {
+    LaunchedEffect(lifecycleOwner, liveEnabled, offlineVisibleRoutes, offlineRouteIds, liveRouteNumbersById, localSchedules, batterySaver, selectedScheduledTripId, liveRefreshRequest) {
         val requestGeneration = liveRequestGate.begin()
         if (routes.isEmpty()) return@LaunchedEffect
         if (liveEnabled && liveRouteNumbersById.isEmpty()) {
             buses = emptyList()
             updatedAt = null
             error = null
+            liveRefreshing = false
             return@LaunchedEffect
         }
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -330,6 +336,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
             while (true) {
                 var nextDelayMs: Long
                 if (liveEnabled) {
+                    liveRefreshing = true
                     try {
                         val snapshot = withContext(Dispatchers.IO) {
                             PmpmlLiveDataSource.loadLiveSnapshot(liveRouteNumbersById)
@@ -340,12 +347,14 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                         updatedAt = System.currentTimeMillis() / 1_000L
                         consecutiveFailures = 0
                         error = null
+                        liveRefreshing = false
                         nextDelayMs = TransitRefreshPolicy.liveIntervalMs(batterySaver)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
                         TransitRefreshPolicy.propagateCancellation(failure)
                         error = failure.message?.take(120) ?: "Live data could not be refreshed"
+                        liveRefreshing = false
                         consecutiveFailures++
                         nextDelayMs = TransitRefreshPolicy.liveRetryDelayMs(
                             consecutiveFailures,
@@ -354,6 +363,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                         )
                     }
                 } else {
+                    liveRefreshing = false
                     val estimated = withContext(Dispatchers.Default) {
                         PmpmlOfflineBusEstimator.estimate(
                             checkNotNull(preparedOffline),
@@ -389,7 +399,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
     }
     val selectedBus = visibleBuses.firstOrNull { it.entityKey == selectedBusKey }
     val selectedScheduleMatch = remember(selectedBus, visibleRoutes, localSchedules, selectedTripByVehicle[selectedBus?.entityKey]) {
-        selectedBus?.takeIf { liveEnabled && it.routeNumber in setOf("165", "133A") }?.let { bus ->
+        selectedBus?.takeIf { it.routeNumber in setOf("165", "133A") }?.let { bus ->
             visibleRoutes.firstOrNull { it.routeId == bus.routeId }?.let { route ->
                 PmpmlLiveScheduleMatcher.match(
                     bus = bus,
@@ -397,7 +407,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     schedules = localSchedules,
                     nowEpochSeconds = System.currentTimeMillis() / 1_000L,
                     upcomingLimit = 32,
-                    preferredTripId = selectedTripByVehicle[bus.entityKey],
+                    preferredTripId = selectedTripByVehicle[bus.entityKey] ?: bus.tripId,
                 )
             }
         }
@@ -442,6 +452,15 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(if (liveEnabled) "Live tracking" else "Offline schedule estimates", color = if (liveEnabled) bus165Color else busMapText, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            if (liveEnabled) {
+                Box(
+                    Modifier.size(48.dp).semantics { contentDescription = "Refresh live bus positions" }
+                        .clickable(enabled = !liveRefreshing) { liveRefreshRequest++ },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (liveRefreshing) "…" else "↻", color = busMapText, fontSize = 20.sp)
+                }
+            }
             Text(if (liveEnabled) "On" else "Off", color = busMapMuted, fontSize = 12.sp)
             Switch(checked = liveEnabled, onCheckedChange = { enabled ->
                 scheduledSelectionApplied = true
@@ -455,6 +474,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     }
                     selectedBusKey = null
                     buses = emptyList()
+                    updatedAt = null
                     error = null
                 }
             })
@@ -644,7 +664,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     scheduledTripId = selectedScheduledTripId,
                     scheduleMatch = selectedScheduleMatch,
                     liveEnabled = liveEnabled,
-                    loading = loading,
+                    loading = if (liveEnabled) liveRefreshing else loading,
                     error = error,
                     updatedAt = updatedAt,
                     panelState = panelState,
@@ -877,17 +897,36 @@ private fun BusLiveDetails(
     dragModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    var now by remember(selectedBus?.entityKey, selectedBus?.fixEpochSeconds, updatedAt) {
+    val newestFixAt = buses.maxOfOrNull(PmpmlLiveBus::fixEpochSeconds)
+    var now by remember(selectedBus?.entityKey, selectedBus?.fixEpochSeconds, newestFixAt, updatedAt) {
         mutableLongStateOf(System.currentTimeMillis() / 1_000L)
     }
-    LaunchedEffect(selectedBus?.entityKey, selectedBus?.fixEpochSeconds, updatedAt) {
-        val fixTime = selectedBus?.fixEpochSeconds ?: return@LaunchedEffect
+    LaunchedEffect(selectedBus?.entityKey, selectedBus?.fixEpochSeconds, newestFixAt, updatedAt) {
+        val fixTime = selectedBus?.fixEpochSeconds ?: newestFixAt ?: return@LaunchedEffect
         while (true) {
             now = System.currentTimeMillis() / 1_000L
             delay(TransitRefreshPolicy.detailTextDelayMs(now, fixTime, BUS_STALE_AFTER_SECONDS))
         }
     }
-    val age = updatedAt?.let { (now - it).coerceAtLeast(0) }
+    val newestFixAge = newestFixAt?.let { (now - it).coerceAtLeast(0L) }
+    val positionState = classifyLivePositionState(
+        liveEnabled = liveEnabled,
+        newestFixEpochSeconds = newestFixAt,
+        lastSuccessfulFetchEpochSeconds = updatedAt,
+        loading = loading,
+        refreshFailed = error != null,
+        nowEpochSeconds = now,
+        staleAfterSeconds = BUS_STALE_AFTER_SECONDS,
+    )
+    val positionStatus = when (positionState) {
+        LivePositionState.OFFLINE -> "Offline timetable estimates"
+        LivePositionState.CONNECTING -> "Connecting to live GPS…"
+        LivePositionState.UNAVAILABLE -> "Live GPS unavailable"
+        LivePositionState.NO_POSITIONS -> "No GPS positions in latest response"
+        LivePositionState.REFRESH_FAILED -> "Refresh failed · last GPS fix ${formatAge(newestFixAge ?: 0L)} ago"
+        LivePositionState.LIVE -> "Live GPS · newest fix ${formatAge(newestFixAge ?: 0L)} ago"
+        LivePositionState.STALE -> "Stale GPS · newest fix ${formatAge(newestFixAge ?: 0L)} ago"
+    }
     val counts = buses.groupingBy(PmpmlLiveBus::routeNumber).eachCount()
     val heading = selectedBus?.let { "Route ${it.routeNumber}" }
         ?: scheduledSelection?.let { "Route ${it.routeNumber} · Selected trip" }
@@ -926,13 +965,7 @@ private fun BusLiveDetails(
                             "${it.boardingStop} · ${Bus165Schedule.formatHm(it.departureMinutes)} · ${scheduledTripId ?: "schedule only"}"
                         } ?:
                         listOfNotNull(selectedBus?.let { "Route ${it.routeNumber}" }, direction, endpoints).joinToString(" · ").ifBlank {
-                            when {
-                                !liveEnabled -> "${buses.size} offline estimates"
-                                loading && updatedAt == null -> "Connecting to live feed…"
-                                error != null && updatedAt == null -> "Live data unavailable"
-                                age != null -> "Live positions · updated ${formatAge(age)} ago"
-                                else -> "Waiting for bus locations"
-                            }
+                            if (!liveEnabled) "${buses.size} offline estimates" else positionStatus
                         },
                         color = busMapMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -945,17 +978,39 @@ private fun BusLiveDetails(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (liveEnabled && error != null) {
+                    Text(
+                        if (buses.isEmpty()) "Live refresh failed · $error" else "Refresh failed; showing last successful GPS positions. $error",
+                        color = bus133aColor, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (selectedBus != null) {
                     val fixAge = (now - selectedBus.fixEpochSeconds).coerceAtLeast(0)
                     val route = routes.firstOrNull { it.routeId == selectedBus.routeId }
                     val liveNext = selectedBus.nextStopName ?: route?.stops?.firstOrNull { it.id == selectedBus.nextStopId }?.name
-                    val matched = scheduleMatch?.takeIf { it.confidence != PmpmlMatchConfidence.NONE }
+                    val matched = scheduleMatch?.takeIf {
+                        it.confidence != PmpmlMatchConfidence.NONE && (!selectedBus.isEstimated || it.tripId == selectedBus.tripId)
+                    }
                     val nextStop = matched?.nextStop ?: liveNext
                     if (selectedBus.isEstimated) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DetailMetric("Scheduled next stop", nextStop ?: "Unavailable", Modifier.weight(1f))
                             DetailMetric("Schedule ETA", selectedBus.nextStopArrivalEpochSeconds?.let { formatTransitDuration((it - now).coerceAtLeast(0)) } ?: "At final stop", Modifier.weight(1f))
                             DetailMetric("Trip", selectedBus.tripId ?: "—", Modifier.weight(1f))
+                        }
+                        if (matched?.upcomingStops?.isNotEmpty() == true) {
+                            HorizontalDivider(color = Color.White.copy(alpha = .09f))
+                            Text("Remaining journey · offline schedule", color = busMapText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            matched.upcomingStops.forEachIndexed { index, stop ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.padding(end = 7.dp).size(7.dp).background(if (index == 0) busLineColor(selectedBus.routeNumber) else busMapMuted, CircleShape))
+                                    Text(stop.name, color = if (index == 0) busMapText else busMapMuted, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(formatBusTime(stop.scheduledEpochSeconds), color = busMapMuted, fontSize = 10.sp, modifier = Modifier.width(66.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                }
+                            }
+                            Text("Stops and times are timetable estimates, not live vehicle predictions.", color = busMapMuted, fontSize = 9.sp)
+                        } else {
+                            Text("Remaining stops are unavailable for this trip match.", color = busMapMuted, fontSize = 10.sp)
                         }
                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -1059,8 +1114,7 @@ private fun BusLiveDetails(
                             Text(if (liveEnabled) "$routeCount buses" else "$routeCount estimates", color = if (routeCount > 0) color else busMapMuted, fontSize = 11.sp)
                         }
                     }
-                    if (error != null) Text("Refresh issue · $error", color = bus133aColor, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (liveEnabled && buses.isEmpty() && !loading) Text("No live buses are reporting right now.", color = busMapMuted, fontSize = 11.sp)
+                    if (liveEnabled && buses.isEmpty() && !loading && error == null) Text(positionStatus, color = busMapMuted, fontSize = 11.sp)
                     if (!liveEnabled && buses.isEmpty() && !loading) Text(if (routes.none { it.routeNumber in setOf("165", "133A") }) "Offline bus routes are unavailable." else "No scheduled trips are active at this time.", color = busMapMuted, fontSize = 11.sp)
                 }
             }

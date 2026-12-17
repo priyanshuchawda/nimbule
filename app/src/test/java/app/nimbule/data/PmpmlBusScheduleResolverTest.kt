@@ -48,6 +48,20 @@ class PmpmlBusScheduleResolverTest {
     }
 
     @Test
+    fun offlineEstimateRetainsItsScheduledTripIdentityForSelectedJourneyDetails() {
+        val prepared = PmpmlOfflineBusEstimator.prepare(
+            listOf(PmpmlMapRoute("247", "165", "Down", "Route 165", trackPath(), emptyList())),
+            listOf(schedule),
+        )
+
+        val selected = PmpmlOfflineBusEstimator.estimate(prepared, localEpochMillis(2026, 12, 8, 10, 1))
+
+        assertThat(selected).hasSize(1)
+        assertThat(selected.single().tripId).isEqualTo("trip-01")
+        assertThat(selected.single().isEstimated).isTrue()
+    }
+
+    @Test
     fun keepsJourneysThatCrossMidnightFromThePreviousServiceDate() {
         val overnight = schedule.copy(
             journeys = listOf(PmpmlScheduledJourney("overnight", listOf(23 * 3_600 + 58 * 60, 24 * 3_600 + 2 * 60, 24 * 3_600 + 4 * 60))),

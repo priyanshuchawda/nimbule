@@ -75,6 +75,7 @@ object PmpmlOfflineBusEstimator {
                 currentStatus = "Offline · ${position.direction}",
                 isEstimated = true,
                 nextStopName = position.nextStopName,
+                tripId = position.tripId,
             )
         }
     }

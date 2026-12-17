@@ -52,6 +52,27 @@ object TransitRefreshPolicy {
     }
 }
 
+enum class LivePositionState { OFFLINE, CONNECTING, UNAVAILABLE, NO_POSITIONS, REFRESH_FAILED, LIVE, STALE }
+
+/** Classifies GPS by vehicle-fix time, never by the time the app fetched the response. */
+fun classifyLivePositionState(
+    liveEnabled: Boolean,
+    newestFixEpochSeconds: Long?,
+    lastSuccessfulFetchEpochSeconds: Long?,
+    loading: Boolean,
+    refreshFailed: Boolean,
+    nowEpochSeconds: Long,
+    staleAfterSeconds: Long = 120L,
+): LivePositionState = when {
+    !liveEnabled -> LivePositionState.OFFLINE
+    refreshFailed -> if (newestFixEpochSeconds == null) LivePositionState.UNAVAILABLE else LivePositionState.REFRESH_FAILED
+    newestFixEpochSeconds == null && loading -> LivePositionState.CONNECTING
+    newestFixEpochSeconds == null && lastSuccessfulFetchEpochSeconds != null -> LivePositionState.NO_POSITIONS
+    newestFixEpochSeconds == null -> LivePositionState.CONNECTING
+    nowEpochSeconds - newestFixEpochSeconds > staleAfterSeconds -> LivePositionState.STALE
+    else -> LivePositionState.LIVE
+}
+
 /** Guards UI publication when a route/mode effect has been replaced by a newer request. */
 class TransitRequestGate {
     private val generation = AtomicLong()

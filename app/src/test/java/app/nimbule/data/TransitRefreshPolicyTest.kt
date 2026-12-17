@@ -51,4 +51,22 @@ class TransitRefreshPolicyTest {
         assertThat(gate.isCurrent(oldRequest)).isFalse()
         assertThat(gate.isCurrent(currentRequest)).isTrue()
     }
+
+    @Test fun liveStatusUsesVehicleFixAgeAndReportsFailedRefreshWithCachedPositions() {
+        assertThat(
+            classifyLivePositionState(true, 9_880L, 9_999L, false, false, 10_000L),
+        ).isEqualTo(LivePositionState.LIVE)
+        assertThat(
+            classifyLivePositionState(true, 9_700L, 9_999L, false, false, 10_000L),
+        ).isEqualTo(LivePositionState.STALE)
+        assertThat(
+            classifyLivePositionState(true, 9_880L, 9_999L, false, true, 10_000L),
+        ).isEqualTo(LivePositionState.REFRESH_FAILED)
+        assertThat(
+            classifyLivePositionState(true, null, null, false, true, 10_000L),
+        ).isEqualTo(LivePositionState.UNAVAILABLE)
+        assertThat(
+            classifyLivePositionState(true, null, 9_999L, false, false, 10_000L),
+        ).isEqualTo(LivePositionState.NO_POSITIONS)
+    }
 }
