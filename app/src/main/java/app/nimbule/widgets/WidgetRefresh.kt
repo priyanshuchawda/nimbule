@@ -3,6 +3,7 @@ package app.nimbule.widgets
 import android.content.Context
 import androidx.glance.appwidget.updateAll
 import app.nimbule.M1Trace
+import app.nimbule.NimbuleDiagnostics
 import app.nimbule.data.MusicPublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,11 +31,7 @@ object WidgetRefresh {
             WidgetRefreshExecutionResult(failedTargets = failed)
         },
         onBatchFailure = { batch, error ->
-            android.util.Log.e(
-                "NimbuleWidgetRefresh",
-                "Refresh batch failed for ${batch.reasons}",
-                error,
-            )
+            NimbuleDiagnostics.logFailure("NimbuleWidgetRefresh", "refresh_batch_failed", error)
         },
     )
 
@@ -66,11 +63,7 @@ object WidgetRefresh {
                 }
             },
             onFailure = { target, error ->
-                android.util.Log.e(
-                    "NimbuleWidgetRefresh",
-                    "Refresh target $target failed for ${batch.reasons}",
-                    error,
-                )
+                NimbuleDiagnostics.logFailure("NimbuleWidgetRefresh", "refresh_target_${target.name.lowercase()}_failed", error)
             },
         )
 

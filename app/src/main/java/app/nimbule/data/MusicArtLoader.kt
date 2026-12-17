@@ -113,10 +113,17 @@ object MusicArtLoader {
     }
 
     fun invalidateMetadataCache() {
+        trimMemory()
+    }
+
+    /** Drops the one decoded metadata image retained for reuse; callers may still hold it. */
+    fun trimMemory(): Int {
         synchronized(this) {
+            val bytes = cachedMetadataArt?.allocationByteCount ?: 0
             metadataCacheEpoch.invalidate()
             cachedMetadataKey = null
             cachedMetadataArt = null
+            return bytes
         }
     }
 

@@ -63,9 +63,17 @@ object AnalogScallopClockRenderer {
     private var faceCache: Pair<FaceKey, Bitmap>? = null
 
     fun invalidate() {
+        trimMemory()
+    }
+
+    /** Releases the cached face; a currently rendering caller owns its separate copy. */
+    fun trimMemory(): Int {
         synchronized(faceLock) {
-            faceCache?.second?.takeIf { !it.isRecycled }?.recycle()
+            val bitmap = faceCache?.second
+            val bytes = bitmap?.allocationByteCount ?: 0
+            bitmap?.takeIf { !it.isRecycled }?.recycle()
             faceCache = null
+            return bytes
         }
     }
 

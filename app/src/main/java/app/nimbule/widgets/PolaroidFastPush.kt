@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.TypedValue
 import android.widget.RemoteViews
+import app.nimbule.NimbuleDiagnostics
 import app.nimbule.M1Trace
 import app.nimbule.R
 import app.nimbule.data.LatestPhoto
@@ -67,9 +68,9 @@ object PolaroidFastPush {
                 M1Trace.markRelated("Polaroid.outcome.${outcome.name}", operationSpan)
                 M1Trace.endAsync(operationSpan)
                 runCatching { callback?.invoke() }
-                    .onFailure { android.util.Log.e("NimbulePolaroid", "Receiver completion failed", it) }
+                    .onFailure { NimbuleDiagnostics.logFailure("NimbulePolaroid", "receiver_completion_failed", it) }
                 runCatching { outcomeCallback?.invoke(outcome) }
-                    .onFailure { android.util.Log.e("NimbulePolaroid", "Outcome callback failed", it) }
+                    .onFailure { NimbuleDiagnostics.logFailure("NimbulePolaroid", "outcome_callback_failed", it) }
             }
         }
     }
@@ -109,7 +110,7 @@ object PolaroidFastPush {
                         runnerScheduled = false
                         rejected = pending
                         pending = null
-                        android.util.Log.e("NimbulePolaroid", "Render request rejected", error)
+                        NimbuleDiagnostics.logFailure("NimbulePolaroid", "render_request_rejected", error)
                     }
                 }
             }
@@ -135,7 +136,7 @@ object PolaroidFastPush {
                 request.complete.queueStarted()
                 request.complete.finish(renderAndPublish(request))
             } catch (error: Exception) {
-                android.util.Log.e("NimbulePolaroid", "Photo render failed", error)
+                NimbuleDiagnostics.logFailure("NimbulePolaroid", "photo_render_failed", error)
                 request.complete.finish(Outcome.RENDER_FAILURE)
             } finally {
                 synchronized(lock) { active = null }
@@ -160,7 +161,7 @@ object PolaroidFastPush {
                 LatestPhotoReader.PhotoQuery(emptyList(), succeeded = true)
             }
         } catch (error: Exception) {
-            android.util.Log.w("NimbulePolaroid", "Photo query failed", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "photo_query_failed", error)
             return Outcome.QUERY_FAILURE
         }
         if (!pool.succeeded) return Outcome.QUERY_FAILURE
@@ -206,7 +207,7 @@ object PolaroidFastPush {
             val fallback = try {
                 M1Trace.section("Polaroid.mediaQueryFallback") { LatestPhotoReader.queryRecent(app) }
             } catch (error: Exception) {
-                android.util.Log.w("NimbulePolaroid", "Photo fallback query failed", error)
+                NimbuleDiagnostics.logFailure("NimbulePolaroid", "photo_fallback_query_failed", error)
                 return Outcome.QUERY_FAILURE
             }
             if (!fallback.succeeded) return Outcome.QUERY_FAILURE
@@ -235,7 +236,7 @@ object PolaroidFastPush {
         val bitmap = try {
             M1Trace.section("Polaroid.renderer") { PolaroidRenderer.render(app, photo, stamp, sizePx) }
         } catch (error: Exception) {
-            android.util.Log.e("NimbulePolaroid", "Photo renderer failed", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "photo_renderer_failed", error)
             return Outcome.RENDER_FAILURE
         } finally {
             photo?.takeIf { !it.isRecycled }?.recycle()
@@ -282,7 +283,7 @@ object PolaroidFastPush {
             }
             return if (emptyPlaceholder) Outcome.PUBLISHED_EMPTY_PLACEHOLDER else Outcome.PUBLISHED_SUCCESSFULLY
         } catch (error: Exception) {
-            android.util.Log.e("NimbulePolaroid", "Widget publication failed", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "widget_publication_failed", error)
             return Outcome.PUBLICATION_FAILURE
         } finally {
             bitmap.recycle()

@@ -16,6 +16,7 @@ import android.util.Size
 import android.util.Log
 import androidx.core.content.ContextCompat
 import app.nimbule.M1Trace
+import app.nimbule.NimbuleDiagnostics
 
 object LatestPhotoReader {
     private const val PREFS = "nimbule_polaroid"
@@ -122,7 +123,7 @@ object LatestPhotoReader {
             if (accessLevel(app) == PhotoAccessLevel.DENIED) StoredPhotoAccess.UNAVAILABLE
             else StoredPhotoAccess.UNKNOWN
         } catch (error: RuntimeException) {
-            Log.w("NimbulePolaroid", "Saved photo access revalidation failed", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "photo_access_revalidation_failed", error)
             StoredPhotoAccess.UNKNOWN
         }
     }
@@ -220,11 +221,11 @@ object LatestPhotoReader {
             }
         }
         } catch (error: SecurityException) {
-            Log.w("NimbulePolaroid", "Media access was revoked during photo query", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "media_query_access_revoked", error)
             clearThumbnailCache()
             return PhotoQuery(emptyList(), succeeded = false)
         } catch (error: RuntimeException) {
-            Log.w("NimbulePolaroid", "Media provider photo query failed", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "media_query_failed", error)
             return PhotoQuery(emptyList(), succeeded = false)
         }
         val snapshotAfter = mediaStoreSnapshot(context)
@@ -277,11 +278,11 @@ object LatestPhotoReader {
                 return LookupResult.Found(photo to uri)
             }
         } catch (error: SecurityException) {
-            Log.w("NimbulePolaroid", "Media access was revoked during photo lookup", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "media_lookup_access_revoked", error)
             clearThumbnailCache()
             return LookupResult.ProviderFailure
         } catch (error: RuntimeException) {
-            Log.w("NimbulePolaroid", "Media provider photo lookup failed", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "media_lookup_failed", error)
             return LookupResult.ProviderFailure
         }
         return LookupResult.Missing
@@ -351,7 +352,7 @@ object LatestPhotoReader {
             clearThumbnailCache()
             false
         } catch (error: RuntimeException) {
-            Log.w("NimbulePolaroid", "Media item validation failed", error)
+            NimbuleDiagnostics.logFailure("NimbulePolaroid", "media_item_validation_failed", error)
             false
         }
     }
@@ -515,11 +516,17 @@ object LatestPhotoReader {
 
     fun clearThumbnailCache() {
         synchronized(thumbnailCache) {
-            thumbnailCacheGeneration++
-            thumbnailCache.values.forEach { if (!it.isRecycled) it.recycle() }
-            thumbnailCache.clear()
-            thumbnailCacheBytes = 0
+            clearThumbnailCacheLocked()
         }
+    }
+
+    private fun clearThumbnailCacheLocked(): Int {
+        val bytes = thumbnailCacheBytes
+        thumbnailCacheGeneration++
+        thumbnailCache.values.forEach { if (!it.isRecycled) it.recycle() }
+        thumbnailCache.clear()
+        thumbnailCacheBytes = 0
+        return bytes
     }
 
     private fun evictThumbnailSource(source: String) {
@@ -574,7 +581,10 @@ object LatestPhotoReader {
         if (mediaQueryMetricsEnabled) synchronized(thumbnailCache) { mediaQueryCount++ }
     }
 
-    fun trimMemory() = clearThumbnailCache()
+    /** Clears process-only thumbnail copies and returns their cached allocation bytes. */
+    fun trimMemory(): Int = synchronized(thumbnailCache) {
+        clearThumbnailCacheLocked()
+    }
 
     fun rememberDisplayed(context: Context, photo: LatestPhoto?) {
         if (photo != null) {

@@ -17,6 +17,7 @@ object MusicArtStore {
     @Volatile private var cachedName: String? = null
     @Volatile private var cachedBitmap: Bitmap? = null
     private val cacheLock = Any()
+    private val bitmapCacheEpoch = MusicArtCacheEpoch()
     private val fileLocks = Array(32) { Any() }
     private val fileLeases = ArtworkFileLeases()
 
@@ -145,11 +146,14 @@ object MusicArtStore {
         val named = File(context.filesDir, state.fileName).takeIf { it.exists() }
             ?: File(context.filesDir, LEGACY_ART).takeIf { it.exists() }
             ?: return null
-        synchronized(cacheLock) { if (cachedName == named.name) return cachedBitmap }
+        val cacheGeneration = synchronized(cacheLock) {
+            if (cachedName == named.name) return cachedBitmap
+            bitmapCacheEpoch.capture()
+        }
         val decoded = BitmapFactory.decodeFile(named.absolutePath)
         if (readStoredArt(context)?.fileName != named.name) return null
         synchronized(cacheLock) {
-            if (readStoredArt(context)?.fileName == named.name) {
+            if (bitmapCacheEpoch.isCurrent(cacheGeneration)) {
                 cachedName = named.name
                 cachedBitmap = decoded
             }
@@ -163,14 +167,17 @@ object MusicArtStore {
         val named = File(context.filesDir, state.fileName).takeIf { it.exists() }
             ?: File(context.filesDir, LEGACY_ART).takeIf { it.exists() }
             ?: return null
-        synchronized(cacheLock) { if (cachedName == named.name) return cachedBitmap }
+        val cacheGeneration = synchronized(cacheLock) {
+            if (cachedName == named.name) return cachedBitmap
+            bitmapCacheEpoch.capture()
+        }
         val decoded = BitmapFactory.decodeFile(named.absolutePath)
         val latest = readStoredArt(context) ?: return null
         if (latest.fileName != named.name ||
             !MusicArtIdentity.matchesStored(track, latest.identity, latest.fallbackIdentity)
         ) return null
         synchronized(cacheLock) {
-            if (readStoredArt(context)?.fileName == named.name) {
+            if (bitmapCacheEpoch.isCurrent(cacheGeneration)) {
                 cachedName = named.name
                 cachedBitmap = decoded
             }
@@ -344,9 +351,19 @@ object MusicArtStore {
 
     private fun clearCache() {
         synchronized(cacheLock) {
+            bitmapCacheEpoch.invalidate()
             cachedName = null
             cachedBitmap = null
         }
+    }
+
+    /** Drops the decoded art reference without recycling a bitmap an in-flight renderer may hold. */
+    fun trimMemory(): Int = synchronized(cacheLock) {
+        val bytes = cachedBitmap?.allocationByteCount ?: 0
+        bitmapCacheEpoch.invalidate()
+        cachedName = null
+        cachedBitmap = null
+        bytes
     }
 
     private val SHA256_PATTERN = Regex("[0-9a-f]{64}")

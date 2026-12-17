@@ -4,14 +4,17 @@ import android.app.Application
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.content.ComponentCallbacks2
 import android.os.Handler
 import android.os.Looper
 import app.nimbule.M1Trace
 import app.nimbule.data.WallpaperScheduleStore
 import app.nimbule.data.LatestPhotoReader
+import app.nimbule.data.MusicArtLoader
+import app.nimbule.data.MusicArtStore
 import app.nimbule.ui.WallpaperMutationPolicy
 import app.nimbule.widgets.ClockTicker
+import app.nimbule.widgets.AnalogScallopClockRenderer
+import app.nimbule.widgets.BusLineCache
 import app.nimbule.widgets.MusicTicker
 import app.nimbule.widgets.PolaroidReceiver
 import app.nimbule.widgets.WallpaperDayPartScheduler
@@ -30,7 +33,14 @@ class NimbuleApp : Application() {
         super.onTrimMemory(level)
         // Android 14+ no longer sends the legacy running-low/critical levels.
         // Retain the cache through UI_HIDDEN; clear it once the process enters the background LRU.
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) LatestPhotoReader.trimMemory()
+        if (NimbuleDiagnostics.shouldTrimRebuildableCaches(level)) {
+            val cachedBitmapBytesDropped = LatestPhotoReader.trimMemory().toLong() +
+                MusicArtLoader.trimMemory() +
+                MusicArtStore.trimMemory() +
+                BusLineCache.trimMemory() +
+                AnalogScallopClockRenderer.trimMemory()
+            NimbuleDiagnostics.logBackgroundTrim(level, cachedBitmapBytesDropped)
+        }
     }
 
     override fun onCreate() {

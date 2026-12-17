@@ -115,7 +115,7 @@ class NowWidget {
                     setViewLayoutWidth(R.id.now_weather_icon, WEATHER_ICON_WIDTH_DP.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                     setViewLayoutWidth(R.id.now_temperature, WEATHER_TEXT_WIDTH_DP.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                     setTextViewTextSize(R.id.now_weather_icon, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.38f).coerceIn(10f, 17f))
-                    setTextViewTextSize(R.id.now_temperature, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.34f).coerceIn(9f, 15f))
+                    setTextViewTextSize(R.id.now_temperature, TypedValue.COMPLEX_UNIT_SP, (badgeHeightDp * 0.34f).coerceIn(11f, 15f))
                     setViewLayoutWidth(R.id.now_menu, MENU_WIDTH_DP.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                     setTextViewTextSize(R.id.now_menu, TypedValue.COMPLEX_UNIT_SP, if (tall) 28f else 19f)
                     setViewVisibility(R.id.now_pager_compact, if (compactPager) View.VISIBLE else View.GONE)
@@ -139,10 +139,17 @@ class NowWidget {
                         setViewLayoutHeight(tallDotId, tallDotHeightDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                         if (exists) {
                             setTextViewText(compactDotId, if (dotIndex == index) "━" else "•")
-                            setContentDescription(compactDotId, "Show card ${dotIndex + 1} of ${visiblePages.size}")
+                            setContentDescription(
+                                compactDotId,
+                                app.getString(R.string.widget_now_show_card_position, dotIndex + 1, visiblePages.size),
+                            )
                             setTextColor(compactDotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
                             setOnClickFillInIntent(compactDotId, navigationIntent(visiblePages[dotIndex], dotIndex))
                             setTextViewText(tallDotId, if (dotIndex == index) "━" else "•")
+                            setContentDescription(
+                                tallDotId,
+                                app.getString(R.string.widget_now_show_card_position, dotIndex + 1, visiblePages.size),
+                            )
                             setTextColor(tallDotId, if (dotIndex == index) model.glance.ink else model.glance.inkMuted)
                             setOnClickFillInIntent(tallDotId, navigationIntent(visiblePages[dotIndex], dotIndex))
                         }

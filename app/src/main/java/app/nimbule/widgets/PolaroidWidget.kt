@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
+import app.nimbule.NimbuleDiagnostics
 import android.content.Intent
 import app.nimbule.M1Trace
 import java.util.concurrent.atomic.AtomicBoolean
@@ -45,7 +46,7 @@ private fun BroadcastReceiver.enqueueWithLifetime(context: Context, shuffle: Boo
         PolaroidFastPush.show(context, shuffle = shuffle, onComplete = complete)
     } catch (error: Exception) {
         complete()
-        android.util.Log.e("NimbulePolaroid", "Could not queue receiver work", error)
+        NimbuleDiagnostics.logFailure("NimbulePolaroid", "receiver_work_queue_failed", error)
     }
 }
 

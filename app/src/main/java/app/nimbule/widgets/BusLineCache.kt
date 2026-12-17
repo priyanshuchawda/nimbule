@@ -25,6 +25,12 @@ object BusLineCache {
 
     fun invalidate() = synchronized(lock) { faces.evictAll() }
 
+    fun trimMemory(): Int = synchronized(lock) {
+        val bytes = faces.size()
+        faces.evictAll()
+        bytes
+    }
+
     fun face(
         context: Context,
         place: BusPlace,
