@@ -45,7 +45,7 @@ Target stop name is persisted with the service session so updates continue to de
 - Service configuration is saved for process recreation and cleared when tracking stops. Offline restoration retains its exact trip identity.
 - The notification labels data as live GPS, stale/last-seen GPS, or an offline timetable estimate. A schedule-derived ETA is not presented as a measured live arrival.
 - Route colors are mint for 165, amber for 133A, and blue for other routes.
-- The compact Super Island uses its short right-side text for the selected bus's immediate next stop plus its compact ETA (for example, `Ruby Hall 6m` or `Vadgaon S… ~8m`), even when the expanded view is following a farther user-selected destination. With stale GPS it retains the next-stop name and shows freshness (for example, `Ruby Hall GPS 3m`) rather than suggesting a current arrival estimate. The expanded Island and notification continue to show the full destination context.
+- The compact Super Island uses its short right-side text for the selected bus's immediate next stop plus its compact ETA (for example, `Ruby Hall 6m` or `Vadgaon S… ~8m`), even when the expanded view is following a farther user-selected destination. With stale GPS it retains the next-stop name and shows only the age (for example, `Ruby Hall 3m`), without adding a GPS label or suggesting a current arrival estimate. The expanded Island and notification continue to show the full destination and source context.
 
 ## Live direction marker
 
@@ -71,7 +71,7 @@ Automated coverage added/updated:
 - Target stop matching finds only downstream stops and preserves the schedule-offset arrival time for live predictions.
 - Unmatched/ambiguous trip state does not produce a target-stop prediction.
 - Bus/stop overlap follows the bus-first policy; stop hit slop, selected-direction stop preference, inherited destination clearing and explicit destination retention each have focused regression tests.
-- Compact Island text uses the selected vehicle's immediate next stop independently from a farther target stop; it includes a short ETA or GPS age as appropriate.
+- Compact Island text uses the selected vehicle's immediate next stop independently from a farther target stop; it includes a short ETA or unlabeled age as appropriate.
 
 Local validation on 2026-12-17:
 
@@ -101,7 +101,7 @@ No transit schedule JSON, departure/arrival values, service offsets or route tim
 
 To make the small bus and stop markers easier to use, selection now resolves taps by intent: the visible bus pill wins on overlap; stops have a 56 dp target; once a bus is selected, a nearby stop outside the visible pill selects its destination; and before a bus is selected, the nearer target wins. The selected bus's route is preferred when resolving a stop. If a different live bus makes the schedule screen's inherited destination clearly upstream, that inherited destination is cleared. A stop explicitly selected on the map is retained so the user can see that it is behind the bus.
 
-The compact Island's right-side field combines a shortened immediate next-stop label and its ETA (for example, `Vadgaon S… ~27m`), independently of a farther destination selected in the map. Stale positions keep the next-stop name but replace the ETA with GPS age. Full stop and tracking context remain available in the expanded notification/Island.
+The compact Island's right-side field combines a shortened immediate next-stop label and its ETA (for example, `Vadgaon S… ~27m`), independently of a farther destination selected in the map. Stale positions keep the next-stop name but replace the ETA with unlabeled age (for example, `Vadgaon S… 3m`). Full stop and tracking context remain available in the expanded notification/Island.
 
 Validation of this follow-up:
 

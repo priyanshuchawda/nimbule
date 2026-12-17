@@ -189,7 +189,7 @@ class HyperOsIslandTransitTest {
             bus, "Ruby Hall", "GPS 3m ago", "Stale GPS · 3m ago",
         )
 
-        assertThat(payload).contains("\"content\":\"Ruby Hall GPS 3m\"")
+        assertThat(payload).contains("\"content\":\"Ruby Hall 3m\"")
     }
 
     @Test

@@ -211,8 +211,8 @@ internal object HyperOsIslandTransit {
         val compactEta = when {
             freshness.startsWith("Stale", ignoreCase = true) ||
                 freshness.startsWith("Connection lost", ignoreCase = true) ->
-                eta.removePrefix("GPS ").substringBefore(" ago").let { "GPS $it" }.take(12)
-            eta.startsWith("GPS ", ignoreCase = true) -> eta.removePrefix("GPS ").substringBefore(" ago").let { "GPS $it" }.take(12)
+                eta.removePrefix("GPS ").substringBefore(" ago").take(8)
+            eta.startsWith("GPS ", ignoreCase = true) -> eta.removePrefix("GPS ").substringBefore(" ago").take(8)
             eta.contains("schedule", ignoreCase = true) -> {
                 val scheduledValue = eta.substringBefore(" ·").trim().removePrefix("~")
                     .removeSuffix(" min").removeSuffix("m")
