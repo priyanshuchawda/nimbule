@@ -1,0 +1,5 @@
+scenario,compilation_mode,shader_cache_dropped,iterations,min_ms,median_ms,p90_ms,p95_ms,max_ms,coefficient_variation
+coldStartupCompilationNone,None,FALSE,20,758.8,820.8,896.1,956.3,1126.9,0.101
+warmStartupCompilationNone,None,FALSE,20,271.8,293.0,410.9,432.3,507.3,0.191
+warmStartupDefaultCompilation,Default,FALSE,20,279.2,335.9,492.6,730.7,801.6,0.349
+hotStartupCompilationNone,None,FALSE,20,119.9,148.8,203.3,213.3,234.1,0.191
