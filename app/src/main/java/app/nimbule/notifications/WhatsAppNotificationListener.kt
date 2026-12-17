@@ -43,7 +43,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     private val controllerCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: android.media.MediaMetadata?) {
             MusicArtLoader.invalidateMetadataCache()
-            MusicPublisher.request(applicationContext)
+            MusicPublisher.request(applicationContext, refreshArtwork = true)
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -55,7 +55,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
 
         override fun onSessionDestroyed() {
-            MusicPublisher.request(applicationContext, force = true, immediate = true)
+            MusicArtLoader.invalidateMetadataCache()
+            MusicPublisher.request(applicationContext, force = true, immediate = true, refreshArtwork = true)
         }
     }
 
@@ -85,7 +86,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             MediaNotificationTracker.sync(activeNotifications)
         } catch (_: SecurityException) {
         }
-        MusicPublisher.request(applicationContext, force = true, immediate = true)
+        MusicPublisher.request(applicationContext, force = true, immediate = true, refreshArtwork = true)
         requestNotificationSync()
     }
 
@@ -138,7 +139,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                         generation,
                     )
                 }
-                MusicPublisher.request(applicationContext)
+                MusicPublisher.request(applicationContext, refreshArtwork = true)
             }
         }
         if (WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName) ||
@@ -150,7 +151,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (sbn == null) return
         if (MediaNotificationTracker.isMedia(sbn)) {
             MediaNotificationTracker.remove(sbn.packageName)
-            MusicPublisher.request(applicationContext, immediate = true)
+            MusicPublisher.request(applicationContext, immediate = true, refreshArtwork = true)
         }
         if (WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName) ||
             sbn.notification.category == android.app.Notification.CATEGORY_MISSED_CALL
@@ -202,7 +203,8 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         val listenerComponent = ComponentName(this, WhatsAppNotificationListener::class.java)
         val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
             bindAllControllers(controllers.orEmpty())
-            MusicPublisher.request(applicationContext, immediate = true)
+            MusicArtLoader.invalidateMetadataCache()
+            MusicPublisher.request(applicationContext, immediate = true, refreshArtwork = true)
         }
         mediaListener = sessionsListener
         try {

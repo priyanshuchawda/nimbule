@@ -14,6 +14,8 @@ class MusicActionPolicyTest {
         assertThat(MusicArtStore.shouldReplace(MusicArtStore.Source.SESSION, MusicArtStore.Source.APP_ICON)).isFalse()
         assertThat(MusicArtStore.shouldReplace(MusicArtStore.Source.SESSION, MusicArtStore.Source.NOTIFICATION)).isFalse()
         assertThat(MusicArtStore.shouldReplace(MusicArtStore.Source.APP_ICON, MusicArtStore.Source.NOTIFICATION)).isTrue()
+        assertThat(MusicArtStore.shouldEnrichArtwork(MusicArtStore.Source.SESSION, explicitMetadataRefresh = false)).isFalse()
+        assertThat(MusicArtStore.shouldEnrichArtwork(MusicArtStore.Source.SESSION, explicitMetadataRefresh = true)).isTrue()
     }
 
     @Test

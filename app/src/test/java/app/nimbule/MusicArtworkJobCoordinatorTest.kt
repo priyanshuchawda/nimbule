@@ -19,13 +19,14 @@ class MusicArtworkJobCoordinatorTest {
         var loads = 0
         var fastMetadataPublished = false
 
-        assertThat(coordinator.request("track-a") {
+        val first = coordinator.request("track-a") { _ ->
             loads++
             started.complete(Unit)
             release.await()
-        }).isTrue()
+        }
         fastMetadataPublished = true
-        assertThat(coordinator.request("track-a") { loads++ }).isFalse()
+        val duplicate = coordinator.request("track-a") { _ -> loads++ }
+        assertThat(duplicate).isEqualTo(first)
 
         runCurrent()
         assertThat(started.isCompleted).isTrue()
@@ -42,7 +43,7 @@ class MusicArtworkJobCoordinatorTest {
         val releaseOld = CompletableDeferred<Unit>()
         val committed = mutableListOf<String>()
 
-        coordinator.request("old") {
+        coordinator.request("old") { _ ->
             oldStarted.complete(Unit)
             try {
                 releaseOld.await()
@@ -54,7 +55,7 @@ class MusicArtworkJobCoordinatorTest {
         runCurrent()
         assertThat(oldStarted.isCompleted).isTrue()
 
-        coordinator.request("new") { committed += "new" }
+        coordinator.request("new") { _ -> committed += "new" }
         runCurrent()
 
         assertThat(committed).contains("old-cleanup")
@@ -67,7 +68,7 @@ class MusicArtworkJobCoordinatorTest {
         val coordinator = MusicArtworkJobCoordinator(this)
         val started = CompletableDeferred<Unit>()
         var cleaned = false
-        coordinator.request("track") {
+        coordinator.request("track") { _ ->
             started.complete(Unit)
             try {
                 CompletableDeferred<Unit>().await()
@@ -81,5 +82,32 @@ class MusicArtworkJobCoordinatorTest {
         coordinator.cancel()
         runCurrent()
         assertThat(cleaned).isTrue()
+    }
+
+    @Test
+    fun requestTokenPreventsOldATaskFromMasqueradingAsNewAAfterABA() = runTest {
+        val coordinator = MusicArtworkJobCoordinator(this)
+        val oldAStarted = CompletableDeferred<Unit>()
+        val oldA = coordinator.request("A") { token ->
+            oldAStarted.complete(Unit)
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                assertThat(coordinator.isCurrent(token)).isFalse()
+            }
+        }
+        runCurrent()
+        assertThat(oldAStarted.isCompleted).isTrue()
+
+        coordinator.request("B") { kotlinx.coroutines.awaitCancellation() }
+        val newA = coordinator.request("A", restart = true) { kotlinx.coroutines.awaitCancellation() }
+        runCurrent()
+
+        assertThat(newA.identity).isEqualTo(oldA.identity)
+        assertThat(newA.sequence).isGreaterThan(oldA.sequence)
+        assertThat(coordinator.isCurrent(oldA)).isFalse()
+        assertThat(coordinator.isCurrent(newA)).isTrue()
+        coordinator.cancel()
+        runCurrent()
     }
 }

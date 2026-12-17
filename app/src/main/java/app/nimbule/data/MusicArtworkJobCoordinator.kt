@@ -13,39 +13,49 @@ internal class MusicArtworkJobCoordinator(
     private val context: CoroutineContext = EmptyCoroutineContext,
 ) {
     private val lock = Any()
-    private var identity: String? = null
-    private var job: Job? = null
+    internal data class Request(val identity: String, val sequence: Long)
 
-    /** Returns false when an equivalent job is already running. */
-    fun request(trackIdentity: String, work: suspend () -> Unit): Boolean = synchronized(lock) {
-        if (job?.isActive == true && identity == trackIdentity) return@synchronized false
+    private var request: Request? = null
+    private var job: Job? = null
+    private var nextSequence = 0L
+
+    /** Same-track callbacks coalesce unless metadata explicitly requests artwork revalidation. */
+    fun request(
+        trackIdentity: String,
+        restart: Boolean = false,
+        work: suspend (Request) -> Unit,
+    ): Request = synchronized(lock) {
+        if (job?.isActive == true && request?.identity == trackIdentity && !restart) {
+            return@synchronized request!!
+        }
         job?.cancel()
-        identity = trackIdentity
+        val token = Request(trackIdentity, ++nextSequence)
+        request = token
         lateinit var scheduled: Job
         scheduled = scope.launch(context, start = CoroutineStart.LAZY) {
             try {
-                work()
+                work(token)
             } finally {
                 synchronized(lock) {
-                    if (job === scheduled) {
+                    if (job === scheduled && request == token) {
                         job = null
-                        identity = null
+                        request = null
                     }
                 }
             }
         }
         job = scheduled
         scheduled.start()
-        true
+        token
     }
 
     fun cancel() = synchronized(lock) {
         job?.cancel()
         job = null
-        identity = null
+        request = null
     }
 
-    fun isCurrent(trackIdentity: String): Boolean = synchronized(lock) {
-        identity == trackIdentity && job?.isActive == true
+    fun isCurrent(token: Request): Boolean = synchronized(lock) {
+        request == token && job?.isActive == true
     }
 }

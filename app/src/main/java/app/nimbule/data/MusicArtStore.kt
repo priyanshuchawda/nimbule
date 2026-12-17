@@ -18,6 +18,7 @@ object MusicArtStore {
     @Volatile private var cachedBitmap: Bitmap? = null
     private val cacheLock = Any()
     private val fileLocks = Array(32) { Any() }
+    private val fileLeases = ArtworkFileLeases()
 
     enum class Source(val precedence: Int) {
         APP_ICON(0), NOTIFICATION(1), SESSION(2)
@@ -25,6 +26,9 @@ object MusicArtStore {
 
     internal fun shouldReplace(current: Source?, incoming: Source): Boolean =
         current == null || incoming.precedence >= current.precedence
+
+    internal fun shouldEnrichArtwork(current: Source?, explicitMetadataRefresh: Boolean): Boolean =
+        explicitMetadataRefresh || current != Source.SESSION
 
     private data class StoredArt(
         val fileName: String,
@@ -39,6 +43,7 @@ object MusicArtStore {
         val fallbackIdentity: String?,
         val hash: String,
         val source: Source,
+        internal val lease: ArtworkFileLeases.Lease,
     )
 
     fun save(
@@ -54,7 +59,11 @@ object MusicArtStore {
             return ""
         }
         val prepared = prepare(context, bitmap, identity, fallbackIdentity, knownFingerprint, source)
-        commit(context, prepared)
+        try {
+            commit(context, prepared)
+        } finally {
+            discard(context, prepared)
+        }
         return prepared.hash
     }
 
@@ -73,42 +82,48 @@ object MusicArtStore {
         val boundIdentity = identity ?: current?.takeIf { it.fileName == dest.name }?.identity
         val boundFallbackIdentity = fallbackIdentity
             ?: current?.takeIf { it.fileName == dest.name }?.fallbackIdentity
-        if (!dest.exists()) synchronized(fileLocks[(dest.name.hashCode() and Int.MAX_VALUE) % fileLocks.size]) {
+        val lease = synchronized(fileLock(dest.name)) {
             if (!dest.exists()) writeBitmapAtomically(dest, bitmap)
+            fileLeases.acquire(dest.name)
         }
-        return PreparedArt(dest.name, boundIdentity, boundFallbackIdentity, hash, source)
+        return PreparedArt(dest.name, boundIdentity, boundFallbackIdentity, hash, source, lease)
     }
 
     /** Atomically makes a previously staged artwork file current. */
     @Synchronized
     internal fun commit(context: Context, prepared: PreparedArt): Boolean {
-        val dest = File(context.filesDir, prepared.fileName)
-        check(validArtFileName(prepared.fileName) && dest.exists()) { "Prepared artwork is unavailable" }
-        val current = readStoredArt(context)
-        val sameSubject = current != null && (
-            current.identity == prepared.identity ||
-                current.fallbackIdentity == prepared.identity ||
-                prepared.fallbackIdentity == current.identity ||
-                (current.fallbackIdentity != null && current.fallbackIdentity == prepared.fallbackIdentity)
-            )
-        if (sameSubject && !shouldReplace(current.source, prepared.source)) return false
-        if (current?.fileName == prepared.fileName && current.identity == prepared.identity &&
-            current.fallbackIdentity == prepared.fallbackIdentity && current.source == prepared.source
-        ) return true
-        writeStateAtomically(context, StoredArt(prepared.fileName, prepared.identity, prepared.fallbackIdentity, prepared.source))
-        File(context.filesDir, LEGACY_POINTER).delete()
-        File(context.filesDir, LEGACY_TITLE).delete()
-        File(context.filesDir, LEGACY_ART).delete()
-        pruneOld(context, keep = prepared.fileName)
-        if (cachedName != prepared.fileName) clearCache()
-        return true
+        synchronized(fileLock(prepared.fileName)) {
+            val dest = File(context.filesDir, prepared.fileName)
+            check(validArtFileName(prepared.fileName) && dest.exists()) { "Prepared artwork is unavailable" }
+            val current = readStoredArt(context)
+            val sameSubject = current != null && (
+                current.identity == prepared.identity ||
+                    current.fallbackIdentity == prepared.identity ||
+                    prepared.fallbackIdentity == current.identity ||
+                    (current.fallbackIdentity != null && current.fallbackIdentity == prepared.fallbackIdentity)
+                )
+            if (sameSubject && !shouldReplace(current.source, prepared.source)) return false
+            if (current?.fileName == prepared.fileName && current.identity == prepared.identity &&
+                current.fallbackIdentity == prepared.fallbackIdentity && current.source == prepared.source
+            ) return false
+            writeStateAtomically(context, StoredArt(prepared.fileName, prepared.identity, prepared.fallbackIdentity, prepared.source))
+            File(context.filesDir, LEGACY_POINTER).delete()
+            File(context.filesDir, LEGACY_TITLE).delete()
+            File(context.filesDir, LEGACY_ART).delete()
+            pruneOld(context, keep = prepared.fileName)
+            if (cachedName != prepared.fileName) clearCache()
+            return true
+        }
     }
 
     @Synchronized
     internal fun discard(context: Context, prepared: PreparedArt) {
-        val current = readStoredArt(context)
-        if (current?.fileName != prepared.fileName) {
-            File(context.filesDir, prepared.fileName).delete()
+        synchronized(fileLock(prepared.fileName)) {
+            if (!prepared.lease.release()) return
+            val current = readStoredArt(context)
+            if (current?.fileName != prepared.fileName && fileLeases.referenceCount(prepared.fileName) == 0) {
+                File(context.filesDir, prepared.fileName).delete()
+            }
         }
     }
 
@@ -214,7 +229,11 @@ object MusicArtStore {
         File(context.filesDir, LEGACY_POINTER).delete()
         File(context.filesDir, LEGACY_TITLE).delete()
         File(context.filesDir, LEGACY_ART).delete()
-        context.filesDir.listFiles { f -> f.name.startsWith("nimbule_art_") }?.forEach { it.delete() }
+        context.filesDir.listFiles { f -> f.name.startsWith("nimbule_art_") }?.forEach { file ->
+            synchronized(fileLock(file.name)) {
+                if (fileLeases.referenceCount(file.name) == 0) file.delete()
+            }
+        }
     }
 
     fun fingerprint(bitmap: Bitmap): String {
@@ -310,8 +329,18 @@ object MusicArtStore {
     private fun pruneOld(context: Context, keep: String) {
         context.filesDir.listFiles { f ->
             f.name.startsWith("nimbule_art_") && f.name != keep
-        }?.forEach { it.delete() }
+        }?.forEach { file ->
+            synchronized(fileLock(file.name)) {
+                val current = readStoredArt(context)
+                if (current?.fileName != file.name && fileLeases.referenceCount(file.name) == 0) {
+                    file.delete()
+                }
+            }
+        }
     }
+
+    private fun fileLock(fileName: String): Any =
+        fileLocks[(fileName.hashCode() and Int.MAX_VALUE) % fileLocks.size]
 
     private fun clearCache() {
         synchronized(cacheLock) {

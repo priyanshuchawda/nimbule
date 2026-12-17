@@ -22,6 +22,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -64,14 +66,19 @@ object MusicPublisher {
         val snapshot: Snapshot,
     )
 
-    fun request(context: Context, force: Boolean = false, immediate: Boolean = false) {
+    fun request(
+        context: Context,
+        force: Boolean = false,
+        immediate: Boolean = false,
+        refreshArtwork: Boolean = false,
+    ) {
         val app = context.applicationContext
         synchronized(requestLock) {
             val generation = publicationGate.begin(force)
             debounceJob?.cancel()
             debounceJob = scope.launch {
                 if (!immediate) delay(50)
-                pushNow(app, force = force, generation = generation)
+                pushNow(app, force = force, generation = generation, refreshArtwork = refreshArtwork)
             }
         }
     }
@@ -112,13 +119,16 @@ object MusicPublisher {
             fallbackIdentity = null,
             source = MusicArtStore.Source.NOTIFICATION,
         )
-        val committed = artworkMutex.withLock {
-            publicationGate.runIfCurrent(generation) {
-                MusicArtStore.commit(app, prepared)
+        return try {
+            artworkMutex.withLock {
+                currentCoroutineContext().ensureActive()
+                publicationGate.runIfCurrent(generation) {
+                    MusicArtStore.commit(app, prepared)
+                } ?: false
             }
-        } ?: false
-        if (!committed) MusicArtStore.discard(app, prepared)
-        return committed
+        } finally {
+            MusicArtStore.discard(app, prepared)
+        }
     }
 
     /** Read session and write Glance state for one id — safe to call from provideGlance (no update()). */
@@ -145,14 +155,19 @@ object MusicPublisher {
     }
 
     suspend fun pushNow(context: Context, force: Boolean = false) =
-        pushNow(context, force, publicationGate.begin(force))
+        pushNow(context, force, publicationGate.begin(force), refreshArtwork = false)
 
-    private suspend fun pushNow(context: Context, force: Boolean, generation: Long) =
+    private suspend fun pushNow(
+        context: Context,
+        force: Boolean,
+        generation: Long,
+        refreshArtwork: Boolean,
+    ) =
         M1Trace.asyncSpan("MusicPublisher.pushNow") {
         val app = context.applicationContext
         if (!publicationGate.isCurrent(generation)) return@asyncSpan
         if (!MusicTicker.hasAnyMusicWidget(app)) {
-            artworkJobs.cancel()
+            cancelArtworkIfCurrent(generation)
             MusicTicker.schedule(app, keepAlive = false)
             return@asyncSpan
         }
@@ -160,7 +175,7 @@ object MusicPublisher {
         // Capture only playback/metadata state on the fast lane. URI art, decoding, hashing and
         // encoding run in scheduleArtworkEnrichment after this snapshot is visible to the widget.
         val captured = captureFast(app)
-        if (captured.track == null) artworkJobs.cancel()
+        if (captured.track == null) cancelArtworkIfCurrent(generation)
         if (!publicationGate.isCurrent(generation)) return@asyncSpan
         val fingerprint = captured.fingerprint
         val shouldPublish = mutex.withLock {
@@ -199,7 +214,7 @@ object MusicPublisher {
         // Even if the visible metadata was unchanged, retry missing artwork when a new source
         // event arrives. This job cannot hold the publisher mutex or block later metadata.
         if (captured.track != null && publicationGate.isCurrent(generation)) {
-            scheduleArtworkEnrichment(app, captured.track, generation)
+            scheduleArtworkEnrichment(app, captured.track, generation, refreshArtwork)
         }
         if (!shouldPublish) return@asyncSpan
         }
@@ -309,25 +324,38 @@ object MusicPublisher {
         return Snapshot(mode, track, device)
     }
 
-    private fun scheduleArtworkEnrichment(app: Context, track: MusicNowPlaying?, generation: Long) {
+    private fun scheduleArtworkEnrichment(
+        app: Context,
+        track: MusicNowPlaying?,
+        generation: Long,
+        refreshArtwork: Boolean = false,
+    ) {
         track ?: return
         val identity = MusicArtIdentity.forTrack(track)
-        if (!publicationGate.isCurrent(generation) || MusicArtStore.hasSessionArtworkForTrack(app, track)) return
+        val existingSource = MusicArtStore.sourceForTrack(app, track)
+        if (!publicationGate.isCurrent(generation) ||
+            !MusicArtStore.shouldEnrichArtwork(existingSource, refreshArtwork)
+        ) return
         synchronized(requestLock) {
             if (!publicationGate.isCurrent(generation)) return
             artworkJobGeneration = generation
-            artworkJobs.request(identity) {
-                enrichArtwork(app, track, identity)
+            artworkJobs.request(identity, restart = refreshArtwork) { requestToken ->
+                enrichArtwork(app, track, requestToken)
             }
         }
     }
 
-    private suspend fun enrichArtwork(app: Context, track: MusicNowPlaying, identity: String) {
+    private suspend fun enrichArtwork(
+        app: Context,
+        track: MusicNowPlaying,
+        requestToken: MusicArtworkJobCoordinator.Request,
+    ) {
+        val identity = requestToken.identity
         var prepared: MusicArtStore.PreparedArt? = null
         var committed = false
         try {
             artworkMutex.withLock {
-                if (!isArtworkRequestCurrent(identity)) return@withLock
+                if (!isArtworkRequestCurrent(requestToken)) return@withLock
                 val active = MusicSessionReader.readActiveSnapshot(app, includeArtwork = true)
                     ?: return@withLock
                 if (MusicArtIdentity.forTrack(active.track) != identity) return@withLock
@@ -353,9 +381,10 @@ object MusicPublisher {
                     knownFingerprint = active.track.artHash.takeIf(String::isNotBlank),
                     source = source,
                 )
+                currentCoroutineContext().ensureActive()
                 val currentTrack = MusicSessionReader.readActive(app)
                 if (currentTrack == null || MusicArtIdentity.forTrack(currentTrack) != identity ||
-                    !isArtworkRequestCurrent(identity)
+                    !isArtworkRequestCurrent(requestToken)
                 ) return@withLock
                 val latestGeneration = synchronized(requestLock) { artworkJobGeneration }
                 committed = publicationGate.runIfCurrent(latestGeneration) {
@@ -364,12 +393,16 @@ object MusicPublisher {
             }
             if (committed) request(app, force = true, immediate = true)
         } finally {
-            if (!committed) prepared?.let { MusicArtStore.discard(app, it) }
+            prepared?.let { MusicArtStore.discard(app, it) }
         }
     }
 
-    private fun isArtworkRequestCurrent(identity: String): Boolean = synchronized(requestLock) {
-        artworkJobs.isCurrent(identity) && publicationGate.isCurrent(artworkJobGeneration)
+    private fun isArtworkRequestCurrent(request: MusicArtworkJobCoordinator.Request): Boolean = synchronized(requestLock) {
+        artworkJobs.isCurrent(request) && publicationGate.isCurrent(artworkJobGeneration)
+    }
+
+    private fun cancelArtworkIfCurrent(generation: Long) = synchronized(requestLock) {
+        if (publicationGate.isCurrent(generation)) artworkJobs.cancel()
     }
 
     private fun cachedSnapshot(generation: Long): Snapshot? {
@@ -405,20 +438,6 @@ object MusicPublisher {
             snap.track != null -> repo.save(snap.track)
             else -> repo.clear()
         }
-    }
-
-    private fun prepareFallbackArt(app: Context, track: MusicNowPlaying): MusicArtStore.PreparedArt? {
-        if (MusicArtStore.loadForTrack(app, track) != null) return null
-        // Last resort only — never overwrite a real thumbnail with the app icon.
-        val pkg = track.packageName.ifBlank { return null }
-        val bitmap = MusicArtLoader.appIcon(app, pkg) ?: return null
-        return MusicArtStore.prepare(
-            app,
-            bitmap,
-            identity = MusicArtIdentity.forTrack(track),
-            fallbackIdentity = MusicArtIdentity.forNotification(track.packageName, track.title, track.artist),
-            source = MusicArtStore.Source.APP_ICON,
-        )
     }
 
     private fun clearArtIfEmpty(app: Context, snap: Snapshot, generation: Long): Boolean {
