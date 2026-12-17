@@ -1,7 +1,9 @@
 # M5.3.2 — Final Artwork Concurrency Hardening
 
-Date: 2026-12-17  
-Starting commit: `f8b5a6b`  
+Date: 2026-12-17
+
+Starting commit: `f8b5a6b`
+
 Scope: artwork replacement, request ordering, staged-file ownership, and debug-device update.
 
 ## Findings and changes
