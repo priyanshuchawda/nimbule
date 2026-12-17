@@ -71,6 +71,7 @@ class TransitIslandTrackingService : Service() {
                     null,
                     if (config.isEstimated) "Starting offline timetable tracking…" else "Connecting to live bus positions…",
                     SUPPORT_PENDING,
+                    config.targetStopName,
                 ),
             ),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
@@ -120,21 +121,21 @@ class TransitIslandTrackingService : Service() {
                     }
                     save(config, currentBus)
                     failures = 0
-                    message = trackingStatus(currentBus, currentMatch, absentFromFeed = false)
+                    message = trackingStatus(currentBus, currentMatch, absentFromFeed = false, config.targetStopName)
                 } else {
                     failures += 1
                     nextDelay = retryDelay(failures)
-                    message = trackingStatus(currentBus, currentMatch, absentFromFeed = true)
+                    message = trackingStatus(currentBus, currentMatch, absentFromFeed = true, config.targetStopName)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 failures += 1
                 nextDelay = retryDelay(failures)
-                message = trackingStatus(currentBus, currentMatch, absentFromFeed = true)
+                message = trackingStatus(currentBus, currentMatch, absentFromFeed = true, config.targetStopName)
             }
             if (generation != requestGeneration) return
-            updateNotification(currentBus, currentMatch, message, support)
+            updateNotification(currentBus, currentMatch, message, support, config.targetStopName)
             delay(nextDelay)
         }
     }
@@ -155,7 +156,7 @@ class TransitIslandTrackingService : Service() {
             runCatching { PmpmlOfflineBusEstimator.prepare(routes, schedules) }.getOrNull()
         } else null
         if (prepared == null) {
-            updateNotification(startingBus, null, "Offline trip details are unavailable", support)
+            updateNotification(startingBus, null, "Offline trip details are unavailable", support, config.targetStopName)
             stopSelf()
             return
         }
@@ -191,11 +192,15 @@ class TransitIslandTrackingService : Service() {
                 ).takeIf { match -> match.confidence != PmpmlMatchConfidence.NONE && match.tripId == config.tripId }
             }
             save(config, currentBus)
-            val eta = currentBus.nextStopArrivalEpochSeconds?.let { arrival ->
+            val targetedStop = PmpmlLiveScheduleMatcher.predictionForStop(currentMatch, config.targetStopName)
+            val eta = targetedStop?.estimatedEpochSeconds?.let { arrival ->
+                val minutes = ((arrival - now / 1_000L + 59L) / 60L).coerceAtLeast(0L)
+                "Arriving at ${targetedStop.name} · ${minutes} min"
+            } ?: currentBus.nextStopArrivalEpochSeconds?.let { arrival ->
                 val minutes = ((arrival - now / 1_000L + 59L) / 60L).coerceAtLeast(0L)
                 currentBus.nextStopName?.let { "Arriving at $it · ${minutes} min" } ?: "Next stop in ${minutes} min"
             } ?: "At final stop"
-            updateNotification(currentBus, currentMatch, "Offline timetable estimate · $eta", support)
+            updateNotification(currentBus, currentMatch, "Offline timetable estimate · $eta", support, config.targetStopName)
             delay(TransitRefreshPolicy.offlineIntervalMs(batterySaver = false))
         }
     }
@@ -207,18 +212,25 @@ class TransitIslandTrackingService : Service() {
         bus: PmpmlLiveBus,
         match: PmpmlLiveScheduleMatch?,
         absentFromFeed: Boolean,
+        targetStopName: String?,
     ): String {
         val age = ((System.currentTimeMillis() / 1_000L) - bus.fixEpochSeconds).coerceAtLeast(0L)
-        val eta = match?.estimatedArrivalEpochSeconds?.takeIf { it > System.currentTimeMillis() / 1_000L }
+        val targeted = PmpmlLiveScheduleMatcher.predictionForStop(match, targetStopName)
+        val eta = (targeted?.estimatedEpochSeconds ?: match?.estimatedArrivalEpochSeconds)
+            ?.takeIf { bus.isEstimated || age <= 120L && match?.confidence == PmpmlMatchConfidence.HIGH }
+            ?.takeIf { it > System.currentTimeMillis() / 1_000L }
         if (bus.isEstimated) {
-            val eta = bus.nextStopArrivalEpochSeconds?.let { ((it - System.currentTimeMillis() / 1_000L + 59L) / 60L).coerceAtLeast(0L) }
-            return bus.nextStopName?.let { "Offline estimate · $it${eta?.let { value -> " · $value min" }.orEmpty()}" }
+            val offlineStop = targeted?.name ?: targetStopName ?: bus.nextStopName
+            val offlineEta = targeted?.estimatedEpochSeconds ?: bus.nextStopArrivalEpochSeconds
+            val minutes = offlineEta?.let { ((it - System.currentTimeMillis() / 1_000L + 59L) / 60L).coerceAtLeast(0L) }
+            return offlineStop?.let { "Offline estimate · $it${minutes?.let { value -> " · $value min" }.orEmpty()}" }
                 ?: "Offline timetable estimate"
         }
         return when {
             absentFromFeed -> "${if (age > 120L) "Connection lost" else "Bus not in latest GPS update"} · last fix ${ageText(age)}"
             age > 120L -> "Stale GPS · last fix ${ageText(age)}"
-            eta != null -> "Arriving at ${match?.nextStop ?: "next stop"} · ${((eta - System.currentTimeMillis() / 1_000L + 59) / 60).coerceAtLeast(1)} min"
+            eta != null -> "Arriving at ${targeted?.name ?: match?.nextStop ?: "next stop"} · ${((eta - System.currentTimeMillis() / 1_000L + 59) / 60).coerceAtLeast(1)} min"
+            !targetStopName.isNullOrBlank() -> "Following toward $targetStopName · GPS ${ageText(age)}"
             else -> "Live GPS · last fix ${ageText(age)}"
         }
     }
@@ -234,8 +246,9 @@ class TransitIslandTrackingService : Service() {
         match: PmpmlLiveScheduleMatch?,
         status: String,
         support: HyperOsIslandTransit.Support,
+        targetStopName: String?,
     ) {
-        val notification = buildNotification(bus, match, status, support) ?: return
+        val notification = buildNotification(bus, match, status, support, targetStopName) ?: return
         getSystemService(android.app.NotificationManager::class.java)
             ?.notify(HyperOsIslandTransit.NOTIFICATION_ID, notification)
     }
@@ -245,6 +258,7 @@ class TransitIslandTrackingService : Service() {
         match: PmpmlLiveScheduleMatch?,
         status: String,
         support: HyperOsIslandTransit.Support,
+        targetStopName: String?,
     ): Notification? = HyperOsIslandTransit.buildNotification(
         context = this,
         bus = bus,
@@ -252,6 +266,7 @@ class TransitIslandTrackingService : Service() {
         nowEpochSeconds = System.currentTimeMillis() / 1_000L,
         tracking = true,
         statusMessage = status,
+        targetStopName = targetStopName,
         stopPendingIntent = stopPendingIntent(),
         openPendingIntent = PendingIntent.getActivity(
             this,
@@ -306,7 +321,7 @@ class TransitIslandTrackingService : Service() {
         val entityKey = prefs.getString(PREF_ENTITY_KEY, null)
         if (isEstimated && (tripId.isNullOrBlank() || entityKey.isNullOrBlank())) return@let null
         if (!isEstimated && vehicleId.isNullOrBlank()) return@let null
-        TrackingConfig(routeId, routeNumber, isEstimated, entityKey, tripId, vehicleId)
+        TrackingConfig(routeId, routeNumber, isEstimated, entityKey, tripId, vehicleId, prefs.getString(PREF_TARGET_STOP, null))
     }
 
     private fun restoreBus(): PmpmlLiveBus? {
@@ -339,6 +354,7 @@ class TransitIslandTrackingService : Service() {
             .putString(PREF_ENTITY_KEY, config.entityKey)
             .putString(PREF_TRIP_ID, config.tripId)
             .putString(PREF_VEHICLE_ID, config.vehicleId)
+            .putString(PREF_TARGET_STOP, config.targetStopName)
             .putString(PREF_LABEL, bus.reportedLicensePlate ?: bus.vehicleLabel)
             .putString(PREF_NEXT_STOP, bus.nextStopName)
             .putLong(PREF_NEXT_STOP_ETA, bus.nextStopArrivalEpochSeconds ?: 0L)
@@ -368,6 +384,7 @@ class TransitIslandTrackingService : Service() {
         val entityKey: String?,
         val tripId: String?,
         val vehicleId: String?,
+        val targetStopName: String?,
     ) {
         fun toIntent(context: Context): Intent = Intent(context, TransitIslandTrackingService::class.java).apply {
             action = ACTION_START
@@ -377,6 +394,7 @@ class TransitIslandTrackingService : Service() {
             putExtra(EXTRA_IS_ESTIMATED, isEstimated)
             putExtra(EXTRA_ENTITY_KEY, entityKey)
             putExtra(EXTRA_TRIP_ID, tripId)
+            putExtra(EXTRA_TARGET_STOP, targetStopName)
         }
 
         companion object {
@@ -389,7 +407,8 @@ class TransitIslandTrackingService : Service() {
                 val entityKey = intent.getStringExtra(EXTRA_ENTITY_KEY)?.takeIf(String::isNotBlank)
                 if (isEstimated && (tripId == null || entityKey == null)) return null
                 if (!isEstimated && vehicleId == null) return null
-                return TrackingConfig(routeId, routeNumber, isEstimated, entityKey, tripId, vehicleId)
+                return TrackingConfig(routeId, routeNumber, isEstimated, entityKey, tripId, vehicleId,
+                    intent.getStringExtra(EXTRA_TARGET_STOP)?.takeIf(String::isNotBlank))
             }
         }
     }
@@ -413,6 +432,7 @@ class TransitIslandTrackingService : Service() {
         private const val EXTRA_IS_ESTIMATED = "is_estimated"
         private const val EXTRA_ENTITY_KEY = "entity_key"
         private const val EXTRA_TRIP_ID = "trip_id"
+        private const val EXTRA_TARGET_STOP = "target_stop"
         private const val EXTRA_NEXT_STOP = "next_stop"
         private const val EXTRA_NEXT_STOP_ETA = "next_stop_eta"
         private const val REQUEST_STOP = 16505
@@ -424,6 +444,7 @@ class TransitIslandTrackingService : Service() {
         private const val PREF_IS_ESTIMATED = "island_is_estimated"
         private const val PREF_ENTITY_KEY = "island_entity_key"
         private const val PREF_TRIP_ID = "island_trip_id"
+        private const val PREF_TARGET_STOP = "island_target_stop"
         private const val PREF_LABEL = "island_vehicle_label"
         private const val PREF_LATITUDE = "island_latitude"
         private const val PREF_LONGITUDE = "island_longitude"
@@ -431,7 +452,7 @@ class TransitIslandTrackingService : Service() {
         private const val PREF_NEXT_STOP = "island_next_stop"
         private const val PREF_NEXT_STOP_ETA = "island_next_stop_eta"
 
-        fun start(context: Context, bus: PmpmlLiveBus): Boolean {
+        fun start(context: Context, bus: PmpmlLiveBus, targetStopName: String? = null): Boolean {
             if (!TransitIslandTrackerPolicy.isTrackable(bus)) return false
             val config = TrackingConfig(
                 routeId = bus.routeId,
@@ -440,6 +461,7 @@ class TransitIslandTrackingService : Service() {
                 entityKey = bus.entityKey.takeIf { bus.isEstimated },
                 tripId = bus.tripId,
                 vehicleId = bus.vehicleId,
+                targetStopName = targetStopName,
             )
             val intent = config.toIntent(context).apply {
                 putExtra(EXTRA_LATITUDE, bus.latitude)

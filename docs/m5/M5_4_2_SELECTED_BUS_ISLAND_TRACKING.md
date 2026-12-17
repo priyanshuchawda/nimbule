@@ -14,9 +14,29 @@ This addendum documents the user-facing flow for following a bus selected direct
 
 The selected bus is the one represented by the highlighted marker; opening the map alone does not start tracking. In offline mode the selected identity is a scheduled trip instance, not a physical vehicle. In live mode it is a specific feed vehicle with a stable vehicle ID.
 
+### Choose a bus and destination stop
+
+The map supports the requested stop-first workflow:
+
+1. Tap a route stop on the map. The chosen stop is highlighted and the sheet shows the target.
+2. Tap the moving bus marker. Its detail panel identifies the selected vehicle.
+3. Tap **Follow Route [number] to [stop]**.
+
+You can also select the bus first and then tap a stop. If no destination is selected, the action follows the bus toward its next stop. Bus markers receive a hit area slightly larger than their drawn pill; stops use a 44 dp radius. A tap inside a bus marker takes priority over a nearby stop. Direction-specific route variants are checked against the selected route's actual stop list (and a matched trip), rather than requiring identical route IDs. For a high-confidence live trip match, a stop already passed is rejected rather than given a misleading ETA.
+
+### Arrival estimate for the selected stop
+
+- **Live:** the selected bus is matched to a plausible local schedule. The observed position and its fix time determine a schedule offset, which is applied to the later stop arrivals. The Island shows an arrival estimate only for a fresh fix and a high-confidence trip match. Otherwise it says it is following toward the selected stop and shows GPS freshness without inventing a time.
+- **Offline:** the existing exact trip identity and timetable interpolation provide the selected stop's scheduled estimate. The notification labels it as an offline schedule estimate; road traffic delays are not represented.
+- **Unsupported or ambiguous match:** the selected vehicle can still be followed live when its stable feed ID is available, but a time is withheld. Offline tracking requires the selected exact trip already present in the existing estimator.
+
+Target stop name is persisted with the service session so updates continue to describe the same destination after the map closes or the process is recreated.
+
 ## Implementation
 
-- The map hit radius is 44 dp. The nearest visible bus marker within that radius becomes selected, and its panel exposes the tracking action.
+- Stops use a 44 dp hit radius; bus markers use an expanded hit area around the visible pill. Selecting a marker opens that vehicle's details and follow action.
+- Switching between live GPS and offline estimates immediately clears the prior source snapshot and vehicle selection. Old offline estimates therefore cannot appear under the live label while GPS loads, and old GPS points cannot be mistaken for offline estimates.
+- The selected, in-service timetable state no longer repeats an explanatory paragraph; the tracking-source and stop details remain visible. Upcoming, expired and unmatched departures still retain actionable status text.
 - Live tracking persists route ID, route number and feed vehicle ID. Refresh requests are scoped to that route and subsequent snapshots are matched to the exact vehicle, so the service does not silently switch to another bus on the same route.
 - Offline tracking persists route ID, route number, trip ID and the estimator's exact `entityKey` (including service date). The service reuses the current bundled route and schedule data through `PmpmlOfflineBusEstimator`; it does not select another trip by route number alone.
 - The foreground service publishes an ongoing, updatable notification. When the device reports Xiaomi Focus protocol support and grants Focus access, the notification includes the documented local Focus payload. The same notification remains the fallback surface on other Android builds.
@@ -45,17 +65,20 @@ Automated coverage added/updated:
 - Offline payload labels the position as a timetable estimate and remains updatable.
 - A zero orientation from the feed is parsed as missing.
 - A missing heading on an eastbound route is inferred from route geometry.
+- Target stop matching finds only downstream stops and preserves the schedule-offset arrival time for live predictions.
+- Unmatched/ambiguous trip state does not produce a target-stop prediction.
 
 Local validation on 2026-12-17:
 
-- `:app:testDebugUnitTest`: 233 tests passed, 0 failures, 0 errors.
+- `:app:testDebugUnitTest`: 234 tests passed, 0 failures, 0 errors.
 - `:app:lintDebug`: passed.
 - `:app:assembleDebug`: passed.
-- `adb install -r app/build/outputs/apk/debug/app-debug.apk`: succeeded for `app.nimbule.debug` (version `0.9.24-debug`, version code 56); this was an in-place update.
-- The post-install home-screen capture still showed “6 widgets placed”. No `FATAL EXCEPTION` or `ANR in app.nimbule.debug` match was found in the sampled recent logcat buffer. This is a short smoke check, not proof of crash-free operation.
-- Debug APK SHA-256: `41BD4C7876CBCA14E92D56F3007601B0294B9897975E96B59180F09EB50B9958`.
-
-The earlier connected-device check on the Redmi confirmed that an ongoing live-tracking notification could render as a native HyperOS Island after returning Home. That check preceded the current selected-trip/offline follow changes. The present debug build still requires a fresh install and a two-path physical check (one live bus and one offline trip); those results must not be inferred from the earlier live-only check.
+- The debug APK installed in place on the connected Redmi as `app.nimbule.debug` (version `0.9.24-debug`, version code 56). The home screen retained its existing widgets and wallpaper.
+- The compact offline details layout was visually checked on the device after removing the redundant explanatory text; the trip source and stop information remain.
+- Live path verified on-device: the live map selected feed vehicle `MH12RN6150`; the selected detail sheet showed its GPS age and current next stop. A target behind the vehicle was correctly rejected. After clearing that inherited target, **Follow this live bus in Super Island** started the foreground service. The notification's Xiaomi payload showed Route 165, Shastrinagar, a 3-minute schedule-derived arrival estimate, and `Live GPS · 1m ago`. Returning Home displayed the native HyperOS Island with the bus icon and Shastrinagar. Selecting a different route stop also updated the target; a downstream target notification payload showed its own estimate (16 minutes) and GPS freshness.
+- Mode-switch behavior was exercised on-device: switching back to Offline cleared the live selection and populated the offline schedule layer. The selected departure had not yet entered its scheduled service window, so no active offline trip was selected. A fresh complete offline-trip-to-Island run on this exact APK remains unverified; an earlier build's offline path was verified before this iteration.
+- The temporary live tracking service was stopped after the check. No `FATAL EXCEPTION` or `ANR in app.nimbule.debug` match was found in the sampled recent logcat buffer. This is a short smoke check, not proof of crash-free operation.
+- Debug APK SHA-256: `1F37B34B6035E8A5FA6A25DE8D80E3AD1CD506D6FAC818EC2C36AC499D44A925`.
 
 ## Limitations
 
@@ -63,7 +86,7 @@ The earlier connected-device check on the Redmi confirmed that an ongoing live-t
 - Live tracking requires a stable feed vehicle ID. A vehicle without one is deliberately not eligible, because the service could not prove it was continuing to follow the selected bus.
 - Live schedule matching remains optional. If no confident match exists, the Island shows GPS freshness rather than inventing an arrival estimate.
 - HyperOS may suppress, compact, time out or render Focus payload fields differently by OS build and user settings. A successful Android notification update does not itself prove that the visible Island refreshed.
-- Current physical confirmation for the new offline service lifecycle and marker hit-target change is pending the fresh device validation described above.
+- A fresh end-to-end offline trip Island run on the final APK remains pending. Offline markers and mode switching were observed, and the earlier build's offline Island path was verified.
 
 ## Data boundary
 

@@ -16,6 +16,8 @@ import androidx.core.content.ContextCompat
 import app.nimbule.R
 import app.nimbule.data.PmpmlLiveBus
 import app.nimbule.data.PmpmlLiveScheduleMatch
+import app.nimbule.data.PmpmlLiveScheduleMatcher
+import app.nimbule.data.PmpmlMatchConfidence
 
 /** Capability probe and documented local Focus Notification builder for a selected live bus. */
 internal object HyperOsIslandTransit {
@@ -67,6 +69,7 @@ internal object HyperOsIslandTransit {
         nowEpochSeconds: Long,
         tracking: Boolean,
         statusMessage: String? = null,
+        targetStopName: String? = null,
         stopPendingIntent: PendingIntent? = null,
         openPendingIntent: PendingIntent? = null,
         supportOverride: Support? = null,
@@ -83,13 +86,18 @@ internal object HyperOsIslandTransit {
             )
         }
         val fixAge = (nowEpochSeconds - bus.fixEpochSeconds).coerceAtLeast(0L)
+        val targetPrediction = PmpmlLiveScheduleMatcher.predictionForStop(match, targetStopName)
+        val displayStop = targetPrediction?.name ?: targetStopName?.takeIf(String::isNotBlank)
+            ?: match?.nextStop ?: bus.nextStopName ?: "Next stop unavailable"
         val nextStop = match?.nextStop ?: bus.nextStopName ?: "Next stop unavailable"
-        val scheduledEta = bus.nextStopArrivalEpochSeconds ?: match?.upcomingStops?.firstOrNull()?.scheduledEpochSeconds
+        val scheduledEta = targetPrediction?.estimatedEpochSeconds
+            ?: bus.nextStopArrivalEpochSeconds ?: match?.upcomingStops?.firstOrNull()?.scheduledEpochSeconds
         val eta = if (bus.isEstimated) {
             scheduledEta?.let { "${((it - nowEpochSeconds + 59) / 60).coerceAtLeast(0)} min · schedule" }
                 ?: "Schedule estimate"
         } else {
-            match?.estimatedArrivalEpochSeconds?.takeIf { fixAge <= 120L && it > nowEpochSeconds }
+            (targetPrediction?.estimatedEpochSeconds ?: match?.estimatedArrivalEpochSeconds)
+                ?.takeIf { fixAge <= 120L && match?.confidence == PmpmlMatchConfidence.HIGH && it > nowEpochSeconds }
                 ?.let { "${((it - nowEpochSeconds + 59) / 60).coerceAtLeast(1)} min" }
                 ?: "GPS ${ageLabel(fixAge)}"
         }
@@ -98,8 +106,8 @@ internal object HyperOsIslandTransit {
         } else "Stale GPS · ${ageLabel(fixAge)}"
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_widget_transit)
-            .setContentTitle("Route ${bus.routeNumber} · $nextStop")
-            .setContentText(statusMessage ?: if (bus.isEstimated) "$nextStop · $eta" else "$eta · $freshLabel")
+            .setContentTitle("Route ${bus.routeNumber} · ${if (targetStopName.isNullOrBlank()) nextStop else "toward $displayStop"}")
+            .setContentText(statusMessage ?: if (bus.isEstimated) "$displayStop · $eta" else "$eta · $freshLabel")
             .setSubText("PMPML · Nimbule")
             .setOnlyAlertOnce(true)
             .setOngoing(tracking)
@@ -125,7 +133,7 @@ internal object HyperOsIslandTransit {
                     putParcelable("miui.focus.action_stop", stopAction)
                 })
             }
-            notification.extras.putString(FOCUS_PARAM, focusPayload(bus, nextStop, eta, freshLabel, tracking))
+            notification.extras.putString(FOCUS_PARAM, focusPayload(bus, displayStop, eta, freshLabel, tracking))
         }
         return notification
     }
@@ -156,9 +164,15 @@ internal object HyperOsIslandTransit {
         val baseInfo = "{\"title\":${jsonString("Route ${bus.routeNumber}")}," +
             "\"content\":${jsonString("$nextStop · $eta")},\"type\":2}"
         val actions = if (tracking) ",\"actions\":[{\"action\":\"miui.focus.action_stop\"}]" else ""
+        val progressLine = when {
+            eta.startsWith("GPS ", ignoreCase = true) || freshness.startsWith("Stale", ignoreCase = true) ||
+                freshness.startsWith("Connection lost", ignoreCase = true) -> "Following to $nextStop"
+            eta.contains("schedule", ignoreCase = true) -> "Estimated arrival at $nextStop · $eta"
+            else -> "Arriving at $nextStop · $eta"
+        }
         val focusText = "\"iconTextInfo\":{" +
             "\"title\":${jsonString("Route ${bus.routeNumber}")}," +
-            "\"content\":${jsonString("Arriving at $nextStop · $eta")}," +
+            "\"content\":${jsonString(progressLine)}," +
             "\"subContent\":${jsonString(freshness)}," +
             "\"colorTitle\":${jsonString(color)},\"colorTitleDark\":${jsonString(color)}," +
             "\"animIconInfo\":{\"type\":0,\"src\":\"miui.focus.pic_transit\",\"srcDark\":\"miui.focus.pic_transit\"}}"

@@ -226,6 +226,38 @@ class PmpmlBusScheduleResolverTest {
         assertThat(bearing!!).isWithin(0.1f).of(90f)
     }
 
+    @Test
+    fun resolvesOnlyDownstreamTargetStopsAndKeepsDelayAdjustedArrival() {
+        val match = PmpmlLiveScheduleMatch(
+            direction = "Down",
+            tripId = "trip-01",
+            previousStop = "Start",
+            nextStop = "Middle",
+            scheduledArrivalEpochSeconds = 1_800_000_120L,
+            estimatedArrivalEpochSeconds = 1_800_000_420L,
+            tripDepartureEpochSeconds = 1_800_000_000L,
+            scheduledDepartureEpochSeconds = 1_800_000_000L,
+            delaySeconds = 300,
+            distanceToNextStopMeters = 500,
+            upcomingStops = listOf(
+                PmpmlMatchedStop("Middle", 1_800_000_120L, 1_800_000_420L),
+                PmpmlMatchedStop("Terminal", 1_800_000_240L, 1_800_000_540L),
+            ),
+            confidence = PmpmlMatchConfidence.HIGH,
+        )
+
+        val selected = PmpmlLiveScheduleMatcher.predictionForStop(match, " terminal ")
+
+        assertThat(selected?.name).isEqualTo("Terminal")
+        assertThat(selected?.scheduledEpochSeconds).isEqualTo(1_800_000_240L)
+        assertThat(selected?.estimatedEpochSeconds).isEqualTo(1_800_000_540L)
+        assertThat(PmpmlLiveScheduleMatcher.predictionForStop(match, "Start")).isNull()
+        assertThat(PmpmlLiveScheduleMatcher.predictionForStop(match.copy(confidence = PmpmlMatchConfidence.NONE), "Terminal")).isNull()
+        assertThat(PmpmlLiveScheduleMatcher.predictionForStop(
+            match.copy(upcomingStops = match.upcomingStops + match.upcomingStops.last()), "Terminal",
+        )).isNull()
+    }
+
     private fun localEpochMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
         LocalDateTime.of(year, month, day, hour, minute).atZone(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
 }

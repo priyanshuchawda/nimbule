@@ -194,7 +194,8 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
     val screenScope = rememberCoroutineScope()
     var islandStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingIslandSnapshot by remember { mutableStateOf<Pair<PmpmlLiveBus, PmpmlLiveScheduleMatch?>?>(null) }
-    fun startIslandTracking(snapshot: Pair<PmpmlLiveBus, PmpmlLiveScheduleMatch?>) {
+    var pendingIslandTargetStop by remember { mutableStateOf<String?>(null) }
+    fun startIslandTracking(snapshot: Pair<PmpmlLiveBus, PmpmlLiveScheduleMatch?>, targetStopName: String?) {
         screenScope.launch {
             val support = withContext(Dispatchers.IO) { HyperOsIslandTransit.inspect(context) }
             if (!support.notificationsAllowed) {
@@ -206,7 +207,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                 islandStatus = "This live feed has no stable vehicle ID, so Nimbule cannot follow this exact bus safely."
                 return@launch
             }
-            val started = TransitIslandTrackingService.start(context, bus)
+            val started = TransitIslandTrackingService.start(context, bus, targetStopName)
             if (!started) {
                 islandStatus = "Nimbule could not start live tracking. Check notification permission and try again."
                 return@launch
@@ -224,8 +225,10 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         val snapshot = pendingIslandSnapshot
+        val targetStop = pendingIslandTargetStop
         pendingIslandSnapshot = null
-        if (granted && snapshot != null) startIslandTracking(snapshot)
+        pendingIslandTargetStop = null
+        if (granted && snapshot != null) startIslandTracking(snapshot, targetStop)
         else islandStatus = "Notification permission is needed to show the bus update."
     }
     val batterySaver = rememberTransitBatterySaver()
@@ -242,6 +245,10 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
     var selectedOtherRouteNumber by rememberSaveable { mutableStateOf<String?>(null) }
     var routeSearch by rememberSaveable { mutableStateOf("") }
     var selectedBusKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTargetStopName by rememberSaveable(departureSelection) {
+        mutableStateOf(departureSelection?.destination?.takeIf(String::isNotBlank))
+    }
+    var selectedTargetStopRouteId by rememberSaveable { mutableStateOf<String?>(null) }
     var panelState by rememberSaveable { mutableStateOf(BusSheetState.COLLAPSED) }
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -479,6 +486,9 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
         else -> listOf(selectedRoute)
     }
     val touchRadius = with(LocalDensity.current) { 44.dp.toPx() }
+    val bus165HitHalfWidth = with(LocalDensity.current) { 41.dp.toPx() / 2f + 12.dp.toPx() }
+    val bus133aHitHalfWidth = with(LocalDensity.current) { 48.dp.toPx() / 2f + 12.dp.toPx() }
+    val busMarkerHitHalfHeight = with(LocalDensity.current) { 24.dp.toPx() / 2f + 12.dp.toPx() }
 
     BackHandler(enabled = panelState != BusSheetState.COLLAPSED) {
         panelState = panelState.stepDown()
@@ -517,6 +527,14 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
             Switch(checked = liveEnabled, onCheckedChange = { enabled ->
                 scheduledSelectionApplied = true
                 liveEnabled = enabled
+                // Never show timetable-generated markers under the live GPS label (or
+                // old GPS markers as if they were fresh offline estimates) while the
+                // newly selected source is still loading.
+                selectedBusKey = null
+                buses = emptyList()
+                updatedAt = null
+                error = null
+                liveRefreshing = enabled
                 if (!enabled) {
                     if (selectedRoute == "other") {
                         selectedRoute = "all"
@@ -524,10 +542,6 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                         routeSearch = ""
                         dynamicRoutes = emptyList()
                     }
-                    selectedBusKey = null
-                    buses = emptyList()
-                    updatedAt = null
-                    error = null
                 }
             })
         }
@@ -688,7 +702,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     buses = visibleBuses,
                     liveEnabled = liveEnabled,
                     selectedBusKey = selectedBusKey,
-                    selectedBoardingStop = departureSelection?.boardingStop,
+                    selectedBoardingStop = selectedTargetStopName ?: departureSelection?.boardingStop,
                     projection = projection,
                     zoom = zoom,
                     pan = pan,
@@ -698,11 +712,34 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     onReset = { zoom = 1f; pan = Offset.Zero },
                     onTap = { point ->
                         scheduledSelectionApplied = true
-                        val nearest = visibleBuses.map { bus ->
+                        val nearestBus = visibleBuses.map { bus ->
                             bus to distance(projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, mapSize), point)
                         }.minByOrNull { it.second }
-                        selectedBusKey = nearest?.takeIf { it.second <= touchRadius }?.first?.entityKey
-                        if (selectedBusKey != null) panelState = BusSheetState.HALF
+                        val nearestStop = visibleRoutes.asSequence().flatMap { route ->
+                            route.stops.asSequence().map { stop ->
+                                Triple(route.routeId, stop, distance(projection.screen(stop.point, zoom, pan, mapSize), point))
+                            }
+                        }.minByOrNull { it.third }
+                        val busDistance = nearestBus?.second ?: Float.POSITIVE_INFINITY
+                        val stopDistance = nearestStop?.third ?: Float.POSITIVE_INFINITY
+                        val busMarkerHit = nearestBus?.first?.let { bus ->
+                            val center = projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, mapSize)
+                            val halfWidth = if (bus.routeNumber == "133A") bus133aHitHalfWidth else bus165HitHalfWidth
+                            kotlin.math.abs(point.x - center.x) <= halfWidth && kotlin.math.abs(point.y - center.y) <= busMarkerHitHalfHeight
+                        } == true
+                        if (busMarkerHit) {
+                            selectedBusKey = nearestBus.first.entityKey
+                            panelState = BusSheetState.HALF
+                        } else if (stopDistance <= touchRadius && stopDistance < busDistance) {
+                            nearestStop?.let { (routeId, stop, _) ->
+                                selectedTargetStopName = stop.name
+                                selectedTargetStopRouteId = routeId
+                            }
+                            panelState = BusSheetState.HALF
+                        } else {
+                            selectedBusKey = nearestBus?.takeIf { it.second <= touchRadius }?.first?.entityKey
+                            if (selectedBusKey != null) panelState = BusSheetState.HALF
+                        }
                     },
                     onZoomState = { factor -> zoomAround(factor, Offset(mapSize.width / 2f, mapSize.height / 2f)) },
                     onResetState = { zoom = 1f; pan = Offset.Zero },
@@ -722,16 +759,23 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     panelState = panelState,
                     onStepUp = { panelState = panelState.stepUp() },
                     onStepDown = { panelState = panelState.stepDown() },
-                    onPublishIsland = { bus, match ->
+                    selectedTargetStopName = selectedTargetStopName,
+                    selectedTargetStopRouteId = selectedTargetStopRouteId,
+                    onClearTargetStop = {
+                        selectedTargetStopName = null
+                        selectedTargetStopRouteId = null
+                    },
+                    onPublishIsland = { bus, match, targetStopName ->
                         islandStatus = null
                         val snapshot = bus to match
                         val notificationsAllowed = HyperOsIslandTransit.hasNotificationPermission(context)
                         if (!notificationsAllowed && Build.VERSION.SDK_INT >= 33) {
                             pendingIslandSnapshot = snapshot
+                            pendingIslandTargetStop = targetStopName
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else if (!notificationsAllowed) {
                             islandStatus = "Android notifications are off. Enable them in Nimbule's app settings."
-                        } else startIslandTracking(snapshot)
+                        } else startIslandTracking(snapshot, targetStopName)
                     },
                     islandStatus = islandStatus,
                     onOpenNotificationSettings = {
@@ -973,7 +1017,10 @@ private fun BusLiveDetails(
     panelState: BusSheetState,
     onStepUp: () -> Unit,
     onStepDown: () -> Unit,
-    onPublishIsland: (PmpmlLiveBus, PmpmlLiveScheduleMatch?) -> Unit,
+    selectedTargetStopName: String?,
+    selectedTargetStopRouteId: String?,
+    onClearTargetStop: () -> Unit,
+    onPublishIsland: (PmpmlLiveBus, PmpmlLiveScheduleMatch?, String?) -> Unit,
     islandStatus: String?,
     onOpenNotificationSettings: () -> Unit,
     dragModifier: Modifier,
@@ -1074,10 +1121,35 @@ private fun BusLiveDetails(
                         it.confidence != PmpmlMatchConfidence.NONE && (!selectedBus.isEstimated || it.tripId == selectedBus.tripId)
                     }
                     run {
-                        val canFollow = TransitIslandTrackerPolicy.isTrackable(selectedBus)
+                        val targetPrediction = PmpmlLiveScheduleMatcher.predictionForStop(matched, selectedTargetStopName)
+                        val targetRouteNumber = selectedTargetStopRouteId?.let { targetRouteId ->
+                            routes.firstOrNull { it.routeId == targetRouteId }?.routeNumber
+                        }
+                        val targetIsOnSelectedDirection = selectedTargetStopName != null &&
+                            (route?.stops?.any { normalizeStopName(it.name) == normalizeStopName(selectedTargetStopName) } == true ||
+                                targetPrediction != null)
+                        val targetRouteNumberMatches = targetRouteNumber?.let { it == selectedBus.routeNumber }
+                            ?: scheduledSelection?.routeNumber?.let { it == selectedBus.routeNumber }
+                            ?: false
+                        val targetRouteMatches = selectedTargetStopName == null ||
+                            (targetRouteNumberMatches && targetIsOnSelectedDirection)
+                        val selectedTargetAlreadyPassed = selectedTargetStopName != null && targetRouteMatches &&
+                            matched?.confidence == PmpmlMatchConfidence.HIGH && targetPrediction == null
+                        val canFollow = TransitIslandTrackerPolicy.isTrackable(selectedBus) && targetRouteMatches &&
+                            !selectedTargetAlreadyPassed && (!selectedBus.isEstimated || selectedTargetStopName == null || targetPrediction != null)
+                        if (selectedTargetStopName != null) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Target stop", color = busMapMuted, fontSize = 10.sp)
+                                    Text(selectedTargetStopName, color = busMapText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text("Clear", color = busLineColor(selectedBus.routeNumber), fontSize = 11.sp,
+                                    modifier = Modifier.clickable(onClick = onClearTargetStop).padding(8.dp))
+                            }
+                        }
                         Surface(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .clickable(enabled = canFollow) { onPublishIsland(selectedBus, matched) },
+                                .clickable(enabled = canFollow) { onPublishIsland(selectedBus, matched, selectedTargetStopName) },
                             shape = RoundedCornerShape(12.dp),
                             color = busLineColor(selectedBus.routeNumber).copy(alpha = if (canFollow) .18f else .08f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, busLineColor(selectedBus.routeNumber).copy(alpha = if (canFollow) .65f else .25f)),
@@ -1085,6 +1157,10 @@ private fun BusLiveDetails(
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     when {
+                                        selectedTargetStopName != null && !targetRouteMatches -> "Choose a stop on this bus route"
+                                        selectedTargetAlreadyPassed -> "That stop is behind this bus"
+                                        selectedBus.isEstimated && selectedTargetStopName != null && !canFollow -> "No offline trip prediction to this stop"
+                                        selectedTargetStopName != null && canFollow -> "Follow Route ${selectedBus.routeNumber} to $selectedTargetStopName"
                                         selectedBus.isEstimated && canFollow -> "Follow this offline trip in Super Island"
                                         selectedBus.isEstimated -> "Trip identity unavailable for Island tracking"
                                         canFollow -> "Follow this live bus in Super Island"
@@ -1203,21 +1279,28 @@ private fun BusLiveDetails(
                     val departureEpoch = java.time.LocalDate.ofEpochDay(scheduledSelection.serviceDateEpochDay)
                         .atStartOfDay(ZoneId.of("Asia/Kolkata")).toEpochSecond() + scheduledSelection.departureMinutes * 60L
                     val remainingSeconds = departureEpoch - java.time.Instant.now().atZone(ZoneId.of("Asia/Kolkata")).toEpochSecond()
-                    Text(
-                        when {
-                            scheduledTripId == null -> "No exact offline trip match is available for this stop and time. This is a scheduled departure only; no vehicle position is inferred."
-                            remainingSeconds > 0 -> "Scheduled to depart at ${Bus165Schedule.formatHm(scheduledSelection.departureMinutes)} · starts in ${formatTransitDuration(remainingSeconds)}."
-                            remainingSeconds < -7_200L -> "This timetable departure has passed. No active vehicle position is inferred."
-                            else -> "Selected timetable trip · the marker appears only while the supplied schedule says it is in service."
-                        },
-                        color = busMapMuted, fontSize = 11.sp,
-                    )
+                    val scheduledStatus = when {
+                        scheduledTripId == null -> "No exact offline trip match is available for this stop and time. This is a scheduled departure only; no vehicle position is inferred."
+                        remainingSeconds > 0 -> "Scheduled to depart at ${Bus165Schedule.formatHm(scheduledSelection.departureMinutes)} · starts in ${formatTransitDuration(remainingSeconds)}."
+                        remainingSeconds < -7_200L -> "This timetable departure has passed. No active vehicle position is inferred."
+                        else -> null
+                    }
+                    scheduledStatus?.let { Text(it, color = busMapMuted, fontSize = 11.sp) }
                     if (scheduledTripId != null) {
                         DetailMetric("Tracking source", "Offline timetable · $scheduledTripId")
                         DetailMetric("Boarding stop", scheduledSelection.boardingStop)
                         DetailMetric("Scheduled boarding", Bus165Schedule.formatHm(scheduledSelection.departureMinutes))
                     }
                 } else {
+                    if (selectedTargetStopName != null) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Target · $selectedTargetStopName", color = busMapText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text("Clear", color = busMapMuted, fontSize = 11.sp,
+                                modifier = Modifier.clickable(onClick = onClearTargetStop).padding(8.dp))
+                        }
+                    } else {
+                        Text("Tap a stop on the map to choose your destination, then tap the bus you want to follow.", color = busMapMuted, fontSize = 11.sp)
+                    }
                     routeNumbers.forEach { routeNumber ->
                         val color = busLineColor(routeNumber)
                         val routeCount = counts[routeNumber] ?: 0

@@ -127,6 +127,16 @@ object PmpmlLiveScheduleMatcher {
         return PmpmlBusTrack.create(route.path)?.pointAt(projection.distanceMeters)?.second
     }
 
+    /** Finds a downstream stop in this matched trip; never returns a stop already passed. */
+    fun predictionForStop(match: PmpmlLiveScheduleMatch?, stopName: String?): PmpmlMatchedStop? {
+        if (match == null || match.confidence == PmpmlMatchConfidence.NONE || stopName.isNullOrBlank()) return null
+        val wanted = normalizeStopName(stopName)
+        if (wanted.isEmpty()) return null
+        return match.upcomingStops.filter { normalizeStopName(it.name) == wanted }.singleOrNull()
+    }
+
+    private fun normalizeStopName(value: String): String = value.lowercase().replace(Regex("[^a-z0-9]"), "")
+
     fun match(
         bus: PmpmlLiveBus,
         route: PmpmlMapRoute,
