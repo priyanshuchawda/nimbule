@@ -91,4 +91,11 @@ class PmpmlLiveDataSourceTest {
         )
         assertThat(snapshot.buses).isEmpty()
     }
+
+    @Test
+    fun chartrZeroOrientationIsTreatedAsMissingHeading() {
+        assertThat(PmpmlLiveDataSource.parseLiveOrientation(0.0)).isNull()
+        assertThat(PmpmlLiveDataSource.parseLiveOrientation(42.0)).isEqualTo(42f)
+        assertThat(PmpmlLiveDataSource.parseLiveOrientation(361.0)).isNull()
+    }
 }

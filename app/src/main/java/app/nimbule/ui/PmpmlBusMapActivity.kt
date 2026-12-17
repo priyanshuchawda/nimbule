@@ -1,9 +1,15 @@
 package app.nimbule.ui
 
+import android.Manifest
+import android.content.Intent
 import android.os.Bundle
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -49,6 +55,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -102,6 +109,10 @@ import app.nimbule.data.TransitRefreshPolicy
 import app.nimbule.data.LivePositionState
 import app.nimbule.data.classifyLivePositionState
 import app.nimbule.data.TransitRequestGate
+import app.nimbule.transit.HyperOsIslandTransit
+import app.nimbule.transit.TransitIslandTrackerPolicy
+import app.nimbule.transit.TransitIslandTrackingService
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -162,7 +173,11 @@ private enum class BusSheetState(val visibleFraction: Float) {
     }
 }
 
-private fun busLineColor(routeNumber: String) = if (routeNumber == "165") bus165Color else bus133aColor
+private fun busLineColor(routeNumber: String) = when (routeNumber.uppercase()) {
+    "165" -> bus165Color
+    "133A" -> bus133aColor
+    else -> Color(0xFF63C7F2)
+}
 
 private data class BusDepartureSelection(
     val routeNumber: String,
@@ -176,6 +191,43 @@ private data class BusDepartureSelection(
 private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartureSelection? = null) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val screenScope = rememberCoroutineScope()
+    var islandStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingIslandSnapshot by remember { mutableStateOf<Pair<PmpmlLiveBus, PmpmlLiveScheduleMatch?>?>(null) }
+    fun startIslandTracking(snapshot: Pair<PmpmlLiveBus, PmpmlLiveScheduleMatch?>) {
+        screenScope.launch {
+            val support = withContext(Dispatchers.IO) { HyperOsIslandTransit.inspect(context) }
+            if (!support.notificationsAllowed) {
+                islandStatus = "Android notifications are off. Enable them in Nimbule's app settings to continue."
+                return@launch
+            }
+            val bus = snapshot.first
+            if (!TransitIslandTrackerPolicy.isTrackable(bus)) {
+                islandStatus = "This live feed has no stable vehicle ID, so Nimbule cannot follow this exact bus safely."
+                return@launch
+            }
+            val started = TransitIslandTrackingService.start(context, bus)
+            if (!started) {
+                islandStatus = "Nimbule could not start live tracking. Check notification permission and try again."
+                return@launch
+            }
+            islandStatus = when {
+                support.islandSupported && support.focusPermission && bus.isEstimated -> "Following this scheduled trip; the Island updates from the offline estimate."
+                support.islandSupported && support.focusPermission -> "Following this bus; the Island will update while tracking runs."
+                support.islandSupported && bus.isEstimated -> "Offline trip tracking is running as a notification; Nimbule lacks HyperOS Focus access for the Island."
+                support.islandSupported -> "Tracking is running as a notification; Nimbule lacks HyperOS Focus access for the Island."
+                else -> "Tracking is running as a notification; this HyperOS build reports no Island protocol."
+            }
+        }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val snapshot = pendingIslandSnapshot
+        pendingIslandSnapshot = null
+        if (granted && snapshot != null) startIslandTracking(snapshot)
+        else islandStatus = "Notification permission is needed to show the bus update."
+    }
     val batterySaver = rememberTransitBatterySaver()
     val liveRequestGate = remember { TransitRequestGate() }
     val routeDetailsRequestGate = remember { TransitRequestGate() }
@@ -426,7 +478,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
         "other" -> listOfNotNull(selectedOtherRouteNumber)
         else -> listOf(selectedRoute)
     }
-    val touchRadius = with(LocalDensity.current) { 26.dp.toPx() }
+    val touchRadius = with(LocalDensity.current) { 44.dp.toPx() }
 
     BackHandler(enabled = panelState != BusSheetState.COLLAPSED) {
         panelState = panelState.stepDown()
@@ -670,6 +722,23 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     panelState = panelState,
                     onStepUp = { panelState = panelState.stepUp() },
                     onStepDown = { panelState = panelState.stepDown() },
+                    onPublishIsland = { bus, match ->
+                        islandStatus = null
+                        val snapshot = bus to match
+                        val notificationsAllowed = HyperOsIslandTransit.hasNotificationPermission(context)
+                        if (!notificationsAllowed && Build.VERSION.SDK_INT >= 33) {
+                            pendingIslandSnapshot = snapshot
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else if (!notificationsAllowed) {
+                            islandStatus = "Android notifications are off. Enable them in Nimbule's app settings."
+                        } else startIslandTracking(snapshot)
+                    },
+                    islandStatus = islandStatus,
+                    onOpenNotificationSettings = {
+                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        })
+                    },
                     dragModifier = sheetDragModifier,
                     modifier = Modifier.fillMaxWidth().height(fullSheetHeight).align(Alignment.BottomCenter)
                         .offset { IntOffset(0, (sheetHeightPx - visibleHeightPx).roundToInt()) },
@@ -738,6 +807,13 @@ private fun BusMapCanvas(
     val currentReset by rememberUpdatedState(onResetState)
     val density = LocalDensity.current
     val labelTextSize = with(density) { 11.dp.toPx() }
+    val inferredBearings = remember(buses, routes) {
+        buses.mapNotNull { bus ->
+            if (bus.bearingDegrees != null) return@mapNotNull null
+            val route = routes.firstOrNull { it.routeId == bus.routeId } ?: return@mapNotNull null
+            PmpmlLiveScheduleMatcher.bearingAlongRoute(bus, route)?.let { bus.entityKey to it }
+        }.toMap()
+    }
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(busMapBackground)) {
         Canvas(
             Modifier.fillMaxSize().onSizeChanged(onSizeChanged)
@@ -843,14 +919,17 @@ private fun BusMapCanvas(
                 drawContext.canvas.nativeCanvas.drawText(bus.routeNumber, routeLabelX, point.y + paint.textSize * .36f, paint)
                 val arrowCenter = Offset(point.x + width * .35f, point.y)
                 val arrowSize = with(density) { 3.dp.toPx() }
-                val directionAngle = bus.bearingDegrees?.let { (it - 90f + 360f) % 360f } ?: 0f
-                rotate(directionAngle, arrowCenter) {
-                    val arrow = Path().apply {
-                        moveTo(arrowCenter.x - arrowSize, arrowCenter.y - arrowSize)
-                        lineTo(arrowCenter.x + arrowSize, arrowCenter.y)
-                        lineTo(arrowCenter.x - arrowSize, arrowCenter.y + arrowSize)
+                val bearing = bus.bearingDegrees ?: inferredBearings[bus.entityKey]
+                if (bearing != null) {
+                    val directionAngle = (bearing - 90f + 360f) % 360f
+                    rotate(directionAngle, arrowCenter) {
+                        val arrow = Path().apply {
+                            moveTo(arrowCenter.x - arrowSize, arrowCenter.y - arrowSize)
+                            lineTo(arrowCenter.x + arrowSize, arrowCenter.y)
+                            lineTo(arrowCenter.x - arrowSize, arrowCenter.y + arrowSize)
+                        }
+                        drawPath(arrow, Color(0xFF18313B), style = Stroke(width = with(density) { 1.6.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
-                    drawPath(arrow, Color(0xFF18313B), style = Stroke(width = with(density) { 1.6.dp.toPx() }, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
         }
@@ -894,6 +973,9 @@ private fun BusLiveDetails(
     panelState: BusSheetState,
     onStepUp: () -> Unit,
     onStepDown: () -> Unit,
+    onPublishIsland: (PmpmlLiveBus, PmpmlLiveScheduleMatch?) -> Unit,
+    islandStatus: String?,
+    onOpenNotificationSettings: () -> Unit,
     dragModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
@@ -990,6 +1072,39 @@ private fun BusLiveDetails(
                     val liveNext = selectedBus.nextStopName ?: route?.stops?.firstOrNull { it.id == selectedBus.nextStopId }?.name
                     val matched = scheduleMatch?.takeIf {
                         it.confidence != PmpmlMatchConfidence.NONE && (!selectedBus.isEstimated || it.tripId == selectedBus.tripId)
+                    }
+                    run {
+                        val canFollow = TransitIslandTrackerPolicy.isTrackable(selectedBus)
+                        Surface(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clickable(enabled = canFollow) { onPublishIsland(selectedBus, matched) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = busLineColor(selectedBus.routeNumber).copy(alpha = if (canFollow) .18f else .08f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, busLineColor(selectedBus.routeNumber).copy(alpha = if (canFollow) .65f else .25f)),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    when {
+                                        selectedBus.isEstimated && canFollow -> "Follow this offline trip in Super Island"
+                                        selectedBus.isEstimated -> "Trip identity unavailable for Island tracking"
+                                        canFollow -> "Follow this live bus in Super Island"
+                                        else -> "Stable live bus ID unavailable"
+                                    },
+                                    color = if (canFollow) busMapText else busMapMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        islandStatus?.let {
+                            Text(it, color = busMapMuted, fontSize = 10.sp)
+                            if (it.startsWith("Android notifications are off", ignoreCase = true) || it.contains("notification permission", ignoreCase = true)) {
+                                Text(
+                                    "Open Nimbule notification settings",
+                                    color = busLineColor(selectedBus.routeNumber),
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.clickable(onClick = onOpenNotificationSettings),
+                                )
+                            }
+                        }
                     }
                     val nextStop = matched?.nextStop ?: liveNext
                     if (selectedBus.isEstimated) {

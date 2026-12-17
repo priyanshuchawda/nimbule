@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
@@ -69,6 +71,15 @@
             android:name=".ui.PmpmlBusMapActivity"
             android:exported="false"
             android:theme="@style/Theme.Nimbule" />
+
+        <service
+            android:name=".transit.TransitIslandTrackingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".transit.TransitIslandStopReceiver"
+            android:exported="false" />
 
         <activity
             android:name=".ui.PolaroidActivity"

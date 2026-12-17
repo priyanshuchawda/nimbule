@@ -207,6 +207,25 @@ class PmpmlBusScheduleResolverTest {
         assertThat(match.estimatedArrivalEpochSeconds).isNull()
     }
 
+    @Test
+    fun infersLiveHeadingFromNearestRouteSegmentWhenFeedHeadingIsMissing() {
+        val bus = PmpmlLiveBus(
+            entityKey = "vehicle-1", routeId = "247", routeNumber = "165",
+            latitude = 18.0, longitude = 73.005, bearingDegrees = null,
+            fixEpochSeconds = 1_800_000_000L,
+            nextStopId = null, nextStopArrivalEpochSeconds = null, currentStatus = null,
+        )
+        val route = PmpmlMapRoute(
+            "247", "165", "Down", "Route 165",
+            listOf(PmpmlMapPoint(18.0, 73.0), PmpmlMapPoint(18.0, 73.01)), emptyList(),
+        )
+
+        val bearing = PmpmlLiveScheduleMatcher.bearingAlongRoute(bus, route)
+
+        assertThat(bearing).isNotNull()
+        assertThat(bearing!!).isWithin(0.1f).of(90f)
+    }
+
     private fun localEpochMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
         LocalDateTime.of(year, month, day, hour, minute).atZone(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
 }

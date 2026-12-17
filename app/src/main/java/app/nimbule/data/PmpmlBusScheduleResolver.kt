@@ -119,6 +119,14 @@ object PmpmlLiveScheduleMatcher {
         val score: Long,
     )
 
+    /** Returns the route tangent near a live fix for feeds that send a zero placeholder heading. */
+    fun bearingAlongRoute(bus: PmpmlLiveBus, route: PmpmlMapRoute): Float? {
+        if (bus.routeId != route.routeId) return null
+        val projection = project(route.path, bus.latitude, bus.longitude) ?: return null
+        if (projection.crossTrackMeters > 500.0) return null
+        return PmpmlBusTrack.create(route.path)?.pointAt(projection.distanceMeters)?.second
+    }
+
     fun match(
         bus: PmpmlLiveBus,
         route: PmpmlMapRoute,

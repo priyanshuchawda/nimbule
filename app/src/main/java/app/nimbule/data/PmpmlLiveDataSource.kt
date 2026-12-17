@@ -350,8 +350,7 @@ object PmpmlLiveDataSource {
                     else -> null
                 }
                 val timestamp = rawTimestamp?.let { if (it >= 100_000_000_000L) it / 1_000L else it }
-                val orientation = vehicle.optDouble("orientation", Double.NaN)
-                    .takeIf { it.isFinite() && it in 0.0..360.0 }?.toFloat()
+                val orientation = parseLiveOrientation(vehicle.optDouble("orientation", Double.NaN))
                 add(ChartrLiveVehicle(
                     vehicleId = vehicle.optString("id").takeIf(String::isNotBlank),
                     routeId = vehicle.optString("route_id"),
@@ -366,6 +365,11 @@ object PmpmlLiveDataSource {
         }
         return parseChartrLiveVehicles(rows, routeNumbersById, nowEpochSeconds)
     }
+
+    internal fun parseLiveOrientation(value: Double): Float? = value
+        // The sampled PMPML feed uses 0 as its missing-heading sentinel. Treat it as absent
+        // so the map can infer direction from route geometry instead of always pointing north.
+        .takeIf { it.isFinite() && it in 0.0..360.0 && it != 0.0 }?.toFloat()
 
     internal fun parseChartrLiveVehicles(
         rows: List<ChartrLiveVehicle>,
