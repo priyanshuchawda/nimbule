@@ -87,9 +87,10 @@ internal object HyperOsIslandTransit {
         }
         val fixAge = (nowEpochSeconds - bus.fixEpochSeconds).coerceAtLeast(0L)
         val targetPrediction = PmpmlLiveScheduleMatcher.predictionForStop(match, targetStopName)
-        val displayStop = targetPrediction?.name ?: targetStopName?.takeIf(String::isNotBlank)
-            ?: match?.nextStop ?: bus.nextStopName ?: "Next stop unavailable"
         val nextStop = match?.nextStop ?: bus.nextStopName ?: "Next stop unavailable"
+        // The compact and expanded Island title both identify the bus's immediate next stop.
+        // The selected destination is kept in the regular notification status, not substituted here.
+        val displayStop = nextStop
         val matchedNextStop = match?.upcomingStops?.firstOrNull()
         val compactNextStopEta = if (bus.isEstimated) {
             val arrival = matchedNextStop?.estimatedEpochSeconds ?: bus.nextStopArrivalEpochSeconds
@@ -151,7 +152,7 @@ internal object HyperOsIslandTransit {
                 focusPayload(
                     bus = bus,
                     nextStop = displayStop,
-                    eta = eta,
+                    eta = compactNextStopEta,
                     freshness = freshLabel,
                     tracking = tracking,
                     compactStopName = nextStop,
@@ -171,6 +172,8 @@ internal object HyperOsIslandTransit {
         compactStopName: String = nextStop,
         compactEta: String = eta,
     ): String {
+        val islandStop = compactStopName.ifBlank { nextStop }
+        val islandEta = compactEta.ifBlank { eta }
         val color = when (bus.routeNumber) {
             "165" -> "#53D4AC"
             "133A" -> "#FFBD61"
@@ -178,8 +181,8 @@ internal object HyperOsIslandTransit {
         }
         val icon = "\"type\":1,\"pic\":\"miui.focus.pic_transit\""
         val textInfo = "\"frontTitle\":${jsonString("Route ${bus.routeNumber}")}," +
-            "\"title\":${jsonString(nextStop.take(32))}," +
-            "\"content\":${jsonString(eta.take(32))},\"useHighLight\":true"
+            "\"title\":${jsonString(islandStop.take(32))}," +
+            "\"content\":${jsonString(islandEta.take(32))},\"useHighLight\":true"
         val island = "{\"islandProperty\":1,\"islandTimeout\":3600," +
             "\"highlightColor\":${jsonString(color)}," +
             "\"bigIslandArea\":{\"imageTextInfoLeft\":{\"type\":1,\"picInfo\":{$icon},\"textInfo\":{$textInfo}}}," +
@@ -188,13 +191,13 @@ internal object HyperOsIslandTransit {
             "\"textInfo\":{\"title\":${jsonString(bus.routeNumber)}," +
             "\"content\":${jsonString(compactProgress(compactStopName, compactEta, freshness))},\"showHighlightColor\":true}}}}"
         val baseInfo = "{\"title\":${jsonString("Route ${bus.routeNumber}")}," +
-            "\"content\":${jsonString("$nextStop · $eta")},\"type\":2}"
+            "\"content\":${jsonString("$islandStop · $islandEta")},\"type\":2}"
         val actions = if (tracking) ",\"actions\":[{\"action\":\"miui.focus.action_stop\"}]" else ""
         val progressLine = when {
-            eta.startsWith("GPS ", ignoreCase = true) || freshness.startsWith("Stale", ignoreCase = true) ||
-                freshness.startsWith("Connection lost", ignoreCase = true) -> "Following to $nextStop"
-            eta.contains("schedule", ignoreCase = true) -> "Estimated arrival at $nextStop · $eta"
-            else -> "Arriving at $nextStop · $eta"
+            islandEta.startsWith("GPS ", ignoreCase = true) || freshness.startsWith("Stale", ignoreCase = true) ||
+                freshness.startsWith("Connection lost", ignoreCase = true) -> "Following to $islandStop"
+            islandEta.contains("schedule", ignoreCase = true) -> "Estimated arrival at $islandStop · $islandEta"
+            else -> "Arriving at $islandStop · $islandEta"
         }
         val focusText = "\"iconTextInfo\":{" +
             "\"title\":${jsonString("Route ${bus.routeNumber}")}," +

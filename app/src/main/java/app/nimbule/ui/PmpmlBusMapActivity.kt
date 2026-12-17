@@ -513,12 +513,12 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
         "other" -> listOfNotNull(selectedOtherRouteNumber)
         else -> listOf(selectedRoute)
     }
-    val busFallbackTouchRadius = with(LocalDensity.current) { 44.dp.toPx() }
+    val busFallbackTouchRadius = with(LocalDensity.current) { 56.dp.toPx() }
     val stopTouchRadius = with(LocalDensity.current) { 56.dp.toPx() }
-    val bus165VisibleHalfWidth = with(LocalDensity.current) { 41.dp.toPx() / 2f }
-    val bus133aVisibleHalfWidth = with(LocalDensity.current) { 48.dp.toPx() / 2f }
-    val busMarkerVisibleHalfHeight = with(LocalDensity.current) { 24.dp.toPx() / 2f }
-    val busHitSlop = with(LocalDensity.current) { 12.dp.toPx() }
+    val bus165VisibleHalfWidth = with(LocalDensity.current) { 56.dp.toPx() / 2f }
+    val bus133aVisibleHalfWidth = with(LocalDensity.current) { 64.dp.toPx() / 2f }
+    val busMarkerVisibleHalfHeight = with(LocalDensity.current) { 32.dp.toPx() / 2f }
+    val busHitSlop = with(LocalDensity.current) { 20.dp.toPx() }
 
     BackHandler(enabled = panelState != BusSheetState.COLLAPSED) {
         panelState = panelState.stepDown()
@@ -742,9 +742,21 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     onReset = { zoom = 1f; pan = Offset.Zero },
                     onTap = { point ->
                         scheduledSelectionApplied = true
-                        val nearestBus = visibleBuses.map { bus ->
-                            bus to distance(projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, mapSize), point)
-                        }.minByOrNull { it.second }
+                        val busCandidates = visibleBuses.map { bus ->
+                            val center = projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, mapSize)
+                            val dx = kotlin.math.abs(point.x - center.x)
+                            val dy = kotlin.math.abs(point.y - center.y)
+                            val visibleHalfWidth = if (bus.routeNumber == "133A") bus133aVisibleHalfWidth else bus165VisibleHalfWidth
+                            val visible = dx <= visibleHalfWidth && dy <= busMarkerVisibleHalfHeight
+                            val expanded = dx <= visibleHalfWidth + busHitSlop && dy <= busMarkerVisibleHalfHeight + busHitSlop
+                            TransitMapTapPolicy.BusCandidate(
+                                value = bus,
+                                distancePx = distance(center, point),
+                                insideVisibleMarker = visible,
+                                insideExpandedTarget = expanded,
+                            )
+                        }
+                        val nearestBus = TransitMapTapPolicy.chooseBusCandidate(busCandidates)
                         val selectedBusForTap = visibleBuses.firstOrNull { it.entityKey == selectedBusKey }
                         val stopCandidates = visibleRoutes.asSequence().flatMap { route ->
                             route.stops.asSequence().map { stop ->
@@ -756,27 +768,18 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                                 .minByOrNull { it.third }
                         }?.takeIf { it.third <= stopTouchRadius }
                         val nearestStop = nearestStopOnSelectedDirection ?: stopCandidates.minByOrNull { it.third }
-                        val busDistance = nearestBus?.second ?: Float.POSITIVE_INFINITY
+                        val busDistance = nearestBus?.distancePx ?: Float.POSITIVE_INFINITY
                         val stopDistance = nearestStop?.third ?: Float.POSITIVE_INFINITY
-                        val busHit = nearestBus?.first?.let { bus ->
-                            val center = projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, mapSize)
-                            val visibleHalfWidth = if (bus.routeNumber == "133A") bus133aVisibleHalfWidth else bus165VisibleHalfWidth
-                            val dx = kotlin.math.abs(point.x - center.x)
-                            val dy = kotlin.math.abs(point.y - center.y)
-                            val visibleMarkerHit = dx <= visibleHalfWidth && dy <= busMarkerVisibleHalfHeight
-                            val expandedTargetHit = dx <= visibleHalfWidth + busHitSlop && dy <= busMarkerVisibleHalfHeight + busHitSlop
-                            visibleMarkerHit to expandedTargetHit
-                        } ?: (false to false)
                         val tapTarget = TransitMapTapPolicy.resolve(
-                            insideVisibleBusMarker = busHit.first,
-                            insideExpandedBusTarget = busHit.second,
+                            insideVisibleBusMarker = nearestBus?.insideVisibleMarker == true,
+                            insideExpandedBusTarget = nearestBus?.insideExpandedTarget == true,
                             insideStopTarget = stopDistance <= stopTouchRadius,
                             busAlreadySelected = selectedBusForTap != null,
                             stopCloserThanBus = stopDistance < busDistance,
                         )
                         when (tapTarget) {
                             TransitMapTapPolicy.Target.BUS -> {
-                                selectedBusKey = nearestBus?.first?.entityKey
+                                selectedBusKey = nearestBus?.value?.entityKey
                                 if (selectedBusKey != null) panelState = BusSheetState.HALF
                             }
                             TransitMapTapPolicy.Target.STOP -> {
@@ -788,7 +791,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                                 panelState = BusSheetState.HALF
                             }
                             TransitMapTapPolicy.Target.NONE -> {
-                                selectedBusKey = nearestBus?.takeIf { it.second <= busFallbackTouchRadius }?.first?.entityKey
+                                selectedBusKey = nearestBus?.takeIf { it.distancePx <= busFallbackTouchRadius }?.value?.entityKey
                                 if (selectedBusKey != null) panelState = BusSheetState.HALF
                             }
                         }
@@ -995,8 +998,8 @@ private fun BusMapCanvas(
                 val point = projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, size)
                 if (point.x !in -50f..(size.width + 50f) || point.y !in -50f..(size.height + 50f)) return@forEach
                 val color = busLineColor(bus.routeNumber)
-                val width = with(density) { if (bus.routeNumber == "133A") 48.dp.toPx() else 41.dp.toPx() }
-                val height = with(density) { 24.dp.toPx() }
+                val width = with(density) { if (bus.routeNumber == "133A") 64.dp.toPx() else 56.dp.toPx() }
+                val height = with(density) { 32.dp.toPx() }
                 val stale = !bus.isEstimated && System.currentTimeMillis() / 1_000L - bus.fixEpochSeconds > BUS_STALE_AFTER_SECONDS
                 if (bus.entityKey == selectedBusKey) drawCircle(color.copy(alpha = .28f), width * .72f, point)
                 val topLeft = Offset(point.x - width / 2f, point.y - height / 2f)
@@ -1080,6 +1083,7 @@ private fun BusLiveDetails(
     modifier: Modifier = Modifier,
 ) {
     val newestFixAt = buses.maxOfOrNull(PmpmlLiveBus::fixEpochSeconds)
+    var showSelectedJourney by rememberSaveable(selectedBus?.entityKey) { mutableStateOf(false) }
     var now by remember(selectedBus?.entityKey, selectedBus?.fixEpochSeconds, newestFixAt, updatedAt) {
         mutableLongStateOf(System.currentTimeMillis() / 1_000L)
     }
@@ -1131,8 +1135,7 @@ private fun BusLiveDetails(
                 Column(Modifier.weight(1f).padding(start = if (selectedBus == null) 0.dp else 9.dp)) {
                     Text(
                         selectedBus?.let {
-                            if (it.isEstimated) "Route ${it.routeNumber} · Selected trip"
-                            else it.reportedLicensePlate ?: it.vehicleLabel ?: it.vehicleId ?: "Vehicle ID unavailable"
+                            if (it.isEstimated) "Scheduled trip" else "Selected bus"
                         } ?: heading,
                         color = busMapText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1146,7 +1149,7 @@ private fun BusLiveDetails(
                         scheduledSelection?.takeIf { selectedBus == null }?.let {
                             "${it.boardingStop} · ${Bus165Schedule.formatHm(it.departureMinutes)} · ${scheduledTripId ?: "schedule only"}"
                         } ?:
-                        listOfNotNull(selectedBus?.let { "Route ${it.routeNumber}" }, direction, endpoints).joinToString(" · ").ifBlank {
+                        listOfNotNull(direction, endpoints).joinToString(" · ").ifBlank {
                             if (!liveEnabled) "${buses.size} offline estimates" else positionStatus
                         },
                         color = busMapMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1173,6 +1176,7 @@ private fun BusLiveDetails(
                     val matched = scheduleMatch?.takeIf {
                         it.confidence != PmpmlMatchConfidence.NONE && (!selectedBus.isEstimated || it.tripId == selectedBus.tripId)
                     }
+                    val nextStop = matched?.nextStop ?: liveNext
                     run {
                         val targetPrediction = PmpmlLiveScheduleMatcher.predictionForStop(matched, selectedTargetStopName)
                         val targetRouteNumber = selectedTargetStopRouteId?.let { targetRouteId ->
@@ -1191,18 +1195,20 @@ private fun BusLiveDetails(
                         val canFollow = TransitIslandTrackerPolicy.isTrackable(selectedBus) && targetRouteMatches &&
                             !selectedTargetAlreadyPassed && (!selectedBus.isEstimated || selectedTargetStopName == null || targetPrediction != null)
                         if (selectedTargetStopName != null) {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Target stop", color = busMapMuted, fontSize = 10.sp)
-                                    Text(selectedTargetStopName, color = busMapText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
+                            Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(selectedTargetStopName, color = busMapText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("Clear", color = busLineColor(selectedBus.routeNumber), fontSize = 11.sp,
                                     modifier = Modifier.clickable(onClick = onClearTargetStop).padding(8.dp))
                             }
                         }
                         Surface(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .clickable(enabled = canFollow) { onPublishIsland(selectedBus, matched, selectedTargetStopName) },
+                                // Seed the notification with the same immediate next stop shown
+                                // for this exact map marker; the target destination stays separate.
+                                .clickable(enabled = canFollow) {
+                                    onPublishIsland(selectedBus.copy(nextStopName = nextStop), matched, selectedTargetStopName)
+                                },
                             shape = RoundedCornerShape(12.dp),
                             color = busLineColor(selectedBus.routeNumber).copy(alpha = if (canFollow) .18f else .08f),
                             border = androidx.compose.foundation.BorderStroke(1.dp, busLineColor(selectedBus.routeNumber).copy(alpha = if (canFollow) .65f else .25f)),
@@ -1211,20 +1217,18 @@ private fun BusLiveDetails(
                                 Text(
                                     when {
                                         selectedTargetStopName != null && !targetRouteMatches -> "Choose a stop on this bus route"
-                                        selectedTargetAlreadyPassed -> "That stop is behind this bus"
-                                        selectedBus.isEstimated && selectedTargetStopName != null && !canFollow -> "No offline trip prediction to this stop"
-                                        selectedTargetStopName != null && canFollow -> "Follow Route ${selectedBus.routeNumber} to $selectedTargetStopName"
-                                        selectedBus.isEstimated && canFollow -> "Follow this offline trip in Super Island"
-                                        selectedBus.isEstimated -> "Trip identity unavailable for Island tracking"
-                                        canFollow -> "Follow this live bus in Super Island"
-                                        else -> "Stable live bus ID unavailable"
+                                        selectedTargetAlreadyPassed -> "Stop is behind this bus"
+                                        selectedBus.isEstimated && selectedTargetStopName != null && !canFollow -> "No estimate to this stop"
+                                        canFollow -> "Follow in Super Island"
+                                        selectedBus.isEstimated -> "Trip unavailable for tracking"
+                                        else -> "Bus unavailable for tracking"
                                     },
                                     color = if (canFollow) busMapText else busMapMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
                         islandStatus?.let {
-                            Text(it, color = busMapMuted, fontSize = 10.sp)
+                            Text(it, color = busMapMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (it.startsWith("Android notifications are off", ignoreCase = true) || it.contains("notification permission", ignoreCase = true)) {
                                 Text(
                                     "Open Nimbule notification settings",
@@ -1235,40 +1239,32 @@ private fun BusLiveDetails(
                             }
                         }
                     }
-                    val nextStop = matched?.nextStop ?: liveNext
                     if (selectedBus.isEstimated) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DetailMetric("Scheduled next stop", nextStop ?: "Unavailable", Modifier.weight(1f))
-                            DetailMetric("Schedule ETA", selectedBus.nextStopArrivalEpochSeconds?.let { formatTransitDuration((it - now).coerceAtLeast(0)) } ?: "At final stop", Modifier.weight(1f))
-                            DetailMetric("Trip", selectedBus.tripId ?: "—", Modifier.weight(1f))
+                            DetailMetric("Next stop", nextStop ?: "Unavailable", Modifier.weight(1f))
+                            DetailMetric("ETA", selectedBus.nextStopArrivalEpochSeconds?.let { formatTransitDuration((it - now).coerceAtLeast(0)) } ?: "—", Modifier.weight(1f))
                         }
                         if (matched?.upcomingStops?.isNotEmpty() == true) {
-                            HorizontalDivider(color = Color.White.copy(alpha = .09f))
-                            Text("Remaining journey · offline schedule", color = busMapText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            matched.upcomingStops.forEachIndexed { index, stop ->
-                                Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.padding(end = 7.dp).size(7.dp).background(if (index == 0) busLineColor(selectedBus.routeNumber) else busMapMuted, CircleShape))
-                                    Text(stop.name, color = if (index == 0) busMapText else busMapMuted, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(formatBusTime(stop.scheduledEpochSeconds), color = busMapMuted, fontSize = 10.sp, modifier = Modifier.width(66.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("Journey · ${matched.upcomingStops.size} stops", color = busMapText, fontSize = 11.sp,
+                                modifier = Modifier.clickable { showSelectedJourney = !showSelectedJourney }.padding(vertical = 4.dp))
+                            if (showSelectedJourney) {
+                                matched.upcomingStops.forEachIndexed { index, stop ->
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.padding(end = 7.dp).size(7.dp).background(if (index == 0) busLineColor(selectedBus.routeNumber) else busMapMuted, CircleShape))
+                                        Text(stop.name, color = if (index == 0) busMapText else busMapMuted, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(formatBusTime(stop.scheduledEpochSeconds), color = busMapMuted, fontSize = 10.sp, modifier = Modifier.width(66.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    }
                                 }
                             }
-                            Text("Stops and times are timetable estimates, not live vehicle predictions.", color = busMapMuted, fontSize = 9.sp)
                         } else {
-                            Text("Remaining stops are unavailable for this trip match.", color = busMapMuted, fontSize = 10.sp)
+                            // Keep unavailable journey detail out of the compact selection sheet.
                         }
                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(nextStop?.let { "Next stop · $it" } ?: "Next stop unavailable", color = busMapMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                matched?.distanceToNextStopMeters?.let { if (fixAge > BUS_STALE_AFTER_SECONDS) "Last fix · ${it} m away" else "$it m away" } ?: "Distance unavailable",
-                                color = busMapText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            )
+                            Text(nextStop ?: "Next stop unavailable", color = busMapText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            matched?.distanceToNextStopMeters?.let { Text("${it} m away", color = busMapMuted, fontSize = 10.sp) }
                         }
-                        Text(
-                            if (fixAge > BUS_STALE_AFTER_SECONDS) "GPS stale · ${formatAge(fixAge)}" else "GPS · ${formatAge(fixAge)} old",
-                            color = if (fixAge > BUS_STALE_AFTER_SECONDS) bus133aColor else busMapMuted,
-                            fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                        )
                     }
                     if (liveEnabled && selectedBus.routeNumber in setOf("165", "133A")) {
                         val fresh = fixAge <= BUS_STALE_AFTER_SECONDS
@@ -1280,53 +1276,32 @@ private fun BusLiveDetails(
                             else -> "On time"
                         }
                         Text(
-                            if (fresh) delayLabel else "Last schedule estimate · $delayLabel",
+                            if (fresh) delayLabel else "Last fix · $delayLabel",
                             color = if (reliable && matched!!.delaySeconds > 120) bus133aColor else busMapMuted,
                             fontSize = 11.sp, fontWeight = FontWeight.Medium,
                         )
                         val predicted = matched?.estimatedArrivalEpochSeconds
                         val predictionUsable = reliable && fresh && predicted != null && predicted > now
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val scheduled = matched?.scheduledArrivalEpochSeconds
-                            DetailMetric("Scheduled arrival", scheduled?.let(::formatBusTime) ?: "—", Modifier.weight(1f))
-                            DetailMetric(
-                                if (predictionUsable) "Estimated arrival" else "Last ETA",
-                                when {
-                                    predictionUsable -> formatBusTime(predicted!!)
-                                    predicted != null -> "Outdated · ${formatBusTime(predicted)}"
-                                    else -> "Unavailable"
-                                },
-                                Modifier.weight(1f),
-                                warning = !predictionUsable,
-                            )
-                            DetailMetric("Trip started", matched?.tripDepartureEpochSeconds?.let(::formatBusTime) ?: "—", Modifier.weight(1f))
-                        }
                         if (matched?.upcomingStops?.isNotEmpty() == true) {
-                            HorizontalDivider(color = Color.White.copy(alpha = .09f))
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Upcoming stops", color = busMapText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                Text("Scheduled     ETA", color = busMapMuted, fontSize = 9.sp)
+                            val selectedTargetEta = selectedTargetStopName?.let { target ->
+                                matched.upcomingStops.firstOrNull { normalizeStopName(it.name) == normalizeStopName(target) }
+                            }?.takeIf { predictionUsable }
+                            if (selectedTargetEta != null) {
+                                DetailMetric("To $selectedTargetStopName", formatTransitDuration((selectedTargetEta.estimatedEpochSeconds - now).coerceAtLeast(0L)), Modifier.fillMaxWidth())
                             }
-                            matched.upcomingStops.forEachIndexed { index, stop ->
-                                val etaAvailable = predictionUsable && stop.estimatedEpochSeconds > now
-                                Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.padding(end = 7.dp).size(7.dp).background(if (index == 0) busLineColor(selectedBus.routeNumber) else busMapMuted, CircleShape))
-                                    Text(stop.name, color = if (index == 0) busMapText else busMapMuted, fontSize = 11.sp, fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(formatBusTime(stop.scheduledEpochSeconds), color = busMapMuted, fontSize = 10.sp, modifier = Modifier.width(58.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                                    Text(if (etaAvailable) formatBusTime(stop.estimatedEpochSeconds) else "—", color = if (etaAvailable) busMapText else busMapMuted, fontSize = 10.sp, modifier = Modifier.width(58.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("Journey · ${matched.upcomingStops.size} stops", color = busMapText, fontSize = 11.sp,
+                                modifier = Modifier.clickable { showSelectedJourney = !showSelectedJourney }.padding(vertical = 4.dp))
+                            if (showSelectedJourney) {
+                                matched.upcomingStops.forEachIndexed { index, stop ->
+                                    val etaAvailable = predictionUsable && stop.estimatedEpochSeconds > now
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.padding(end = 7.dp).size(7.dp).background(if (index == 0) busLineColor(selectedBus.routeNumber) else busMapMuted, CircleShape))
+                                        Text(stop.name, color = if (index == 0) busMapText else busMapMuted, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(if (etaAvailable) formatBusTime(stop.estimatedEpochSeconds) else formatBusTime(stop.scheduledEpochSeconds), color = busMapMuted, fontSize = 10.sp, modifier = Modifier.width(58.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                    }
                                 }
                             }
-                            Text(
-                                when {
-                                    !fresh -> "ETA hidden because the GPS fix is stale."
-                                    !reliable -> "ETA hidden because the schedule match is uncertain."
-                                    else -> "Estimated from the timetable and latest GPS fix."
-                                },
-                                color = busMapMuted, fontSize = 9.sp,
-                            )
                         }
-                    } else if (selectedBus.isEstimated) {
-                        Text("Offline timetable estimate · road delays are not included.", color = busMapMuted, fontSize = 10.sp)
                     }
                 } else if (scheduledSelection != null) {
                     val departureEpoch = java.time.LocalDate.ofEpochDay(scheduledSelection.serviceDateEpochDay)

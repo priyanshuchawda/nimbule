@@ -5,6 +5,25 @@ import org.junit.Test
 
 class TransitMapTapPolicyTest {
     @Test
+    fun visibleBusMarkerWinsWhenAnotherBusIsMarginallyCloser() {
+        val visible = TransitMapTapPolicy.BusCandidate(
+            value = "bus-under-finger",
+            distancePx = 18f,
+            insideVisibleMarker = true,
+            insideExpandedTarget = true,
+        )
+        val closerButNotVisible = TransitMapTapPolicy.BusCandidate(
+            value = "nearby-bus",
+            distancePx = 5f,
+            insideVisibleMarker = false,
+            insideExpandedTarget = true,
+        )
+
+        assertThat(TransitMapTapPolicy.chooseBusCandidate(listOf(closerButNotVisible, visible))?.value)
+            .isEqualTo("bus-under-finger")
+    }
+
+    @Test
     fun visibleBusMarkerWinsWhenItOverlapsAStop() {
         assertThat(
             TransitMapTapPolicy.resolve(
@@ -31,11 +50,24 @@ class TransitMapTapPolicyTest {
     }
 
     @Test
-    fun stopFirstChoosesCloserStopWithinExpandedBusTarget() {
+    fun busHitAreaWinsOverCloserStopBeforeAnyBusIsSelected() {
         assertThat(
             TransitMapTapPolicy.resolve(
                 insideVisibleBusMarker = false,
                 insideExpandedBusTarget = true,
+                insideStopTarget = true,
+                busAlreadySelected = false,
+                stopCloserThanBus = true,
+            ),
+        ).isEqualTo(TransitMapTapPolicy.Target.BUS)
+    }
+
+    @Test
+    fun stopCanBeSelectedOutsideBusHitAreaBeforeBusSelection() {
+        assertThat(
+            TransitMapTapPolicy.resolve(
+                insideVisibleBusMarker = false,
+                insideExpandedBusTarget = false,
                 insideStopTarget = true,
                 busAlreadySelected = false,
                 stopCloserThanBus = true,

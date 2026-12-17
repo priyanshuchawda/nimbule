@@ -35,7 +35,7 @@ Target stop name is persisted with the service session so updates continue to de
 ## Implementation
 
 - Stops use a 44 dp hit radius; bus markers use an expanded hit area around the visible pill. Selecting a marker opens that vehicle's details and follow action.
-- Map selection now gives the visible bus pill priority when it overlaps a stop. Stop hit areas are 56 dp, and after a bus is selected, nearby stop taps outside the drawn pill select the destination. Before a bus is selected, overlapping enlarged targets resolve to the nearest map object. For a selected bus, the matching route's stop is preferred so the chosen direction remains coherent.
+- Map selection gives the bus marker priority when it overlaps a stop. Stop hit areas are 56 dp, and after a bus is selected, nearby stop taps outside the drawn pill select the destination. Before a bus is selected, the enlarged bus hit area wins crowded overlaps; outside that area, the nearer map target is used. For a selected bus, the matching route's stop is preferred so the chosen direction remains coherent.
 - A destination inherited from the scheduled-departure screen is cleared if a different live bus is selected and a high-confidence schedule match proves that inherited destination is not downstream. A destination tapped on the map is retained; the details panel then reports if that explicitly selected stop is behind the bus.
 - Switching between live GPS and offline estimates immediately clears the prior source snapshot and vehicle selection. Old offline estimates therefore cannot appear under the live label while GPS loads, and old GPS points cannot be mistaken for offline estimates.
 - The selected, in-service timetable state no longer repeats an explanatory paragraph; the tracking-source and stop details remain visible. Upcoming, expired and unmatched departures still retain actionable status text.
@@ -111,3 +111,24 @@ Validation of this follow-up:
 - The APK update stopped the prior tracking session. The final change that separates the tapped bus's immediate next stop from the expanded destination is unit-tested and installed, but its updated Island text has not yet been visually verified on an active tracking session. The compact visual rendering itself remains a manual acceptance check.
 - Automated policy tests cover bus priority on overlap, enlarged stop hit areas, explicit/inherited destination behavior, compact stop+ETA text and stale-GPS text. Manual taps in both map-selection orders remain to be checked by the user during acceptance.
 - No schedule assets or timing values were changed or validated.
+
+## Bus marker tap-priority follow-up
+
+The user reported that selecting a bus on the map was still difficult. The drawn route-number pills are now larger (56 dp for Route 165 and 64 dp for Route 133A; both 32 dp high), with a 20 dp hit slop and a 56 dp fallback radius. Before a bus is selected, this enlarged bus target takes priority over nearby stop hit areas. After selection, a stop tap outside the visible bus pill can set the destination, while tapping the visible pill still selects the bus.
+
+This changes map interaction only. Transit schedules and time values remain untouched. Device validation should confirm the visible marker selects a vehicle and that the selected vehicle can then be paired with a stop.
+
+## Bus selection and compact map details — 2026-12-17
+
+The map tap resolver now evaluates every vehicle marker against the touch point before choosing one. A marker visibly under the finger wins over a different, marginally closer bus; expanded touch targets are the next priority. A unit test covers this crowded-marker case. Taps on the visible marker continue to select the bus, while a nearby stop remains selectable after a bus is selected.
+
+The selected-bus sheet is shorter by default: the selected destination is one line, the follow action is simply **Follow in Super Island**, and only next-stop/ETA details are initially shown. The full remaining journey is available under a collapsed **Journey · N stops** row. Redundant route/source prose and the always-visible full stop table were removed. Selecting Follow seeds the Island with the map's immediate next stop. Service refreshes then recompute that same selected scheduled trip and update the Island; the farther target stop remains separate from its compact next-stop field.
+
+Physical check on the Redmi 13 5G (1080×2460 screenshot, 440 dpi, system font scale 1.45): tapping a clustered Route 165 marker changed the selected marker halo and next-stop detail; tapping another marker changed selection again. The compact sheet now shows one next-stop/ETA row and a short follow action. Starting offline follow and returning Home displayed the native HyperOS Island with the Route 165 icon and a stop name; tapping the Island opened its expanded state with the route and arrival estimate. The selected map sheet showed `Yerawada` before follow, while the service refresh showed `Gunjan Corner` on the Island. Those are successive estimates for the selected trip; schedule accuracy was not audited. The Island payload now uses its immediate next-stop field for both compact and expanded titles rather than substituting the farther target stop.
+
+Validation after this follow-up:
+
+- `:app:testDebugUnitTest`, `:app:lintDebug`, and `:app:assembleDebug` passed; 245 unit tests, 0 failures, 0 errors.
+- Debug APK updated in place as `app.nimbule.debug`; existing home widgets and wallpaper remained visible.
+- Bus tap-priority policy and existing selected-next-stop-versus-target behavior remain covered by focused tests.
+- No timetable files or schedule times were changed or audited.

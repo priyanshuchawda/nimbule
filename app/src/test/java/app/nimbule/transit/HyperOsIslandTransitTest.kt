@@ -193,7 +193,7 @@ class HyperOsIslandTransitTest {
     }
 
     @Test
-    fun compactIslandUsesSelectedBusNextStopEvenWhenExpandedIslandTargetsAnotherStop() {
+    fun islandTitleAndCompactContentUseSelectedBusNextStopWhenTargetIsDifferent() {
         val bus = PmpmlLiveBus(
             entityKey = "selected-bus-next-stop-test",
             routeId = "247",
@@ -216,7 +216,8 @@ class HyperOsIslandTransitTest {
             compactEta = "4 min",
         )
 
-        assertThat(payload).contains("\"title\":\"User-selected destination\"")
+        assertThat(payload).contains("\"title\":\"Ruby Hall\"")
+        assertThat(payload).doesNotContain("\"title\":\"User-selected destination\"")
         assertThat(payload).contains("\"content\":\"Ruby Hall 4m\"")
     }
 }
