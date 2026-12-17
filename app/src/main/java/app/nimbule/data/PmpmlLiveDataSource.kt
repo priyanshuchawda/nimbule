@@ -337,10 +337,19 @@ object PmpmlLiveDataSource {
                 val bearing = position.optDouble("bearing", Double.NaN).takeIf(Double::isFinite)?.toFloat()
                 val tripId = trip.optString("tripId")
                 val stopId = vehicle.optString("stopId").takeIf(String::isNotBlank)
+                val vehicleId = vehicle.optJSONObject("vehicle")?.optString("id")?.takeIf(String::isNotBlank)
+                    ?: vehicle.optString("vehicleId").takeIf(String::isNotBlank)
                 add(
                     LiveBusTripJoin(
                         bus = PmpmlLiveBus(
-                        entityKey = entity.optString("id", "$routeId-$timestamp-$index"),
+                        entityKey = PmpmlVehicleIdentity.key(
+                            routeId = routeId,
+                            entityId = entity.optString("id").takeIf(String::isNotBlank),
+                            vehicleId = vehicleId,
+                            tripId = tripId,
+                            fixEpochSeconds = timestamp,
+                            entityIndex = index,
+                        ),
                         routeId = routeId,
                         routeNumber = routeNumber,
                         latitude = latitude,
@@ -350,8 +359,7 @@ object PmpmlLiveDataSource {
                         nextStopId = stopId,
                         nextStopArrivalEpochSeconds = null,
                         currentStatus = vehicle.optString("currentStatus").takeIf(String::isNotBlank),
-                        vehicleId = vehicle.optJSONObject("vehicle")?.optString("id")?.takeIf(String::isNotBlank)
-                            ?: vehicle.optString("vehicleId").takeIf(String::isNotBlank),
+                        vehicleId = vehicleId,
                         tripId = tripId.takeIf(String::isNotBlank),
                         reportedLicensePlate = vehicle.optJSONObject("vehicle")?.optString("licensePlate")
                             ?.takeIf(String::isNotBlank),
@@ -397,7 +405,7 @@ object PmpmlLiveDataSource {
                     arrivalByTripAndStop[candidate.tripId]?.get(candidate.stopId)
                 } else null,
             )
-        }
+        }.distinctBy(PmpmlLiveBus::entityKey)
         return PmpmlLiveSnapshot(buses, tripUpdates != null)
     }
 

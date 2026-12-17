@@ -186,7 +186,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
     var selectedRoute by rememberSaveable { mutableStateOf(departureSelection?.routeNumber ?: "all") }
     var selectedOtherRouteNumber by rememberSaveable { mutableStateOf<String?>(null) }
     var routeSearch by rememberSaveable { mutableStateOf("") }
-    var selectedBusKey by remember { mutableStateOf<String?>(null) }
+    var selectedBusKey by rememberSaveable { mutableStateOf<String?>(null) }
     var panelState by rememberSaveable { mutableStateOf(BusSheetState.COLLAPSED) }
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -198,7 +198,10 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
     var catalogError by remember { mutableStateOf<String?>(null) }
     var selectedRouteLoading by remember { mutableStateOf(false) }
     var selectedScheduledTripId by remember { mutableStateOf<String?>(null) }
-    var scheduledSelectionPresented by remember(departureSelection) { mutableStateOf(false) }
+    var scheduledSelectionPresented by rememberSaveable(departureSelection) { mutableStateOf(false) }
+    var scheduledSelectionApplied by rememberSaveable(departureSelection) {
+        mutableStateOf(departureSelection == null)
+    }
 
     LaunchedEffect(context) {
         loading = true
@@ -363,9 +366,10 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                             it.tripId == selectedScheduledTripId && it.routeNumber == selection.routeNumber &&
                                 it.entityKey.endsWith("-${java.time.LocalDate.ofEpochDay(selection.serviceDateEpochDay)}")
                         }
-                        if (tracked != null && selectedBusKey != tracked.entityKey) {
+                        if (!scheduledSelectionApplied && tracked != null) {
                             selectedBusKey = tracked.entityKey
                             panelState = BusSheetState.HALF
+                            scheduledSelectionApplied = true
                         }
                     }
                     updatedAt = System.currentTimeMillis() / 1_000L
@@ -440,6 +444,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
             Text(if (liveEnabled) "Live tracking" else "Offline schedule estimates", color = if (liveEnabled) bus165Color else busMapText, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             Text(if (liveEnabled) "On" else "Off", color = busMapMuted, fontSize = 12.sp)
             Switch(checked = liveEnabled, onCheckedChange = { enabled ->
+                scheduledSelectionApplied = true
                 liveEnabled = enabled
                 if (!enabled) {
                     if (selectedRoute == "other") {
@@ -463,6 +468,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
             }
             routeFilters.forEach { (key, label) ->
                 BusRouteFilter(label, key, selectedRoute == key, Modifier.weight(1f)) {
+                    scheduledSelectionApplied = true
                     selectedRoute = key
                     if (key != "other") {
                         selectedOtherRouteNumber = null
@@ -619,6 +625,7 @@ private fun PmpmlBusMapScreen(onBack: () -> Unit, departureSelection: BusDepartu
                     onZoomBy = { factor -> zoomAround(factor, Offset(mapSize.width / 2f, mapSize.height / 2f)) },
                     onReset = { zoom = 1f; pan = Offset.Zero },
                     onTap = { point ->
+                        scheduledSelectionApplied = true
                         val nearest = visibleBuses.map { bus ->
                             bus to distance(projection.screen(PmpmlMapPoint(bus.latitude, bus.longitude), zoom, pan, mapSize), point)
                         }.minByOrNull { it.second }

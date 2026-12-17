@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -76,6 +77,7 @@ import app.nimbule.metro.data.MetroPoint
 import app.nimbule.metro.data.MetroAssetReader
 import app.nimbule.metro.engine.MetroJourneyPosition
 import app.nimbule.metro.engine.MetroScheduleResolver
+import app.nimbule.metro.engine.MetroDepartureSelectionMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -151,13 +153,16 @@ private fun MetroMapScreen(onBack: () -> Unit, departureSelection: MetroDepartur
     val batterySaver = rememberTransitBatterySaver()
     var dataset by remember { mutableStateOf<MetroDataset?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
-    var selectedLine by remember { mutableStateOf("all") }
+    var selectedLine by rememberSaveable { mutableStateOf("all") }
     var now by remember { mutableStateOf(LocalDateTime.now(ZoneId.of("Asia/Kolkata"))) }
     var positions by remember { mutableStateOf<List<MetroJourneyPosition>>(emptyList()) }
-    var selectedJourneyId by remember { mutableStateOf<String?>(null) }
-    var selectedStation by remember { mutableStateOf(departureSelection?.station) }
-    var detailsExpanded by remember { mutableStateOf(false) }
-    var zoom by remember { mutableFloatStateOf(2.25f) }
+    var selectedJourneyId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedStation by rememberSaveable { mutableStateOf(departureSelection?.station) }
+    var detailsExpanded by rememberSaveable { mutableStateOf(false) }
+    var departureSelectionApplied by rememberSaveable(departureSelection) {
+        mutableStateOf(departureSelection == null)
+    }
+    var zoom by rememberSaveable { mutableFloatStateOf(2.25f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var mapSize by remember { mutableStateOf(Size.Zero) }
     var initialCameraPositioned by remember { mutableStateOf(false) }
@@ -174,14 +179,18 @@ private fun MetroMapScreen(onBack: () -> Unit, departureSelection: MetroDepartur
     }
     LaunchedEffect(positions, departureSelection) {
         val selection = departureSelection ?: return@LaunchedEffect
-        val targetSeconds = selection.departureMinutes * 60
-        val stationKey = normalizeMetroStation(selection.station)
-        val matching = positions.firstOrNull { position ->
-            position.serviceDate.toEpochDay() == selection.serviceDateEpochDay && position.journey.stops.any { stop ->
-                normalizeMetroStation(stop.stopName) == stationKey && stop.departureSeconds == targetSeconds
-            }
+        if (departureSelectionApplied) return@LaunchedEffect
+        val matching = MetroDepartureSelectionMatcher.findPosition(
+            positions = positions,
+            boardingStation = selection.station,
+            destination = selection.destination,
+            departureSeconds = selection.departureMinutes * 60,
+            serviceDateEpochDay = selection.serviceDateEpochDay,
+        )
+        if (matching != null) {
+            selectedJourneyId = positionKey(matching)
+            departureSelectionApplied = true
         }
-        if (matching != null) selectedJourneyId = positionKey(matching)
     }
     LaunchedEffect(lifecycleOwner, dataset, batterySaver) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -252,6 +261,7 @@ private fun MetroMapScreen(onBack: () -> Unit, departureSelection: MetroDepartur
         ) {
             listOf("all" to "All", "purple" to "Purple", "aqua" to "Aqua", "pink" to "Pink").forEach { (id, label) ->
                 MetroLineFilter(label = label, lineId = id, selected = selectedLine == id) {
+                    departureSelectionApplied = true
                     selectedLine = id
                     selectedJourneyId = null
                     selectedStation = null
@@ -283,6 +293,7 @@ private fun MetroMapScreen(onBack: () -> Unit, departureSelection: MetroDepartur
                 onZoomBy = { factor -> zoomAround(factor, Offset(mapSize.width / 2f, mapSize.height / 2f)) },
                 onReset = { zoom = 1f; pan = Offset.Zero },
                 onTap = { point, projection ->
+                    departureSelectionApplied = true
                     val train = visiblePositions.mapNotNull { pos ->
                         val line = visibleLines.firstOrNull { it.id == lineIdFor(pos.journey.lineName) } ?: return@mapNotNull null
                         val map = markerPoint(line, pos) ?: return@mapNotNull null

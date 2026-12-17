@@ -36,4 +36,24 @@ class PmpmlLiveDataSourceTest {
             .containsExactlyEntriesIn(mapOf("178" to "149", "179" to "149"))
         assertThat(PmpmlRouteCatalog.routeNumbersById(catalog, "404")).isEmpty()
     }
+
+    @Test
+    fun liveVehicleIdentityPrefersStableFeedIdentifiersAcrossFixes() {
+        val first = PmpmlVehicleIdentity.key("route-1", null, "bus-7", "trip-3", 100, 0)
+        val later = PmpmlVehicleIdentity.key("route-1", "", "bus-7", "trip-3", 130, 4)
+
+        assertThat(later).isEqualTo(first)
+        assertThat(PmpmlVehicleIdentity.key("route-1", "entity-9", "bus-7", "trip-3", 100, 0))
+            .isEqualTo("route-1:entity:entity-9")
+        assertThat(PmpmlVehicleIdentity.key("route-1", null, null, "trip-3", 100, 0))
+            .isEqualTo("route-1:trip:trip-3")
+    }
+
+    @Test
+    fun liveVehicleFallbackIsExplicitlySnapshotScopedWhenFeedHasNoIdentity() {
+        val first = PmpmlVehicleIdentity.key("route-1", null, null, null, 100, 0)
+        val later = PmpmlVehicleIdentity.key("route-1", null, null, null, 130, 0)
+
+        assertThat(first).isNotEqualTo(later)
+    }
 }
