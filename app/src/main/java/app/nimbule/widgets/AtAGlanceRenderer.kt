@@ -1,6 +1,8 @@
 package app.nimbule.widgets
 
 import android.content.Context
+import android.content.ComponentName
+import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -11,6 +13,13 @@ import android.graphics.RectF
 import android.graphics.Shader
 import androidx.core.graphics.drawable.toBitmap
 import app.nimbule.data.CalendarRepository
+import app.nimbule.data.CalendarReader
+import app.nimbule.data.GlanceSourceState
+import app.nimbule.data.NotificationSnapshotStatus
+import app.nimbule.notifications.NotificationListenerRuntime
+import app.nimbule.data.canClaimCaughtUp
+import app.nimbule.data.notificationGlanceState
+import app.nimbule.data.resolveGlanceSourceState
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageKind
 import app.nimbule.data.GlancePageRanker
@@ -36,21 +45,48 @@ internal data class AtAGlanceModel(
     val kind: GlancePageKind = GlancePageKind.GREETING,
     val pageId: String = "${kind.name}:$title",
     val priority: Int = 0,
+    val sourcePackage: String? = null,
 )
 
 internal suspend fun loadAtAGlancePages(context: Context): List<AtAGlanceModel> {
     val now = System.currentTimeMillis()
-    val calendar = if (SmartGlanceState.calendarCardsEnabled(context)) {
-        CalendarRepository(context).latestItems()
-    } else {
-        emptyList()
-    }
+    val calendarRepository = CalendarRepository(context)
+    val calendarEnabled = SmartGlanceState.calendarCardsEnabled(context)
+    val calendarAccess = CalendarReader(context).hasPermission()
+    val calendarData = if (calendarEnabled && calendarAccess) calendarRepository.latestItems() else emptyList()
+    val calendarLastSuccess = if (calendarEnabled && calendarAccess) calendarRepository.lastSuccessfulSyncEpochMs() else 0L
+    val calendarState = resolveGlanceSourceState(
+        enabled = calendarEnabled,
+        accessGranted = calendarAccess,
+        syncing = false,
+        connected = calendarAccess,
+        failed = false,
+        lastSuccessEpochMs = calendarLastSuccess,
+        itemCount = calendarData.size,
+        nowEpochMs = now,
+        freshForMs = CalendarRepository.SOURCE_FRESHNESS_MS,
+    )
+    val calendar = calendarData.takeIf {
+        calendarState == GlanceSourceState.FRESH_EMPTY || calendarState == GlanceSourceState.FRESH_ITEMS
+    }.orEmpty()
     val weather = WeatherRepository(context).latest()
-    val whatsapp = if (SmartGlanceState.whatsappCardsEnabled(context)) {
-        WhatsAppRepository(context).latestAll()
-    } else {
-        emptyList()
-    }
+    val whatsappRepository = WhatsAppRepository(context)
+    val whatsappInfo = whatsappRepository.snapshotInfo()
+    val notificationManager = context.getSystemService(NotificationManager::class.java)
+    val listenerComponent = ComponentName(context, app.nimbule.notifications.WhatsAppNotificationListener::class.java)
+    val notificationAccess = runCatching {
+        notificationManager?.isNotificationListenerAccessGranted(listenerComponent) == true
+    }.getOrDefault(false)
+    val notificationState = notificationGlanceState(
+        enabled = SmartGlanceState.whatsappCardsEnabled(context),
+        accessGranted = notificationAccess,
+        status = whatsappInfo.status,
+        listenerConnected = NotificationListenerRuntime.snapshotReady,
+        lastSuccessEpochMs = whatsappInfo.lastSuccessEpochMs,
+        itemCount = whatsappInfo.activePreviewCount,
+        nowEpochMs = now,
+    )
+    val whatsapp = if (notificationState == GlanceSourceState.FRESH_ITEMS) whatsappRepository.latestAll() else emptyList()
     val missedCall = if (SmartGlanceState.missedCallCardsEnabled(context)) MissedCallRepository(context).latest() else null
     val forecast = WeatherRepository(context).latestForecast()
     val tones = WallpaperTone.resolve(context)
@@ -66,6 +102,10 @@ internal suspend fun loadAtAGlancePages(context: Context): List<AtAGlanceModel> 
         missedCall = missedCall,
         forecast = forecast,
         weatherFetchedAtEpochMs = weather?.fetchedAtEpochMs ?: 0L,
+        canClaimCaughtUp = canClaimCaughtUp(
+            calendar = calendarState,
+            notifications = notificationState,
+        ),
     ).toMutableList()
     if (SmartGlanceState.commuteActive(context, now)) {
         val place = BusPlaceStore.get(context)
@@ -90,6 +130,12 @@ internal suspend fun loadAtAGlancePages(context: Context): List<AtAGlanceModel> 
             )
         }
     }
+    if (pages.size > 1) {
+        val greetingIndex = pages.indexOfFirst { it.kind == GlancePageKind.GREETING }
+        if (greetingIndex >= 0 && pages[greetingIndex].subtitle == "You're all caught up") {
+            pages[greetingIndex] = pages[greetingIndex].copy(subtitle = "Your day at a glance")
+        }
+    }
     val visible = SmartGlanceState.visiblePages(context, pages, now)
     return GlancePageRanker.orderedForCarousel(visible).map { page ->
         val baseGlance = tones.glance
@@ -108,6 +154,7 @@ internal suspend fun loadAtAGlancePages(context: Context): List<AtAGlanceModel> 
             kind = page.kind,
             pageId = page.id,
             priority = page.priority,
+            sourcePackage = page.sourcePackage,
         )
     }
 }
@@ -147,7 +194,7 @@ internal suspend fun loadAtAGlance(context: Context): AtAGlanceModel {
     val models = loadAtAGlancePages(context)
     if (models.isEmpty()) return AtAGlanceModel(
         title = "Nimbule",
-        timeLine = "Nothing needs your attention",
+        timeLine = "Your day at a glance",
         tempLabel = "—°C",
         weatherCode = null,
         glance = WallpaperTone.resolve(context).glance,

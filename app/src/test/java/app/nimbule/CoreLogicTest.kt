@@ -12,6 +12,13 @@ import app.nimbule.data.GlancePage
 import app.nimbule.data.GlancePageAssembler
 import app.nimbule.data.GlancePageKind
 import app.nimbule.data.GlancePageRanker
+import app.nimbule.data.GlanceCarouselPolicy
+import app.nimbule.data.GlanceSourceState
+import app.nimbule.data.DismissedCardLedger
+import app.nimbule.data.NotificationSnapshotStatus
+import app.nimbule.data.canClaimCaughtUp
+import app.nimbule.data.notificationGlanceState
+import app.nimbule.data.shouldCommitNotificationSnapshot
 import app.nimbule.data.GreetingFormatter
 import app.nimbule.data.MusicFormatter
 import app.nimbule.data.MusicIdleCopy
@@ -338,7 +345,8 @@ class WhatsAppPreviewParserTest {
     fun staleAfterMaxAge() {
         val preview = WhatsAppPreview(sender = "X", body = "y", postedAtEpochMs = 0L)
         assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 7 * 60 * 60 * 1000L)).isTrue()
-        assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 60_000L)).isFalse()
+        assertThat(WhatsAppPreviewParser.isStale(preview, nowEpochMs = 60_000L)).isTrue()
+        assertThat(WhatsAppPreviewParser.isStale(preview.copy(postedAtEpochMs = 6 * 60_000L), nowEpochMs = 0L)).isTrue()
     }
 
     @Test
@@ -378,6 +386,146 @@ class WhatsAppPreviewParserTest {
         assertThat(WhatsAppPreviewParser.pickActivePreview(listOf(count, real))!!.body)
             .isEqualTo("where")
     }
+
+    @Test
+    fun conversationIdentityPreservesNamesakesAndCollapsesOnlySameConversation() {
+        val a = WhatsAppPreview("Same name", "old", 100L, "com.whatsapp:shortcut:a", "a1")
+        val aUpdated = a.copy(body = "new", postedAtEpochMs = 300L, stableIdentity = "a2")
+        val b = WhatsAppPreview("Same name", "other chat", 200L, "com.whatsapp:shortcut:b", "b1")
+        val result = WhatsAppPreviewParser.pickActivePreviews(listOf(a, aUpdated, b))
+        assertThat(result).hasSize(2)
+        assertThat(result.map { it.body }).containsExactly("new", "other chat").inOrder()
+    }
+
+    @Test
+    fun notificationIdentityIsOpaqueStableAndChangesWithMessageRevision() {
+        val first = WhatsAppPreviewParser.notificationCardIdentity("com.whatsapp", "opaque-key-a", 100L)
+        val repeated = WhatsAppPreviewParser.notificationCardIdentity("com.whatsapp", "opaque-key-a", 100L)
+        val update = WhatsAppPreviewParser.notificationCardIdentity("com.whatsapp", "opaque-key-a", 200L)
+        val namesakeChat = WhatsAppPreviewParser.notificationCardIdentity("com.whatsapp", "opaque-key-b", 100L)
+        val shortcutA = WhatsAppPreviewParser.notificationCardIdentity(
+            "com.whatsapp", "opaque-key-a", 100L, shortcutId = "shortcut-chat-a",
+        )
+        val shortcutAReplacement = WhatsAppPreviewParser.notificationCardIdentity(
+            "com.whatsapp", "opaque-key-other", 100L, shortcutId = "shortcut-chat-a",
+        )
+        assertThat(first.first).isEqualTo(repeated.first)
+        assertThat(first.second).isEqualTo(repeated.second)
+        assertThat(first.second).isNotEqualTo(update.second)
+        assertThat(first.first).isNotEqualTo(namesakeChat.first)
+        assertThat(shortcutA.first).isEqualTo(shortcutAReplacement.first)
+        assertThat(first.first).doesNotContain("Same name")
+    }
+}
+
+class GlanceSourceStateTest {
+    @Test
+    fun notificationSourceDistinguishesDisabledAccessPendingAndFreshEmpty() {
+        val now = 10_000_000L
+        assertThat(notificationGlanceState(false, true, NotificationSnapshotStatus.CONNECTED, true, now, 0, now))
+            .isEqualTo(GlanceSourceState.DISABLED)
+        assertThat(notificationGlanceState(true, false, NotificationSnapshotStatus.UNKNOWN, false, 0L, 0, now))
+            .isEqualTo(GlanceSourceState.ACCESS_REQUIRED)
+        assertThat(notificationGlanceState(true, true, NotificationSnapshotStatus.UNKNOWN, false, 0L, 0, now))
+            .isEqualTo(GlanceSourceState.CONNECTING)
+        assertThat(notificationGlanceState(true, true, NotificationSnapshotStatus.CONNECTED, true, now, 0, now))
+            .isEqualTo(GlanceSourceState.FRESH_EMPTY)
+    }
+
+    @Test
+    fun caughtUpRequiresFreshEmptyCalendarAndNotificationSources() {
+        assertThat(canClaimCaughtUp(GlanceSourceState.FRESH_EMPTY, GlanceSourceState.FRESH_EMPTY)).isTrue()
+        listOf(
+            GlanceSourceState.ACCESS_REQUIRED,
+            GlanceSourceState.CONNECTING,
+            GlanceSourceState.DISCONNECTED,
+            GlanceSourceState.FRESH_ITEMS,
+            GlanceSourceState.STALE,
+            GlanceSourceState.FAILED,
+            GlanceSourceState.DISABLED,
+        ).forEach { unavailable ->
+            assertThat(canClaimCaughtUp(GlanceSourceState.FRESH_EMPTY, unavailable)).isFalse()
+        }
+    }
+
+    @Test
+    fun notificationSnapshotBecomesStaleWhenListenerProcessIsNotConnected() {
+        val now = 20_000_000L
+        assertThat(notificationGlanceState(true, true, NotificationSnapshotStatus.CONNECTED, false, now - 1_000L, 1, now))
+            .isEqualTo(GlanceSourceState.DISCONNECTED)
+    }
+
+    @Test
+    fun snapshotCommitRejectsDelayedOlderAndDisconnectedReads() {
+        assertThat(shouldCommitNotificationSnapshot(true, 3, 3, 12, 12)).isTrue()
+        assertThat(shouldCommitNotificationSnapshot(true, 3, 4, 12, 12)).isFalse()
+        assertThat(shouldCommitNotificationSnapshot(true, 3, 3, 12, 13)).isFalse()
+        assertThat(shouldCommitNotificationSnapshot(false, 3, 3, 12, 12)).isFalse()
+    }
+}
+
+class DismissedCardLedgerTest {
+    @Test
+    fun dismissalsSurviveFilteringAndRepeatedRefreshes() {
+        val now = 50_000L
+        val one = DismissedCardLedger.dismiss(emptySet(), "message-one", now, 60_000L)
+        val afterUnrelatedSnapshot = DismissedCardLedger.pruneExpired(one, now + 1_000L)
+        assertThat(DismissedCardLedger.activeIds(afterUnrelatedSnapshot, now + 1_000L)).contains("message-one")
+        val afterRepeatedRefresh = DismissedCardLedger.pruneExpired(afterUnrelatedSnapshot, now + 2_000L)
+        assertThat(DismissedCardLedger.activeIds(afterRepeatedRefresh, now + 2_000L)).contains("message-one")
+        assertThat(DismissedCardLedger.activeIds(afterRepeatedRefresh, now + 2_000L)).doesNotContain("message-two")
+    }
+
+    @Test
+    fun newContentIdentityIsNotHiddenByOldDismissal() {
+        val now = 100_000L
+        val ledger = DismissedCardLedger.dismiss(emptySet(), "conversation-revision-1", now, 60_000L)
+        assertThat(DismissedCardLedger.activeIds(ledger, now)).contains("conversation-revision-1")
+        assertThat(DismissedCardLedger.activeIds(ledger, now)).doesNotContain("conversation-revision-2")
+    }
+
+    @Test
+    fun expiredAndLegacyEntriesAreBoundedAndMigrated() {
+        val now = 200_000L
+        val migrated = DismissedCardLedger.pruneExpired(setOf("old-card"), now)
+        assertThat(DismissedCardLedger.activeIds(migrated, now)).contains("old-card")
+        assertThat(DismissedCardLedger.activeIds(migrated, now + 7L * 60 * 60_000L)).isEmpty()
+        val expired = DismissedCardLedger.dismiss(emptySet(), "expired", now - 100L, 50L)
+        assertThat(DismissedCardLedger.pruneExpired(expired, now)).isEmpty()
+    }
+}
+
+class GlanceCarouselPolicyTest {
+    @Test
+    fun pinnedOrManuallySelectedSixthCardIsRetained() {
+        val pages = (1..6).map {
+            GlancePage(GlancePageKind.WHATSAPP, "Title $it", "Body", priority = 100 - it, id = "page-$it")
+        }
+        assertThat(GlanceCarouselPolicy.cards(pages, 5, pinnedPageId = "page-6").map { it.id })
+            .contains("page-6")
+        assertThat(GlanceCarouselPolicy.cards(pages, 5, selectedPageId = "page-6").map { it.id })
+            .contains("page-6")
+    }
+
+    @Test
+    fun urgentHoldWinsAndOnlyPublishesHeldCard() {
+        val pages = listOf(
+            GlancePage(GlancePageKind.GREETING, "Hello", "Day", priority = 12, id = "greeting"),
+            GlancePage(GlancePageKind.MISSED_CALL, "Call", "Now", priority = 88, id = "call"),
+        )
+        assertThat(GlanceCarouselPolicy.cards(pages, 5, heldPageId = "call", pinnedPageId = "greeting").map { it.id })
+            .containsExactly("call")
+    }
+
+    @Test
+    fun priorityBelowHoldThresholdDoesNotHidePinnedCard() {
+        val pages = listOf(
+            GlancePage(GlancePageKind.MISSED_CALL, "Call", "Now", priority = 88, id = "call"),
+            GlancePage(GlancePageKind.WHATSAPP, "Pinned", "Text", priority = 66, id = "pinned"),
+        )
+        val result = GlanceCarouselPolicy.cards(pages, 1, pinnedPageId = "pinned")
+        assertThat(result.map { it.id }).containsExactly("pinned")
+    }
 }
 
 class GlancePageAssemblerTest {
@@ -392,6 +540,29 @@ class GlancePageAssemblerTest {
         )
         assertThat(GlancePageRanker.pickPrimary(pages).kind).isEqualTo(GlancePageKind.WHATSAPP)
         assertThat(GlancePageRanker.pickPrimary(pages).weatherTempLabel).isEqualTo("28°")
+    }
+
+    @Test
+    fun noSourceDataUsesNeutralGreetingUnlessBothSourcesWereCheckedEmpty() {
+        val unverified = GlancePageAssembler.assemble("", 18, null, null, 10L)
+        assertThat(unverified.first { it.kind == GlancePageKind.GREETING }.subtitle)
+            .isEqualTo("Your day at a glance")
+        val verified = GlancePageAssembler.assemble(
+            displayName = "", hour24 = 18, weather = null, whatsapp = null,
+            nowEpochMs = 10L, canClaimCaughtUp = true,
+        )
+        assertThat(verified.first { it.kind == GlancePageKind.GREETING }.subtitle)
+            .isEqualTo("You're all caught up")
+    }
+
+    @Test
+    fun messageCardIdentityUsesOpaqueRevisionAndRetainsSourcePackage() {
+        val first = WhatsAppPreview("Same name", "first", 1_000L, "com.whatsapp:shortcut:one", "revision-one", "com.whatsapp")
+        val second = first.copy(body = "updated", postedAtEpochMs = 2_000L, stableIdentity = "revision-two")
+        val firstPage = GlancePageAssembler.assemble("", 12, null, first, 2_000L).first { it.kind == GlancePageKind.WHATSAPP }
+        val secondPage = GlancePageAssembler.assemble("", 12, null, second, 2_000L).first { it.kind == GlancePageKind.WHATSAPP }
+        assertThat(firstPage.id).isNotEqualTo(secondPage.id)
+        assertThat(firstPage.sourcePackage).isEqualTo("com.whatsapp")
     }
 
     @Test

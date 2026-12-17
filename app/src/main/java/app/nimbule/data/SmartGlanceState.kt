@@ -46,12 +46,11 @@ object SmartGlanceState {
     fun visiblePages(context: Context, pages: List<GlancePage>, nowEpochMs: Long): List<GlancePage> {
         val p = prefs(context)
         val dismissed = p.getStringSet(KEY_DISMISSED, emptySet()).orEmpty()
-        val retainedDismissals = dismissed.intersect(pages.mapTo(HashSet(), GlancePage::id))
-        if (retainedDismissals.size != dismissed.size) {
-            p.edit().putStringSet(KEY_DISMISSED, retainedDismissals).apply()
-        }
+        val activeDismissals = DismissedCardLedger.activeIds(dismissed, nowEpochMs)
+        val retainedDismissals = DismissedCardLedger.pruneExpired(dismissed, nowEpochMs)
+        if (retainedDismissals != dismissed) p.edit().putStringSet(KEY_DISMISSED, retainedDismissals).apply()
         return pages.filter { page ->
-            page.id !in dismissed && when (page.kind) {
+            page.id !in activeDismissals && when (page.kind) {
                 GlancePageKind.REMINDER, GlancePageKind.BIRTHDAY -> p.getBoolean(KEY_CALENDAR, true)
                 GlancePageKind.WHATSAPP -> p.getBoolean(KEY_WHATSAPP, true)
                 GlancePageKind.COMMUTE -> commuteActive(context, nowEpochMs)
@@ -62,7 +61,7 @@ object SmartGlanceState {
 
     fun currentPage(context: Context, pages: List<GlancePage>, nowEpochMs: Long): GlancePage {
         val visible = visiblePages(context, pages, nowEpochMs)
-        if (visible.isEmpty()) return GlancePage(GlancePageKind.FALLBACK, "Nimbule", "Nothing needs your attention")
+        if (visible.isEmpty()) return GlancePage(GlancePageKind.FALLBACK, "Nimbule", "Your day at a glance")
         val p = prefs(context)
         val automatic = GlancePageRanker.pickPrimary(visible)
         val pinned = p.getString(KEY_PINNED, null)
@@ -112,16 +111,33 @@ object SmartGlanceState {
     fun isPinned(context: Context, page: GlancePage): Boolean =
         prefs(context).getString(KEY_PINNED, null) == page.id
 
+    fun pinnedPageId(context: Context): String? = prefs(context).getString(KEY_PINNED, null)
+
+    fun selectedPageId(context: Context): String? = prefs(context).getString(KEY_SELECTED, null)
+
     fun dismiss(context: Context, page: GlancePage) {
         val p = prefs(context)
-        val dismissed = p.getStringSet(KEY_DISMISSED, emptySet()).orEmpty().toMutableSet()
-        dismissed += page.id
+        val dismissed = DismissedCardLedger.dismiss(
+            encoded = p.getStringSet(KEY_DISMISSED, emptySet()).orEmpty(),
+            id = page.id,
+            nowEpochMs = System.currentTimeMillis(),
+            ttlMs = dismissalTtl(page.kind),
+        )
         p.edit()
             .putStringSet(KEY_DISMISSED, dismissed)
             .remove(KEY_SELECTED)
             .remove(KEY_PINNED)
             .remove(KEY_SELECTED_UNTIL)
             .apply()
+    }
+
+    private fun dismissalTtl(kind: GlancePageKind): Long = when (kind) {
+        GlancePageKind.WHATSAPP -> 6L * 60 * 60_000L
+        GlancePageKind.MISSED_CALL -> 12L * 60 * 60_000L
+        GlancePageKind.REMINDER, GlancePageKind.BIRTHDAY -> 7L * 24 * 60 * 60_000L
+        GlancePageKind.WEATHER -> 6L * 60 * 60_000L
+        GlancePageKind.COMMUTE -> 90L * 60_000L
+        GlancePageKind.GREETING, GlancePageKind.FALLBACK -> 12L * 60 * 60_000L
     }
 
     fun notificationsPaused(context: Context): Boolean =

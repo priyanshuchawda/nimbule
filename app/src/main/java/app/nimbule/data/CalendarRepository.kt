@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
@@ -15,8 +16,13 @@ class CalendarRepository(private val context: Context) {
     private val itemsKey = stringPreferencesKey("items_lines_v3")
     private val itemsKeyV2 = stringPreferencesKey("items_lines_v2")
     private val countKey = intPreferencesKey("today_count")
+    private val lastSuccessKey = longPreferencesKey("last_success_epoch_ms")
 
-    suspend fun save(items: List<CalendarItem>, todayCount: Int): Boolean {
+    suspend fun save(
+        items: List<CalendarItem>,
+        todayCount: Int,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): Boolean {
         val encoded = items.joinToString("\n") { item ->
             listOf(
                 item.beginEpochMs.toString(),
@@ -30,11 +36,16 @@ class CalendarRepository(private val context: Context) {
         }
         var changed = false
         context.calendarDataStore.edit { prefs ->
-            changed = prefs[itemsKey] != encoded || prefs[countKey] != todayCount
-            if (changed) {
+            val previousSuccess = prefs[lastSuccessKey] ?: 0L
+            val needsFreshnessPublication = previousSuccess <= 0L ||
+                nowEpochMs < previousSuccess || nowEpochMs - previousSuccess > SOURCE_FRESHNESS_MS
+            val contentChanged = prefs[itemsKey] != encoded || prefs[countKey] != todayCount
+            changed = contentChanged || needsFreshnessPublication
+            if (contentChanged) {
                 prefs[itemsKey] = encoded
                 prefs[countKey] = todayCount
             }
+            prefs[lastSuccessKey] = nowEpochMs
         }
         return changed
     }
@@ -70,4 +81,11 @@ class CalendarRepository(private val context: Context) {
 
     suspend fun todayCount(): Int =
         context.calendarDataStore.data.first()[countKey] ?: 0
+
+    suspend fun lastSuccessfulSyncEpochMs(): Long =
+        context.calendarDataStore.data.first()[lastSuccessKey] ?: 0L
+
+    companion object {
+        const val SOURCE_FRESHNESS_MS = 90L * 60_000L
+    }
 }

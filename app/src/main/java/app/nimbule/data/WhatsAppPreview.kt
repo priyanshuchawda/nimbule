@@ -5,11 +5,17 @@ import android.app.Person
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import androidx.core.os.BundleCompat
+import java.security.MessageDigest
 
 data class WhatsAppPreview(
     val sender: String,
     val body: String,
     val postedAtEpochMs: Long,
+    /** Opaque notification-record identity; never derived from a display name. */
+    val conversationIdentity: String = "",
+    /** Opaque content revision used for card identity and dismissal. */
+    val stableIdentity: String = "",
+    val sourcePackage: String? = null,
 )
 
 /** One MessagingStyle / inbox line from a WhatsApp shade notification. */
@@ -25,6 +31,17 @@ object WhatsAppPreviewParser {
 
     fun isWhatsAppPackage(packageName: String?): Boolean =
         packageName != null && packageName in packages
+
+    internal fun notificationCardIdentity(
+        packageName: String,
+        notificationKey: String,
+        revisionEpochMs: Long,
+        shortcutId: String? = null,
+    ): Pair<String, String> {
+        val sourceIdentity = shortcutId?.takeIf(String::isNotBlank) ?: notificationKey
+        val conversation = opaqueId("$packageName|$sourceIdentity")
+        return conversation to opaqueId("$conversation|$revisionEpochMs")
+    }
 
     fun isOwnSender(sender: String, selfDisplayName: String? = null): Boolean {
         val s = sender.trim()
@@ -123,7 +140,7 @@ object WhatsAppPreviewParser {
         if (sbn.isOngoing) return null
         val n = sbn.notification ?: return null
         val extras = n.extras ?: return null
-        return fromChatLines(
+        val parsed = fromChatLines(
             title = extras.getCharSequence(Notification.EXTRA_TITLE),
             text = extras.getCharSequence(Notification.EXTRA_TEXT),
             bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
@@ -137,6 +154,17 @@ object WhatsAppPreviewParser {
                 ?: extras.getCharSequence("android.selfDisplayName"),
             lines = parseMessageLines(extras),
         )
+        val (conversationId, stableIdentity) = notificationCardIdentity(
+            packageName = sbn.packageName,
+            notificationKey = sbn.key,
+            revisionEpochMs = parsed?.postedAtEpochMs ?: sbn.postTime,
+            shortcutId = n.shortcutId,
+        )
+        return parsed?.copy(
+            conversationIdentity = conversationId,
+            stableIdentity = stableIdentity,
+            sourcePackage = sbn.packageName,
+        )
     }
 
     /** Newest valid incoming chat still in the shade — or null if all dismissed. */
@@ -147,11 +175,22 @@ object WhatsAppPreviewParser {
     /** A small bounded snapshot of active conversations; dismissals are reflected immediately. */
     fun pickActivePreviews(notifications: Array<StatusBarNotification>?, limit: Int = 5): List<WhatsAppPreview> {
         if (notifications == null) return emptyList()
-        return notifications.asSequence()
-            .mapNotNull { fromStatusBarNotification(it) }
+        val parsed = notifications.asSequence()
+            .mapNotNull { sbn -> fromStatusBarNotification(sbn)?.let { sbn to it } }
+            .toList()
+        val childGroupsWithContent = parsed.asSequence()
+            .filter { (sbn, _) -> (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
+            .filterNot { (_, preview) -> looksLikeCountOnly(preview.body) }
+            .map { (sbn, _) -> sbn.groupKey }
+            .toSet()
+        return parsed.asSequence()
+            .filterNot { (sbn, _) ->
+                (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && sbn.groupKey in childGroupsWithContent
+            }
+            .map { it.second }
             .filterNot { looksLikeCountOnly(it.body) }
             .sortedByDescending { it.postedAtEpochMs }
-            .distinctBy { it.sender.lowercase() }
+            .distinctBy { it.conversationIdentity.ifBlank { "legacy:${it.sender.lowercase()}" } }
             .take(limit.coerceIn(1, 10))
             .toList()
     }
@@ -165,11 +204,18 @@ object WhatsAppPreviewParser {
     fun pickActivePreviews(previews: List<WhatsAppPreview>, limit: Int = 5): List<WhatsAppPreview> =
         previews.sortedByDescending { it.postedAtEpochMs }
             .filterNot { looksLikeCountOnly(it.body) }
-            .distinctBy { it.sender.lowercase() }
+            .distinctBy { it.conversationIdentity.ifBlank { "legacy:${it.sender.lowercase()}" } }
             .take(limit.coerceIn(1, 10))
 
     fun isStale(preview: WhatsAppPreview, nowEpochMs: Long, maxAgeMs: Long = 6 * 60 * 60 * 1000L): Boolean =
-        nowEpochMs - preview.postedAtEpochMs > maxAgeMs
+        preview.postedAtEpochMs <= 0L ||
+            preview.postedAtEpochMs - nowEpochMs > 5 * 60_000L ||
+            nowEpochMs - preview.postedAtEpochMs > maxAgeMs
+
+    private fun opaqueId(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8))
+        .take(16)
+        .joinToString("") { byte -> "%02x".format(byte) }
 
     internal fun parseMessageLines(extras: Bundle): List<WhatsAppMessageLine> {
         val fromStyle = parseParcelableMessages(extras)

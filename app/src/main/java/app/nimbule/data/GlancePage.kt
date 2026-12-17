@@ -23,6 +23,7 @@ data class GlancePage(
     val priority: Int = 0,
     /** Stable identity keeps pin/dismiss state tied to one event or departure. */
     val id: String = "${kind.name}:$title",
+    val sourcePackage: String? = null,
 )
 
 object GlancePageRanker {

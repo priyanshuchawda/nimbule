@@ -15,6 +15,7 @@ import android.widget.RemoteViews.RemoteCollectionItems
 import app.nimbule.R
 import app.nimbule.data.GlancePage
 import app.nimbule.data.GlancePageKind
+import app.nimbule.data.GlanceCarouselPolicy
 import app.nimbule.data.SmartGlanceState
 import app.nimbule.ui.GlanceControlsActivity
 import app.nimbule.ui.WeatherDetailsActivity
@@ -24,10 +25,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.security.MessageDigest
 
 /** Supplies ranked native RemoteViews cards to a host-advanced collection. Rotation does no app work. */
 class NowWidget {
     suspend fun updateAll(context: Context, onlyWidgetIds: IntArray? = null) = withContext(Dispatchers.Default) {
+        updateMutex.withLock {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
         val component = ComponentName(app, NowWidgetReceiver::class.java)
@@ -40,7 +45,7 @@ class NowWidget {
             listOf(
                 AtAGlanceModel(
                     title = "Nimbule",
-                    timeLine = "Nothing needs your attention",
+                    timeLine = "Your day at a glance",
                     tempLabel = "—°C",
                     weatherCode = null,
                     glance = WallpaperTone.resolve(app).glance,
@@ -51,16 +56,25 @@ class NowWidget {
         val glancePages = pages.map { it.asGlancePage() }
         val selected = SmartGlanceState.currentPage(app, glancePages, System.currentTimeMillis())
         val urgent = pages.firstOrNull { it.priority >= HOLD_PRIORITY }
-        val visiblePages = if (urgent != null) listOf(urgent) else pages.take(MAX_CARDS)
+        val selectedCardIds = GlanceCarouselPolicy.cards(
+            orderedPages = glancePages,
+            maxCards = MAX_CARDS,
+            heldPageId = urgent?.pageId,
+            pinnedPageId = SmartGlanceState.pinnedPageId(app),
+            selectedPageId = selected.id,
+        ).map { it.id }.toSet()
+        val visiblePages = pages.filter { it.pageId in selectedCardIds }
         val selectedIndex = visiblePages.indexOfFirst { it.pageId == selected.id }.let { if (it >= 0) it else 0 }
-        val templateIntent = Intent(app, NowWidgetReceiver::class.java).setAction(ACTION_CLICK)
-        val template = PendingIntent.getBroadcast(
-            app,
-            0,
-            templateIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-        )
         ids.forEach { id ->
+            val templateIntent = Intent(app, NowWidgetReceiver::class.java)
+                .setAction(ACTION_CLICK)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            val template = PendingIntent.getBroadcast(
+                app,
+                id,
+                templateIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            )
             val options = manager.getAppWidgetOptions(id)
             val widthDp = widgetWidthDp(options)
             val heightDp = widgetHeightDp(options)
@@ -143,7 +157,9 @@ class NowWidget {
             val collection = RemoteCollectionItems.Builder().apply {
                 setHasStableIds(true)
                 setViewTypeCount(1)
-                itemViews.forEachIndexed { index, views -> addItem(index.toLong(), views) }
+                itemViews.forEachIndexed { index, views ->
+                    addItem(stableItemId(visiblePages[index].pageId), views)
+                }
             }.build()
             val root = RemoteViews(app.packageName, R.layout.widget_now_carousel).apply {
                 setRemoteAdapter(R.id.now_carousel, collection)
@@ -151,6 +167,7 @@ class NowWidget {
                 setDisplayedChild(R.id.now_carousel, selectedIndex)
             }
             manager.updateAppWidget(id, root)
+        }
         }
     }
 
@@ -160,21 +177,29 @@ class NowWidget {
         subtitle = timeLine,
         id = pageId,
         priority = priority,
+        sourcePackage = sourcePackage,
     )
 
     private fun navigationIntent(model: AtAGlanceModel, index: Int) = Intent().apply {
         putExtra(EXTRA_ACTION, ACTION_NAVIGATE)
         putExtra(EXTRA_INDEX, index)
         putExtra(EXTRA_PAGE_ID, model.pageId)
+        putExtra(EXTRA_SOURCE_PACKAGE, model.sourcePackage)
     }
 
     private fun openIntent(model: AtAGlanceModel) = Intent().apply {
         putExtra(EXTRA_ACTION, ACTION_OPEN)
         putExtra(EXTRA_KIND, model.kind.name)
         putExtra(EXTRA_PAGE_ID, model.pageId)
+        putExtra(EXTRA_SOURCE_PACKAGE, model.sourcePackage)
     }
 
     private fun actionIntent(action: String) = Intent().putExtra(EXTRA_ACTION, action)
+
+    private fun stableItemId(pageId: String): Long = MessageDigest.getInstance("SHA-256")
+        .digest(pageId.toByteArray(Charsets.UTF_8))
+        .take(Long.SIZE_BYTES)
+        .fold(0L) { value, byte -> (value shl 8) or (byte.toLong() and 0xffL) }
 
     private fun widgetWidthDp(options: Bundle): Int {
         val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
@@ -200,12 +225,14 @@ class NowWidget {
     }
 
     companion object {
+        private val updateMutex = Mutex()
         const val ACTION_CLICK = "app.nimbule.action.NOW_WIDGET_CLICK"
         const val EXTRA_ACTION = "action"
         const val EXTRA_INDEX = "index"
         const val EXTRA_PAGE_ID = "page_id"
+        const val EXTRA_SOURCE_PACKAGE = "source_package"
         const val EXTRA_KIND = "kind"
-        const val HOLD_PRIORITY = 85
+        const val HOLD_PRIORITY = 95
         const val MAX_CARDS = 5
         const val OUTER_INSET_DP = 0
         const val CONTROL_RAIL_WIDTH_DP = 64
@@ -258,34 +285,43 @@ class NowWidgetReceiver : AppWidgetProvider() {
                 val pageId = intent.getStringExtra(NowWidget.EXTRA_PAGE_ID).orEmpty()
                 if (pageId.isNotEmpty()) SmartGlanceState.select(context, pageId)
                 val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-                val index = intent.getIntExtra(NowWidget.EXTRA_INDEX, 0)
-                val update = RemoteViews(context.packageName, R.layout.widget_now_carousel).apply {
-                    setDisplayedChild(R.id.now_carousel, index)
+                val pending = goAsync()
+                CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                    try {
+                        if (id != AppWidgetManager.INVALID_APPWIDGET_ID) NowWidget().updateAll(context, intArrayOf(id))
+                        else NowWidget().updateAll(context)
+                    } finally {
+                        pending.finish()
+                    }
                 }
-                val manager = AppWidgetManager.getInstance(context)
-                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) manager.partiallyUpdateAppWidget(id, update)
-                else manager.partiallyUpdateAppWidget(
-                    manager.getAppWidgetIds(ComponentName(context, NowWidgetReceiver::class.java)),
-                    update,
-                )
             }
             NowWidget.ACTION_MENU -> context.startActivity(Intent(context, GlanceControlsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             NowWidget.ACTION_WEATHER -> context.startActivity(Intent(context, WeatherDetailsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             NowWidget.ACTION_OPEN -> {
                 val kind = runCatching { GlancePageKind.valueOf(intent.getStringExtra(NowWidget.EXTRA_KIND).orEmpty()) }.getOrDefault(GlancePageKind.FALLBACK)
                 val pageId = intent.getStringExtra(NowWidget.EXTRA_PAGE_ID).orEmpty()
-                context.startActivity(glanceTapIntent(context, kind, pageId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                val sourcePackage = intent.getStringExtra(NowWidget.EXTRA_SOURCE_PACKAGE)
+                context.startActivity(glanceTapIntent(context, kind, pageId, sourcePackage).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
     }
 }
 
-internal fun glanceTapIntent(context: Context, kind: GlancePageKind, pageId: String = ""): Intent {
+internal fun glanceTapIntent(
+    context: Context,
+    kind: GlancePageKind,
+    pageId: String = "",
+    sourcePackage: String? = null,
+): Intent {
     if (kind == GlancePageKind.WEATHER) return Intent(context, WeatherDetailsActivity::class.java)
     if (kind == GlancePageKind.MISSED_CALL) {
         return Intent(Intent.ACTION_VIEW, android.provider.CallLog.Calls.CONTENT_URI)
     }
     if (kind == GlancePageKind.WHATSAPP) {
+        if (sourcePackage != null && app.nimbule.data.WhatsAppPreviewParser.isWhatsAppPackage(sourcePackage)) {
+            context.packageManager.getLaunchIntentForPackage(sourcePackage)?.let { return it }
+        }
+        if (sourcePackage != null) return Intent(context, app.nimbule.ui.MainActivity::class.java)
         context.packageManager.getLaunchIntentForPackage("com.whatsapp")?.let { return it }
         context.packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")?.let { return it }
     }

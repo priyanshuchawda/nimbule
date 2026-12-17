@@ -15,6 +15,7 @@ import app.nimbule.data.WhatsAppPreviewParser
 import app.nimbule.data.WhatsAppRepository
 import app.nimbule.data.SmartGlanceState
 import app.nimbule.data.MissedCallRepository
+import app.nimbule.data.shouldCommitNotificationSnapshot
 import app.nimbule.widgets.MusicTicker
 import app.nimbule.widgets.WidgetRefresh
 import app.nimbule.widgets.WidgetRefreshReason
@@ -23,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Notification access powers WhatsApp previews and MediaSession reads for the music card.
@@ -30,6 +33,10 @@ import kotlinx.coroutines.launch
  */
 class WhatsAppNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val notificationRefresh = Channel<Unit>(Channel.CONFLATED)
+    private val connectionEpoch = AtomicLong()
+    private val eventRevision = AtomicLong()
+    @Volatile private var listenerConnected = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var mediaListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
     private val boundControllers = mutableListOf<MediaController>()
@@ -52,24 +59,53 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            for (ignored in notificationRefresh) {
+                try {
+                    syncNotificationSignals()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    WhatsAppRepository(applicationContext).markFailed()
+                    WidgetRefresh.request(applicationContext, WidgetRefreshReason.SMART_GLANCE_SIGNAL_CHANGED)
+                }
+            }
+        }
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
+        listenerConnected = true
+        NotificationListenerRuntime.snapshotReady = false
+        connectionEpoch.incrementAndGet()
         registerMediaSessions()
         try {
             MediaNotificationTracker.sync(activeNotifications)
         } catch (_: SecurityException) {
         }
         MusicPublisher.request(applicationContext, force = true, immediate = true)
-        scope.launch { syncNotificationSignals() }
+        requestNotificationSync()
     }
 
     override fun onListenerDisconnected() {
+        listenerConnected = false
+        NotificationListenerRuntime.snapshotReady = false
+        connectionEpoch.incrementAndGet()
         unregisterMediaSessions()
         MusicTicker.cancel(applicationContext)
+        scope.launch {
+            WhatsAppRepository(applicationContext).markDisconnected()
+            WidgetRefresh.request(applicationContext, WidgetRefreshReason.SMART_GLANCE_SIGNAL_CHANGED)
+        }
         super.onListenerDisconnected()
+        requestRebind(ComponentName(this, WhatsAppNotificationListener::class.java))
     }
 
     override fun onDestroy() {
+        listenerConnected = false
+        NotificationListenerRuntime.snapshotReady = false
         unregisterMediaSessions()
         scope.cancel()
         super.onDestroy()
@@ -107,7 +143,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
         if (WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName) ||
             sbn.notification.category == android.app.Notification.CATEGORY_MISSED_CALL
-        ) scope.launch { syncNotificationSignals() }
+        ) requestNotificationSync()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -118,19 +154,44 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         }
         if (WhatsAppPreviewParser.isWhatsAppPackage(sbn.packageName) ||
             sbn.notification.category == android.app.Notification.CATEGORY_MISSED_CALL
-        ) scope.launch { syncNotificationSignals() }
+        ) requestNotificationSync()
+    }
+
+    private fun requestNotificationSync() {
+        eventRevision.incrementAndGet()
+        NotificationListenerRuntime.snapshotReady = false
+        notificationRefresh.trySend(Unit)
     }
 
     private suspend fun syncNotificationSignals() {
         val repo = WhatsAppRepository(applicationContext)
+        val capturedEpoch = connectionEpoch.get()
+        val capturedRevision = eventRevision.get()
+        if (!listenerConnected) return
         val active = try {
             activeNotifications
         } catch (_: SecurityException) {
-            null
+            repo.markFailed()
+            WidgetRefresh.request(applicationContext, WidgetRefreshReason.SMART_GLANCE_SIGNAL_CHANGED)
+            return
         }
-        if (active == null) return
+        if (active == null) {
+            repo.markFailed()
+            WidgetRefresh.request(applicationContext, WidgetRefreshReason.SMART_GLANCE_SIGNAL_CHANGED)
+            return
+        }
+        // If events arrived during acquisition, discard this snapshot and read the newest set.
+        if (!shouldCommitNotificationSnapshot(
+                listenerConnected, capturedEpoch, connectionEpoch.get(), capturedRevision, eventRevision.get(),
+            )
+        ) return
         repo.saveAll(WhatsAppPreviewParser.pickActivePreviews(active))
         MissedCallRepository(applicationContext).sync(active)
+        if (!shouldCommitNotificationSnapshot(
+                listenerConnected, capturedEpoch, connectionEpoch.get(), capturedRevision, eventRevision.get(),
+            )
+        ) return
+        NotificationListenerRuntime.snapshotReady = true
         if (SmartGlanceState.whatsappCardsEnabled(applicationContext) ||
             SmartGlanceState.missedCallCardsEnabled(applicationContext)
         ) WidgetRefresh.request(applicationContext, WidgetRefreshReason.SMART_GLANCE_SIGNAL_CHANGED)
@@ -182,4 +243,10 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             }
         }
     }
+}
+
+/** Process-local signal avoids trusting a persisted CONNECTED flag after process recreation. */
+object NotificationListenerRuntime {
+    @Volatile var snapshotReady: Boolean = false
+        internal set
 }

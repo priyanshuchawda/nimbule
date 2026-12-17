@@ -16,6 +16,7 @@ object GlancePageAssembler {
         missedCall: MissedCallSummary? = null,
         forecast: List<WeatherForecastHour> = emptyList(),
         weatherFetchedAtEpochMs: Long = 0L,
+        canClaimCaughtUp: Boolean = false,
     ): List<GlancePage> {
         val weatherTemp = weather?.let { WeatherFormatter.tempLabel(it.temperatureC) }
         val pages = mutableListOf<GlancePage>()
@@ -27,7 +28,9 @@ object GlancePageAssembler {
         pages += GlancePage(
             kind = GlancePageKind.GREETING,
             title = GreetingFormatter.momentGreeting(hour24),
-            subtitle = GreetingFormatter.momentSubtitle(
+            subtitle = if (eventCount <= 0 && nextTimed == null && !canClaimCaughtUp) {
+                "Your day at a glance"
+            } else GreetingFormatter.momentSubtitle(
                 eventCount = eventCount.coerceAtLeast(calendarItems.count {
                     CalendarGlanceMapper.whenLabel(it, nowEpochMs) in setOf("Today", "Now") ||
                         (!it.allDay && it.beginEpochMs - nowEpochMs in 0..24L * 60 * 60_000L)
@@ -61,7 +64,9 @@ object GlancePageAssembler {
                 subtitle = ContextualCopy.whatsappSubtitle(preview, nowEpochMs),
                 weatherTempLabel = weatherTemp,
                 priority = prio,
-                id = "whatsapp:${preview.sender.hashCode()}:${preview.postedAtEpochMs}",
+                id = preview.stableIdentity.takeIf(String::isNotBlank)?.let { "whatsapp:$it" }
+                    ?: "whatsapp:legacy:${preview.sender.hashCode()}:${preview.postedAtEpochMs}",
+                sourcePackage = preview.sourcePackage,
             )
         }
 
