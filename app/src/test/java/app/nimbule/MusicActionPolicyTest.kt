@@ -2,10 +2,20 @@ package app.nimbule
 
 import app.nimbule.data.MusicActionPolicy
 import app.nimbule.data.MusicCustomActionDescriptor
+import app.nimbule.data.MusicArtStore
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class MusicActionPolicyTest {
+    @Test
+    fun authoritativeArtworkReplacesFallbackButFallbackCannotReplaceSessionArt() {
+        assertThat(MusicArtStore.shouldReplace(MusicArtStore.Source.APP_ICON, MusicArtStore.Source.SESSION)).isTrue()
+        assertThat(MusicArtStore.shouldReplace(MusicArtStore.Source.NOTIFICATION, MusicArtStore.Source.SESSION)).isTrue()
+        assertThat(MusicArtStore.shouldReplace(MusicArtStore.Source.SESSION, MusicArtStore.Source.APP_ICON)).isFalse()
+        assertThat(MusicArtStore.shouldReplace(MusicArtStore.Source.SESSION, MusicArtStore.Source.NOTIFICATION)).isFalse()
+        assertThat(MusicArtStore.shouldReplace(MusicArtStore.Source.APP_ICON, MusicArtStore.Source.NOTIFICATION)).isTrue()
+    }
+
     @Test
     fun shuffleRequiresAnExplicitlyAdvertisedShuffleAction() {
         val actions = listOf(
@@ -24,11 +34,21 @@ class MusicActionPolicyTest {
     }
 
     @Test
-    fun shuffleLabelCanAdvertiseProviderDefinedAction() {
+    fun ambiguousShuffleCustomActionsAreNotAssumedToBeToggles() {
         val action = MusicActionPolicy.shuffleAction(
-            listOf(MusicCustomActionDescriptor("player.mode", "Shuffle")),
+            listOf(
+                MusicCustomActionDescriptor("player.shuffle_on", "Shuffle on"),
+                MusicCustomActionDescriptor("player.shuffle_off", "Shuffle off"),
+                MusicCustomActionDescriptor("player.queue", "Shuffle queue"),
+                MusicCustomActionDescriptor("player.mode", "Shuffle"),
+            ),
         )
-        assertThat(action?.action).isEqualTo("player.mode")
+        assertThat(action).isNull()
+        assertThat(
+            MusicActionPolicy.shuffleAction(
+                listOf(MusicCustomActionDescriptor("player.mode", "Toggle shuffle")),
+            )?.action,
+        ).isEqualTo("player.mode")
     }
 
     @Test

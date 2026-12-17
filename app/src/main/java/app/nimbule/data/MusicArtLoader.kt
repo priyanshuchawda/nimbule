@@ -27,7 +27,8 @@ object MusicArtLoader {
     private val metadataCacheEpoch = MusicArtCacheEpoch()
 
     fun extractAndSave(context: Context, meta: MediaMetadata, packageName: String? = null) {
-        val bmp = loadFromMetadata(context, meta, packageName) ?: packageName?.let { appIcon(context, it) }
+        val sessionArtwork = loadFromMetadata(context, meta, packageName)
+        val bmp = sessionArtwork ?: packageName?.let { appIcon(context, it) }
         val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         val artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty()
@@ -46,6 +47,7 @@ object MusicArtLoader {
                 artUri,
             ),
             fallbackIdentity = MusicArtIdentity.forNotification(pkg, title, artist),
+            source = if (sessionArtwork != null) MusicArtStore.Source.SESSION else MusicArtStore.Source.APP_ICON,
         )
     }
 
