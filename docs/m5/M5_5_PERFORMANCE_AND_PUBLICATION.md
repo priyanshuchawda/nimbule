@@ -10,7 +10,7 @@ Device: Redmi 13 5G, Android 16 / API 36, HyperOS launcher
 
 ## Summary
 
-The source audit found established, widget-specific serialization and coalescing mechanisms, but also found that application startup and `MainActivity` repeatedly submit the same static weather and calendar periodic work. Perfetto startup traces showed those enqueue paths doing work on each process start. The focused change switches those two periodic requests from `UPDATE` to `KEEP`. Existing requests continue to run; when absent, the request is still inserted.
+The source audit found established, widget-specific serialization and coalescing mechanisms, but also found that application startup and `MainActivity` repeatedly call the enqueue methods for the same static weather and calendar periodic work. The focused change switches the conflict policy for those requests from `UPDATE` to `KEEP`: the enqueue calls still occur, while WorkManager leaves an existing pending specification unchanged. If no request exists, WorkManager inserts it.
 
 No cross-widget global lock, framework migration, dependency, or timetable change was introduced. No reproducible stale widget publication defect was found in this review, so the existing independent publisher mechanisms were retained.
 
@@ -31,7 +31,7 @@ The refresh actor is process-local and coordinates only requests routed through 
 
 `WeatherRefreshWorker.enqueuePeriodic()` and `CalendarRefreshWorker.enqueuePeriodic()` now use `ExistingPeriodicWorkPolicy.KEEP`.
 
-`NimbuleApp.onCreate()` invokes both methods, and `MainActivity` can invoke them again during startup/permission setup. The requests have static 30-minute intervals and unchanged constraints. Previously, `UPDATE` resubmitted the specification and caused WorkManager to update/reschedule existing unique work. `KEEP` leaves a pending request untouched and inserts it when no request exists, matching the current static-request use case. If an interval or constraint must change in a future release, update the existing request deliberately rather than relying on `KEEP` to apply the new specification. See the [WorkManager policy reference](https://developer.android.com/reference/androidx/work/ExistingPeriodicWorkPolicy).
+`NimbuleApp.onCreate()` invokes both methods, and `MainActivity` can invoke them again during startup/permission setup. Those enqueue method calls remain. The requests have static 30-minute intervals and unchanged constraints. Previously, `UPDATE` applied the supplied specification to existing unique work; `KEEP` leaves an existing pending specification untouched and inserts a request only when none exists, matching the current static-request use case. If an interval or constraint must change in a future release, update the existing request deliberately rather than relying on `KEEP` to apply the new specification. See the [WorkManager policy reference](https://developer.android.com/reference/androidx/work/ExistingPeriodicWorkPolicy).
 
 ## Device measurements
 
@@ -49,9 +49,9 @@ The refresh actor is process-local and coordinates only requests routed through 
 | --- | ---: | ---: | --- |
 | Cold-launch slice, two samples | 2,331 ms; 1,646 ms | 1,777 ms; 1,710 ms | Large run-to-run spread and debug/JIT/profile overhead. These samples do not establish an end-to-end launch improvement. |
 | `Application.onCreate` slice | 77 ms; 51 ms | 44 ms in the comparable post-install run | Small sample; not used as a performance claim. |
-| Weather periodic enqueue caller span | 137 ms; 48 ms | No caller span in either post-change launch trace | The repeated enqueue call was removed from the measured app-start path. WorkManager still performs its own startup/rescheduling work. |
-| Calendar periodic enqueue caller span | 74 ms; 63 ms | No caller span in either post-change launch trace | Same interpretation as weather. |
-| WorkManager replacement slices observed | Baseline traces contained `EnqueueRunnable_REPLACE` slices of 124, 64, 42, 106, 58 and 26 ms alongside periodic-enqueue spans | Post-change traces had no periodic-enqueue caller spans; generic WorkManager scheduling/rescheduling slices remained | The generic slices are not attributed exclusively to these periodic requests, so they are not summed as launch savings. |
+| Weather periodic-work update trace spans | 137 ms; 48 ms in the baseline traces | Enqueue method still runs; existing-request handling was not separately timed in the post-change traces | The traces show baseline WorkManager processing, but do not establish a zero-cost call or quantify the savings from `KEEP`. |
+| Calendar periodic-work update trace spans | 74 ms; 63 ms in the baseline traces | Enqueue method still runs; existing-request handling was not separately timed in the post-change traces | Same limitation as weather. |
+| WorkManager replacement slices observed | Baseline traces contained `EnqueueRunnable_REPLACE` slices of 124, 64, 42, 106, 58 and 26 ms alongside periodic-work spans | Generic scheduling/rescheduling slices remained; post-change tracing did not isolate the existing-request `KEEP` path | The generic slices are not attributed exclusively to these periodic requests, so they are not summed as launch savings. |
 | Foreground idle CPU, five samples | — | 0%, 0%, 0.5%, 0%, 0% for Nimbule | Warm foreground process was sleeping during the short sample; this does not represent background or interactive workload CPU. |
 | Active-process memory snapshot | — | PSS 121,565 KiB; RSS 222,200 KiB; bitmap malloced 8,323 KiB | One debug process snapshot taken after profiling; not a before/after comparison. |
 | Active widget bitmap cache from `dumpsys appwidget` | — | About 3,238,012 bytes across six instances | Aggregate host diagnostic, not the bitmap size of one update payload and not directly comparable to the Android 17 per-payload cap. |
@@ -81,7 +81,7 @@ The phone runs Android 16 and the app currently targets API 36. Android document
 
 ## Limitations and follow-up
 
-- The short traces were sufficient to verify removal of the repeated periodic enqueue calls, but not to establish a user-visible launch or CPU improvement.
+- The short traces do not quantify time saved by `KEEP` or establish a user-visible launch or CPU improvement. The enqueue methods continue to be called.
 - One memory snapshot is not a memory trend. M5.6 should investigate the historical low-memory process exits with repeated, state-matched samples.
 - Widget publication counts, per-payload RemoteViews bytes, render timing by surface and launcher-visible latency were not measured consistently enough to support before/after claims.
 - Existing widget-level ordering, coalescing and change detection were audited and retained; no new global publication coordinator was justified by reproducible evidence.
